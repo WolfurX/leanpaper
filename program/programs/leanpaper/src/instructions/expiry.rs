@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
-use super::spot::read_spot;
+use super::spot::{present, read_lazer, read_spot, LazerCpi};
 use crate::{
     constants::*,
     error::{refusal, LeanError},
@@ -19,7 +19,19 @@ pub struct CreateExpiry<'info> {
     #[account(seeds = [MARKET_SEED, MARKET_SYMBOL], bump = market.bump)]
     pub market: Box<Account<'info, Market>>,
     #[account(address = market.push_account)]
-    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    pub price_update: Option<Box<Account<'info, PriceUpdateV2>>>,
+    /// CHECK: pinned to the Lazer program; only passed on a `Lazer` market.
+    #[account(address = LAZER_PROGRAM)]
+    pub lazer_program: Option<UncheckedAccount<'info>>,
+    /// CHECK: pinned to the Lazer storage account; the Lazer program reads it.
+    #[account(address = LAZER_STORAGE)]
+    pub lazer_storage: Option<UncheckedAccount<'info>>,
+    /// CHECK: the Lazer program checks it against `storage.treasury` and credits the one-lamport fee.
+    #[account(mut)]
+    pub lazer_treasury: Option<UncheckedAccount<'info>>,
+    /// CHECK: pinned to the instructions sysvar.
+    #[account(address = INSTRUCTIONS_SYSVAR)]
+    pub instructions_sysvar: Option<UncheckedAccount<'info>>,
     #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
     pub pool: Box<Account<'info, Pool>>,
     #[account(
@@ -33,13 +45,37 @@ pub struct CreateExpiry<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_create_expiry(ctx: Context<CreateExpiry>, ts: i64, base: u64, step: u64) -> Result<()> {
+pub fn handle_create_expiry(
+    ctx: Context<CreateExpiry>,
+    ts: i64,
+    base: u64,
+    step: u64,
+    lazer_message: Vec<u8>,
+) -> Result<()> {
     let clock = Clock::get()?;
     let now = clock.unix_timestamp;
     require!(ts % DAY_S == EXPIRY_HOUR_S, LeanError::BadSchedule);
     require!(now < ts && ts <= now + MAX_TENOR_DAYS * DAY_S, LeanError::BadSchedule);
     require!(LADDER_STEPS.contains(&step), LeanError::BadStep);
-    let s = read_spot(&ctx.accounts.price_update, &ctx.accounts.market, &clock)?;
+    let s = {
+        let a = &ctx.accounts;
+        match a.market.spot_source {
+            SpotSource::PushAccount { .. } => {
+                read_spot(a.price_update.as_deref().ok_or(LeanError::SpotAccountsMissing)?, &a.market, &clock)?
+            }
+            SpotSource::Lazer { window_s } => {
+                let cpi = LazerCpi {
+                    payer: a.vol_authority.to_account_info(),
+                    program: present(&a.lazer_program)?,
+                    storage: present(&a.lazer_storage)?,
+                    treasury: present(&a.lazer_treasury)?,
+                    system_program: a.system_program.to_account_info(),
+                    instructions_sysvar: present(&a.instructions_sysvar)?,
+                };
+                read_lazer(&cpi, &lazer_message, window_s, &a.market, &clock)?
+            }
+        }
+    };
     let centre = base.checked_add(32 * step).ok_or(LeanError::Overflow)?;
     require!(centre.abs_diff(s) as u128 * PPM as u128 <= s as u128 * BASE_TOL_PPM as u128, LeanError::BaseOffSpot);
 

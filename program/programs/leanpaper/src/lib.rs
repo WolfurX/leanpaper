@@ -80,8 +80,14 @@ pub mod leanpaper {
         instructions::lp::handle_withdraw_lp(ctx, amount)
     }
 
-    pub fn create_expiry(ctx: Context<CreateExpiry>, ts: i64, base: u64, step: u64) -> Result<()> {
-        instructions::expiry::handle_create_expiry(ctx, ts, base, step)
+    pub fn create_expiry(
+        ctx: Context<CreateExpiry>,
+        ts: i64,
+        base: u64,
+        step: u64,
+        lazer_message: Vec<u8>,
+    ) -> Result<()> {
+        instructions::expiry::handle_create_expiry(ctx, ts, base, step, lazer_message)
     }
 
     pub fn post_curve(ctx: Context<PostCurve>, mid: [u32; 64], w: [u32; 64], s_ref: u64) -> Result<()> {
@@ -98,8 +104,9 @@ pub mod leanpaper {
         strike_idx: u8,
         stake: u64,
         min_payout: u64,
+        lazer_message: Vec<u8>,
     ) -> Result<()> {
-        instructions::open::handle_open_position(ctx, side, strike_idx, stake, min_payout)
+        instructions::open::handle_open_position(ctx, side, strike_idx, stake, min_payout, lazer_message)
     }
 
     #[cfg(feature = "test-money")]

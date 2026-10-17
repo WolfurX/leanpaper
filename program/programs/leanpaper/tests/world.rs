@@ -10,6 +10,7 @@ use anchor_lang::{
     },
     AccountDeserialize, AccountSerialize, AnchorDeserialize, Discriminator, InstructionData, ToAccountMetas,
 };
+use byteorder::LE;
 use leanpaper::{
     events::Claimed, Config, Expiry, Market, Params, Pool, Position, SettleMode, SpotSource, User, OUTCOME_LOST,
     OUTCOME_VOID, OUTCOME_WON, STATUS_OPEN, STATUS_SETTLED, STATUS_VOIDED,
@@ -17,6 +18,12 @@ use leanpaper::{
 use litesvm::{
     types::{FailedTransactionMetadata, TransactionMetadata},
     LiteSVM,
+};
+use pyth_lazer_protocol::{
+    message::SolanaMessage,
+    payload::{PayloadData, PayloadFeedData, PayloadPropertyValue},
+    time::TimestampUs,
+    ChannelId, Price, PriceFeedId,
 };
 use pyth_solana_receiver_sdk::price_update::{get_feed_id_from_hex, PriceFeedMessage, PriceUpdateV2, VerificationLevel};
 use serde_json::Value;
@@ -39,6 +46,14 @@ pub const TS_23OCT26: i64 = 1_792_742_400;
 pub const USDC: u64 = 1_000_000;
 const SO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/deploy/leanpaper.so"));
 const MAINNET_SO_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/mainnet/leanpaper.so");
+/// The mainnet Lazer program, dumped as is.
+const LAZER_SO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/lazer.so"));
+/// The mainnet Lazer storage account with trusted-signer slot 0 replaced by `lazer_signer()` (program/README.md).
+const LAZER_STORAGE_BYTES: &[u8] =
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/lazer-storage.bin"));
+const LAZER_TREASURY_OFFSET: usize = 40;
+/// The Lazer window of every Lazer test market.
+pub const LAZER_WINDOW_S: u32 = 5;
 
 pub type Sent = Result<TransactionMetadata, FailedTransactionMetadata>;
 
@@ -126,6 +141,60 @@ pub fn default_params() -> Params {
         h_flat: 2_000 * USDC,
         faucet_amount: 100 * USDC,
     }
+}
+
+/// The key the fixture storage trusts in slot 0.
+pub fn lazer_signer() -> Keypair {
+    Keypair::new_from_array([6; 32])
+}
+
+/// `storage.treasury` of the fixture, the account the Lazer program credits its fee to.
+pub fn lazer_treasury() -> Pubkey {
+    Pubkey::new_from_array(LAZER_STORAGE_BYTES[LAZER_TREASURY_OFFSET..LAZER_TREASURY_OFFSET + 32].try_into().unwrap())
+}
+
+/// A Lazer message for feed `feed_id` signed by `signer`, encoded by the protocol crate: price, publisher count,
+/// exponent and confidence of SPEC 1.3. Price 0 encodes as a zero mantissa.
+pub fn lazer_message(signer: &Keypair, feed_id: u32, price: i64, expo: i16, timestamp_us: u64) -> Vec<u8> {
+    let data = PayloadData {
+        timestamp_us: TimestampUs::from_micros(timestamp_us),
+        channel_id: ChannelId::FIXED_RATE_200,
+        feeds: vec![PayloadFeedData {
+            feed_id: PriceFeedId(feed_id),
+            properties: vec![
+                PayloadPropertyValue::Price(Price::from_mantissa(price).ok()),
+                PayloadPropertyValue::PublisherCount(3),
+                PayloadPropertyValue::Exponent(expo),
+                PayloadPropertyValue::Confidence(Price::from_mantissa(price / 10_000).ok()),
+            ],
+        }],
+    };
+    let mut payload = Vec::new();
+    data.serialize::<LE>(&mut payload).unwrap();
+    let signature = *signer.sign_message(&payload).as_array();
+    let mut out = Vec::new();
+    SolanaMessage { payload, signature, public_key: signer.pubkey().to_bytes() }.serialize(&mut out).unwrap();
+    out
+}
+
+/// An ed25519 precompile instruction verifying `message` (a `SolanaMessage`) found at `message_offset` of the data
+/// of instruction `ix_index`; signature, key and payload are all read from there.
+pub fn ed25519_ix(ix_index: u16, message_offset: u16, message: &[u8]) -> Instruction {
+    let sig_off = message_offset + 4;
+    let pk_off = sig_off + 64;
+    let data_off = pk_off + 34;
+    let size = u16::from_le_bytes([message[100], message[101]]);
+    let mut data = vec![1, 0];
+    for field in [sig_off, ix_index, pk_off, ix_index, data_off, size, ix_index] {
+        data.extend_from_slice(&field.to_le_bytes());
+    }
+    Instruction { program_id: leanpaper::ED25519_PROGRAM, accounts: vec![], data }
+}
+
+/// `ix` preceded by the ed25519 instruction for the `message` that ends its data, as SPEC 1.3 lays out a Lazer send.
+pub fn with_signature(ix: Instruction, message: &[u8]) -> [Instruction; 2] {
+    let offset = (ix.data.len() - message.len()) as u16;
+    [ed25519_ix(1, offset, message), ix]
 }
 
 fn ix(data: impl InstructionData, accounts: impl ToAccountMetas) -> Instruction {
@@ -218,6 +287,28 @@ impl World {
         World::with(100_000 * USDC, default_params())
     }
 
+    /// A `Lazer` market beside the dumped Lazer program and the patched storage; the treasury holds 1 SOL so the
+    /// one-lamport fee lands on a rent-exempt account.
+    pub fn lazer(seed_amount: u64, params: Params) -> World {
+        let mut w = World::without_market(seed_amount, params);
+        w.create_market(SpotSource::Lazer { window_s: LAZER_WINDOW_S }, SettleMode::PushEarliest, -8, 100, 900)
+            .unwrap();
+        w.svm.add_program(leanpaper::LAZER_PROGRAM, LAZER_SO).unwrap();
+        let slot0 = &LAZER_STORAGE_BYTES[81..113];
+        assert_eq!(slot0, lazer_signer().pubkey().as_ref(), "fixture slot 0 is the test signer");
+        let lamports = w.svm.minimum_balance_for_rent_exemption(LAZER_STORAGE_BYTES.len());
+        let storage = Account {
+            lamports,
+            data: LAZER_STORAGE_BYTES.to_vec(),
+            owner: leanpaper::LAZER_PROGRAM,
+            executable: false,
+            rent_epoch: 0,
+        };
+        w.svm.set_account(leanpaper::LAZER_STORAGE, storage).unwrap();
+        w.svm.airdrop(&lazer_treasury(), 1_000_000_000).unwrap();
+        w
+    }
+
     // time and prices
 
     pub fn now(&self) -> i64 {
@@ -267,9 +358,14 @@ impl World {
 
     /// Signs with `signers[0]` as the fee payer. The blockhash expires first so identical sends are not deduplicated.
     pub fn send(&mut self, ix: Instruction, signers: &[&Keypair]) -> Sent {
+        self.send_ixs(&[ix], signers)
+    }
+
+    /// `send` for a transaction of several instructions.
+    pub fn send_ixs(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> Sent {
         self.svm.expire_blockhash();
         let blockhash = self.svm.latest_blockhash();
-        let msg = Message::new_with_blockhash(&[ix], Some(&signers[0].pubkey()), &blockhash);
+        let msg = Message::new_with_blockhash(ixs, Some(&signers[0].pubkey()), &blockhash);
         let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(msg), signers).unwrap();
         self.svm.send_transaction(tx)
     }
@@ -478,17 +574,42 @@ impl World {
             vol_authority: signer.pubkey(),
             config: config_pda(),
             market: market_pda(),
-            price_update: self.price_key,
+            price_update: Some(self.price_key),
+            lazer_program: None,
+            lazer_storage: None,
+            lazer_treasury: None,
+            instructions_sysvar: None,
             pool: pool_pda(),
             expiry: expiry_pda(ts),
             system_program: system_program::ID,
         };
-        self.send(ix(leanpaper::instruction::CreateExpiry { ts, base, step }, accounts), &[signer])
+        let data = leanpaper::instruction::CreateExpiry { ts, base, step, lazer_message: vec![] };
+        self.send(ix(data, accounts), &[signer])
     }
 
     pub fn create_expiry(&mut self, ts: i64, base: u64, step: u64) -> Sent {
         let vol = self.vol.insecure_clone();
         self.create_expiry_by(&vol, ts, base, step)
+    }
+
+    /// `create_expiry` on a Lazer market: the vol authority signs and carries `message` as the last argument.
+    pub fn create_expiry_lazer(&mut self, ts: i64, base: u64, step: u64, message: Vec<u8>) -> Sent {
+        let accounts = leanpaper::accounts::CreateExpiry {
+            vol_authority: self.vol.pubkey(),
+            config: config_pda(),
+            market: market_pda(),
+            price_update: None,
+            lazer_program: Some(leanpaper::LAZER_PROGRAM),
+            lazer_storage: Some(leanpaper::LAZER_STORAGE),
+            lazer_treasury: Some(lazer_treasury()),
+            instructions_sysvar: Some(leanpaper::INSTRUCTIONS_SYSVAR),
+            pool: pool_pda(),
+            expiry: expiry_pda(ts),
+            system_program: system_program::ID,
+        };
+        let data = leanpaper::instruction::CreateExpiry { ts, base, step, lazer_message: message.clone() };
+        let vol = self.vol.insecure_clone();
+        self.send_ixs(&with_signature(ix(data, accounts), &message), &[&vol])
     }
 
     pub fn post_curve_by(&mut self, signer: &Keypair, ts: i64, mid: [u32; 64], w: [u32; 64], s_ref: u64) -> Sent {
@@ -541,7 +662,11 @@ impl World {
             pool: pool_pda(),
             market: market_pda(),
             expiry: expiry_pda(ts),
-            price_update: self.price_key,
+            price_update: Some(self.price_key),
+            lazer_program: None,
+            lazer_storage: None,
+            lazer_treasury: None,
+            instructions_sysvar: None,
             user: user_pda(&owner.pubkey()),
             position: position_pda(&owner.pubkey(), seq),
             usdc_mint: self.usdc_mint,
@@ -550,7 +675,8 @@ impl World {
             token_program: anchor_spl::token::ID,
             system_program: system_program::ID,
         };
-        let ix = ix(leanpaper::instruction::OpenPosition { side, strike_idx, stake, min_payout }, accounts);
+        let data = leanpaper::instruction::OpenPosition { side, strike_idx, stake, min_payout, lazer_message: vec![] };
+        let ix = ix(data, accounts);
         if rent_payer.pubkey() == owner.pubkey() {
             self.send(ix, &[rent_payer])
         } else {
@@ -562,6 +688,63 @@ impl World {
     pub fn open(&mut self, owner: &Keypair, ts: i64, side: u8, strike_idx: u8, stake: u64, min_payout: u64) -> Sent {
         let house = self.house.insecure_clone();
         self.open_as(&house, owner, ts, side, strike_idx, stake, min_payout)
+    }
+
+    /// The open of a Lazer market: the Lazer accounts instead of the push account, `message` as the last argument.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_lazer_ix(
+        &self,
+        rent_payer: Pubkey,
+        owner: &Pubkey,
+        ts: i64,
+        side: u8,
+        strike_idx: u8,
+        stake: u64,
+        min_payout: u64,
+        message: Vec<u8>,
+    ) -> Instruction {
+        let seq = self.svm.get_account(&user_pda(owner)).map_or(0, |_| self.user(owner).next_seq);
+        let accounts = leanpaper::accounts::OpenPosition {
+            rent_payer,
+            owner: *owner,
+            config: config_pda(),
+            pool: pool_pda(),
+            market: market_pda(),
+            expiry: expiry_pda(ts),
+            price_update: None,
+            lazer_program: Some(leanpaper::LAZER_PROGRAM),
+            lazer_storage: Some(leanpaper::LAZER_STORAGE),
+            lazer_treasury: Some(lazer_treasury()),
+            instructions_sysvar: Some(leanpaper::INSTRUCTIONS_SYSVAR),
+            user: user_pda(owner),
+            position: position_pda(owner, seq),
+            usdc_mint: self.usdc_mint,
+            owner_usdc: ata(owner, &self.usdc_mint),
+            vault: vault_pda(),
+            token_program: anchor_spl::token::ID,
+            system_program: system_program::ID,
+        };
+        let data = leanpaper::instruction::OpenPosition { side, strike_idx, stake, min_payout, lazer_message: message };
+        ix(data, accounts)
+    }
+
+    /// A house-paid Lazer open by `owner`, the ed25519 instruction first.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_lazer(
+        &mut self,
+        owner: &Keypair,
+        ts: i64,
+        side: u8,
+        strike_idx: u8,
+        stake: u64,
+        min_payout: u64,
+        message: Vec<u8>,
+    ) -> Sent {
+        let house = self.house.insecure_clone();
+        let owner_key = owner.pubkey();
+        let ix =
+            self.open_lazer_ix(house.pubkey(), &owner_key, ts, side, strike_idx, stake, min_payout, message.clone());
+        self.send_ixs(&with_signature(ix, &message), &[&house, owner])
     }
 
     pub fn deposit_lp(&mut self, depositor: &Keypair, amount: u64) -> Sent {

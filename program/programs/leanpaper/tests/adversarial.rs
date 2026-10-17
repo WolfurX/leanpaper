@@ -4,15 +4,18 @@
 mod fixtures;
 mod world;
 
-use anchor_lang::prelude::Pubkey;
+use anchor_lang::{
+    prelude::Pubkey,
+    solana_program::{instruction::AccountMeta, system_program},
+};
 use fixtures::{Curve, Ticket};
 use leanpaper::{Params, SettleMode, SpotSource, STATUS_OPEN, STATUS_SETTLED, STATUS_VOIDED};
 use pyth_solana_receiver_sdk::price_update::{PriceUpdateV2, VerificationLevel};
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 use world::{
-    default_params, expect_err, expect_log, expiry_pda, scenario_params, World, HERMES_KEY, RECEIVER, TS_23OCT26 as TS,
-    USDC,
+    default_params, ed25519_ix, expect_err, expect_log, expiry_pda, lazer_signer, lazer_treasury, scenario_params,
+    with_signature, World, HERMES_KEY, RECEIVER, TS_23OCT26 as TS, USDC,
 };
 
 const BASE_E8: u64 = 65_000 * 100_000_000;
@@ -21,6 +24,9 @@ const SPOT_E8: u64 = 81_000 * 100_000_000;
 const DAY: i64 = 86_400;
 /// SPEC 5.6, the budget of `claim`.
 const CLAIM_CU: u64 = 60_000;
+/// SPEC 5.6 budgets `open_position` at 80,000 ([I]); the Lazer open measures 86,529, so this is that rounded up to the
+/// next 10,000 plus 10,000 (program/README.md).
+const LAZER_OPEN_CU: u64 = 100_000;
 
 fn data() -> (Vec<Curve>, Vec<Ticket>) {
     (fixtures::curves(), fixtures::tickets())
@@ -1095,4 +1101,157 @@ fn close_expiry_refuses_while_open_or_not_empty_then_moves_the_residual_to_e_and
     assert_eq!(w.svm.get_balance(&vol).unwrap(), vol_before + rent);
     assert!(w.svm.get_account(&expiry_pda(TS)).is_none());
     w.check_invariants(&[]);
+}
+
+/// A message for feed 1 at `price`, exponent -8, stamped with the world's clock.
+fn lazer_at(w: &World, price: u64) -> Vec<u8> {
+    world::lazer_message(&lazer_signer(), 1, price as i64, -8, w.now() as u64 * 1_000_000)
+}
+
+/// A Lazer world at `TS - tau` whose expiry at `TS` is created from a signed message at the curve's spot and holds
+/// the curve (post_curve reads the push account, so the curve is written into the Expiry), and the message to open
+/// with.
+fn lazer_scenario(c: &Curve) -> (World, Vec<u8>) {
+    let mut w = World::lazer(10_000_000 * USDC, scenario_params(c));
+    w.set_clock(TS - c.tau_s);
+    let msg = lazer_at(&w, c.s);
+    let meta = w.create_expiry_lazer(TS, c.base_u, c.step_u, msg.clone()).unwrap();
+    println!("lazer create_expiry CU {}", meta.compute_units_consumed);
+    assert!(meta.compute_units_consumed <= 50_000, "lazer create_expiry used {}", meta.compute_units_consumed);
+    let mut e = w.expiry(TS);
+    (e.mid, e.w, e.s_ref, e.curve_ts) = (c.mid, c.w, c.s_ref, w.now());
+    w.write_expiry(TS, &e);
+    let owner = w.owner.pubkey();
+    w.fund_usdc(&owner, 1_000_000_000 * USDC);
+    (w, msg)
+}
+
+#[test]
+fn lazer_signed_message_opens_a_position_and_pays_the_one_lamport_fee_within_the_cu_budget() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, msg) = lazer_scenario(c);
+    let owner = w.owner.insecure_clone();
+    let treasury_before = w.svm.get_balance(&lazer_treasury()).unwrap();
+    let meta = w.open_lazer(&owner, TS, t.side, t.j, t.stake, t.net, msg).unwrap();
+    let p = w.position(&owner.pubkey(), 0);
+    assert_eq!((p.payout, p.basis, p.stake, p.spot_open), (t.y, t.b, t.stake, c.s));
+    assert_eq!(w.svm.get_balance(&lazer_treasury()).unwrap(), treasury_before + 1);
+    w.check_invariants(&[TS]);
+    println!("lazer open_position CU {}", meta.compute_units_consumed);
+    assert!(meta.compute_units_consumed <= LAZER_OPEN_CU, "lazer open used {}", meta.compute_units_consumed);
+}
+
+#[test]
+fn lazer_message_from_an_untrusted_signer_is_refused() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, _) = lazer_scenario(c);
+    let owner = w.owner.insecure_clone();
+    let msg = world::lazer_message(&Keypair::new_from_array([7; 32]), 1, c.s as i64, -8, w.now() as u64 * 1_000_000);
+    // The Lazer program's own refusal: a failed CPI aborts our instruction, so it cannot be remapped.
+    expect_log(w.open_lazer(&owner, TS, t.side, t.j, t.stake, t.net, msg), "NotTrustedSigner");
+    assert!(w.svm.get_account(&world::position_pda(&owner.pubkey(), 0)).is_none());
+}
+
+#[test]
+fn lazer_timestamp_outside_the_window_is_refused_and_the_edges_are_admitted() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, _) = lazer_scenario(c);
+    let owner = w.owner.insecure_clone();
+    let now = w.now();
+    assert_eq!(world::LAZER_WINDOW_S, 5);
+    let at = |us: u64| world::lazer_message(&lazer_signer(), 1, c.s as i64, -8, us);
+    let s = 1_000_000u64;
+    for us in [(now - 6) as u64 * s, (now + 3) as u64 * s, (now + 2) as u64 * s + 1] {
+        expect_err(w.open_lazer(&owner, TS, t.side, t.j, t.stake, t.net, at(us)), "SpotStale");
+    }
+    assert!(w.svm.get_account(&world::position_pda(&owner.pubkey(), 0)).is_none());
+    for (seq, us) in [(0, (now - 5) as u64 * s), (1, (now + 2) as u64 * s)] {
+        w.open_lazer(&owner, TS, t.side, t.j, t.stake, t.net, at(us)).unwrap();
+        assert_eq!(w.position(&owner.pubkey(), seq).spot_open, c.s);
+    }
+}
+
+#[test]
+fn lazer_message_for_another_feed_exponent_or_zero_price_is_refused() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, _) = lazer_scenario(c);
+    let owner = w.owner.insecure_clone();
+    let us = w.now() as u64 * 1_000_000;
+    let at = |feed: u32, price: i64, expo: i16| world::lazer_message(&lazer_signer(), feed, price, expo, us);
+    let spot = c.s as i64;
+    let cases = [(at(2, spot, -8), "WrongFeed"), (at(1, spot, -5), "WrongFeed"), (at(1, 0, -8), "PriceNotPositive")];
+    for (msg, name) in cases {
+        expect_err(w.open_lazer(&owner, TS, t.side, t.j, t.stake, t.net, msg), name);
+    }
+}
+
+#[test]
+fn lazer_payload_tampered_after_signing_is_refused_by_the_verify_cpi() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, msg) = lazer_scenario(c);
+    let (house, owner) = (w.house.insecure_clone(), w.owner.insecure_clone());
+    // The high byte of the confidence: the tampered copy still parses to feed 1, the spot and an in-window time.
+    let mut bad = msg.clone();
+    *bad.last_mut().unwrap() ^= 1;
+    let treasury_before = w.svm.get_balance(&lazer_treasury()).unwrap();
+
+    // The precompile verifies the genuine copy appended after the arguments (Anchor ignores trailing data), so only
+    // the Lazer program's comparison of the CPI payload with this instruction's bytes can refuse the tampered one.
+    let mut ix = w.open_lazer_ix(house.pubkey(), &owner.pubkey(), TS, t.side, t.j, t.stake, t.net, bad.clone());
+    let off = ix.data.len() as u16;
+    ix.data.extend_from_slice(&msg);
+    let res = w.send_ixs(&[ed25519_ix(1, off, &msg), ix], &[&house, &owner]);
+    expect_log(res, "InvalidMessageData");
+    assert!(w.svm.get_account(&world::position_pda(&owner.pubkey(), 0)).is_none());
+    assert_eq!(w.svm.get_balance(&lazer_treasury()).unwrap(), treasury_before);
+
+    // The ed25519 instruction pointed at the tampered bytes fails at the precompile, before our instruction.
+    let ix = w.open_lazer_ix(house.pubkey(), &owner.pubkey(), TS, t.side, t.j, t.stake, t.net, bad.clone());
+    let err = w.send_ixs(&with_signature(ix, &bad), &[&house, &owner]).unwrap_err();
+    assert!(err.err.to_string().starts_with("Error processing Instruction 0"), "{}", err.err);
+}
+
+#[test]
+fn lazer_open_without_the_ed25519_instruction_or_the_spot_accounts_is_refused() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, msg) = lazer_scenario(c);
+    let (house, owner) = (w.house.insecure_clone(), w.owner.insecure_clone());
+    let open =
+        |w: &World| w.open_lazer_ix(house.pubkey(), &owner.pubkey(), TS, t.side, t.j, t.stake, t.net, msg.clone());
+    let res = w.send(open(&w), &[&house, &owner]);
+    expect_err(res, "SignatureInstructionMissing");
+
+    // Anchor's marker for an optional account that is not passed is the program id.
+    let mut ix = open(&w);
+    let storage = ix.accounts.iter_mut().find(|m| m.pubkey == leanpaper::LAZER_STORAGE).unwrap();
+    *storage = AccountMeta::new_readonly(leanpaper::ID, false);
+    let res = w.send_ixs(&with_signature(ix, &msg), &[&house, &owner]);
+    expect_err(res, "SpotAccountsMissing");
+}
+
+#[test]
+fn lazer_cpi_to_another_program_or_storage_is_refused() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    let (mut w, msg) = lazer_scenario(c);
+    let (house, owner) = (w.house.insecure_clone(), w.owner.insecure_clone());
+    let swaps = [(leanpaper::LAZER_PROGRAM, system_program::ID), (leanpaper::LAZER_STORAGE, Pubkey::new_unique())];
+    for (pinned, other) in swaps {
+        let mut ix = w.open_lazer_ix(house.pubkey(), &owner.pubkey(), TS, t.side, t.j, t.stake, t.net, msg.clone());
+        ix.accounts.iter_mut().find(|m| m.pubkey == pinned).unwrap().pubkey = other;
+        expect_err(w.send_ixs(&with_signature(ix, &msg), &[&house, &owner]), "ConstraintAddress");
+    }
 }

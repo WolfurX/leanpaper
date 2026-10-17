@@ -84,6 +84,12 @@ pub enum LeanError {
     Overflow,
     #[msg("An internal check failed.")]
     Invariant,
+    #[msg("The signed price is missing its ed25519 instruction at index 0.")]
+    SignatureInstructionMissing,
+    #[msg("The signed price could not be decoded.")]
+    LazerPayloadInvalid,
+    #[msg("The spot accounts of this market were not passed.")]
+    SpotAccountsMissing,
 }
 
 /// The M1 math is Anchor-free; its refusals take the same-named error here. The three curve-shape refusals are all

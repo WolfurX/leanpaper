@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked};
 use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
-use super::spot::read_spot;
+use super::spot::{present, read_lazer, read_spot, LazerCpi};
 use crate::{
     constants::*,
     error::{refusal, LeanError},
@@ -28,7 +28,19 @@ pub struct OpenPosition<'info> {
     #[account(mut, has_one = market)]
     pub expiry: AccountLoader<'info, Expiry>,
     #[account(address = market.push_account)]
-    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    pub price_update: Option<Box<Account<'info, PriceUpdateV2>>>,
+    /// CHECK: pinned to the Lazer program; only passed on a `Lazer` market.
+    #[account(address = LAZER_PROGRAM)]
+    pub lazer_program: Option<UncheckedAccount<'info>>,
+    /// CHECK: pinned to the Lazer storage account; the Lazer program reads it.
+    #[account(address = LAZER_STORAGE)]
+    pub lazer_storage: Option<UncheckedAccount<'info>>,
+    /// CHECK: the Lazer program checks it against `storage.treasury` and credits the one-lamport fee.
+    #[account(mut)]
+    pub lazer_treasury: Option<UncheckedAccount<'info>>,
+    /// CHECK: pinned to the instructions sysvar.
+    #[account(address = INSTRUCTIONS_SYSVAR)]
+    pub instructions_sysvar: Option<UncheckedAccount<'info>>,
     #[account(
         init_if_needed,
         payer = rent_payer,
@@ -66,6 +78,7 @@ pub fn handle_open_position(
     strike_idx: u8,
     stake: u64,
     min_payout: u64,
+    lazer_message: Vec<u8>,
 ) -> Result<()> {
     require!(side < 2 && strike_idx < 64, LeanError::OutOfBounds);
     let side_e = if side == 0 { Side::Above } else { Side::Below };
@@ -82,7 +95,25 @@ pub fn handle_open_position(
     require!(now <= e.ts - params.cutoff_s as i64, LeanError::EntryClosed);
     require!(e.curve_ts > 0 && now - e.curve_ts <= params.curve_max_age_s as i64, LeanError::CurveStale);
 
-    let s = read_spot(&ctx.accounts.price_update, &ctx.accounts.market, &clock)?;
+    let s = {
+        let a = &ctx.accounts;
+        match a.market.spot_source {
+            SpotSource::PushAccount { .. } => {
+                read_spot(a.price_update.as_deref().ok_or(LeanError::SpotAccountsMissing)?, &a.market, &clock)?
+            }
+            SpotSource::Lazer { window_s } => {
+                let cpi = LazerCpi {
+                    payer: a.rent_payer.to_account_info(),
+                    program: present(&a.lazer_program)?,
+                    storage: present(&a.lazer_storage)?,
+                    treasury: present(&a.lazer_treasury)?,
+                    system_program: a.system_program.to_account_info(),
+                    instructions_sysvar: present(&a.instructions_sysvar)?,
+                };
+                read_lazer(&cpi, &lazer_message, window_s, &a.market, &clock)?
+            }
+        }
+    };
     let curve = Curve { mid: &e.mid, w: &e.w, s_ref: e.s_ref, base_u: e.base, step_u: e.step };
     let terms = Terms {
         p_min_ppm: params.p_min_ppm,
