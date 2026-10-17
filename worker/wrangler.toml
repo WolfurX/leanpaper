@@ -1,0 +1,33 @@
+name = "leanpaper-api"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+account_id = "0a547f88f72555c1912b4f1b38471de6"
+
+[triggers]
+crons = ["0-14 8 * * *", "15 8 * * *", "*/5 * * * *"]
+
+[[kv_namespaces]]
+binding = "LOG"
+id = "1a1c57f6d7b64c48aa975dfe82ac9716"
+
+[vars]
+PROGRAM_ID = "FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn"
+CLUSTER = "devnet"
+USDC_MINT = "EbBtwX75Rmn9A36FQ6TtNFot58U7iXd4xzvJQe8eagtT"
+TOKEN_MINT = "8vR8FQDrzq2uHvk1bDNtr1oz72MGRsnCNSoCxXeegeXy"
+PUSH_ACCOUNT = "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo"
+APP_ORIGIN = "https://leanpaper.pages.dev"
+CRANK_SOL_BUDGET_LAMPORTS = "100000000"
+CRANK_RESERVE_LAMPORTS = "50000000"
+CRANK_CLAIM_PAUSED = "0"
+CRANK_RECORD_PAUSED = "0"
+LAZY_POST_PAUSED = "0"
+FEE_PAYER_LOW_LAMPORTS = "1000000000"
+CU_LIMIT_MAX = "400000"
+CLAIM_BATCH = "5"
+SEND_WALLET_MAX = "20"
+SEND_WALLET_LAMPORTS = "50000000"
+SEND_IP_MAX = "60"
+SEND_GLOBAL_MAX = "1000"
+SEND_GLOBAL_LAMPORTS = "500000000"

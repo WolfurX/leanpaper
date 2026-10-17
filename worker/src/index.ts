@@ -1,0 +1,84 @@
+// The Worker entry: the Hono app (SPEC 6.1) and the scheduled handler with its three crons.
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { day, spentToday } from "./lib/limits.ts";
+import { putFit, reply } from "./lib/log.ts";
+import { STATUS_OPEN, assertProgramId, decodeExpiry, keypair, listAccounts, programFor, rpc } from "./lib/program.ts";
+import type { Env } from "./lib/program.ts";
+import { snapshot } from "./lib/deribit.ts";
+import { build } from "./routes/build.ts";
+import { crank, runPasses, selectPasses, writeDigest } from "./routes/crank.ts";
+import type { Pass } from "./routes/crank.ts";
+import { house } from "./routes/house.ts";
+import { fitExpiry, loadCore, market } from "./routes/market.ts";
+import type { App } from "./routes/market.ts";
+import { positions } from "./routes/positions.ts";
+import { send } from "./routes/send.ts";
+
+export const app = new Hono<App>();
+app.use("*", (c, next) => {
+  assertProgramId(c.env);
+  return next();
+});
+app.use("/api/*", (c, next) => cors({ origin: c.env.APP_ORIGIN })(c, next));
+for (const r of [market, build, send, crank, positions, house]) app.route("/", r);
+app.onError((err) => {
+  console.error("onError", err);
+  return reply({ error: "internal" }, 500);
+});
+
+/** The scheduled handler runs on CRANK_KEY, never takes crank:lock and never touches the visitor counters. */
+async function scheduledSel(env: Env, conn: ReturnType<typeof rpc>, only?: Pass[]) {
+  const sel = selectPasses({
+    visitor: false,
+    crankLamports: BigInt(await conn.getBalance(keypair(env.CRANK_KEY).publicKey)),
+    reserve: BigInt(env.CRANK_RESERVE_LAMPORTS),
+    spentToday: await spentToday(env.LOG, day(Date.now())),
+    budget: BigInt(env.CRANK_SOL_BUDGET_LAMPORTS),
+    recordPaused: env.CRANK_RECORD_PAUSED === "1",
+    claimPaused: env.CRANK_CLAIM_PAUSED === "1",
+  });
+  return only === undefined ? sel : { ...sel, onKey: sel.onKey.filter((p) => only.includes(p)) };
+}
+
+async function fitOpenExpiries(env: Env, conn: ReturnType<typeof rpc>, minute: number): Promise<void> {
+  const program = programFor(conn);
+  const [core, all, snap] = await Promise.all([loadCore(conn), listAccounts(conn, program, "expiry", decodeExpiry), snapshot()]);
+  for (const { account: e } of all) {
+    if (e.status !== STATUS_OPEN) continue;
+    await putFit(env.LOG, Number(e.ts), minute, fitExpiry(e, core.config, core.market, core.spot, snap).record);
+  }
+}
+
+async function scheduled(event: ScheduledController, env: Env): Promise<void> {
+  assertProgramId(env);
+  const conn = rpc(env);
+  const at = new Date(event.scheduledTime);
+  const run = async (sel: Awaited<ReturnType<typeof scheduledSel>>) => {
+    const res = await runPasses(env, conn, sel);
+    console.log(JSON.stringify({ cron: event.cron, ran: res.ran.length, errors: res.errors }));
+  };
+  switch (event.cron) {
+    case "0-14 8 * * *":
+      if (env.CRANK_RECORD_PAUSED !== "1") await run(await scheduledSel(env, conn, ["record"]));
+      break;
+    case "15 8 * * *":
+      await run(await scheduledSel(env, conn, ["settle", "void", "claim", "close", "sweep", "create"]));
+      await writeDigest(env, conn);
+      break;
+    case "*/5 * * * *":
+      // A Deribit or RPC failure in the fit never holds back the chain passes.
+      try {
+        await fitOpenExpiries(env, conn, Math.floor(event.scheduledTime / 60_000));
+      } catch (e) {
+        console.error("fit", e);
+      }
+      // The 15 8 firing of the same minute owns the chain passes.
+      if (!(at.getUTCHours() === 8 && at.getUTCMinutes() === 15)) {
+        await run(await scheduledSel(env, conn, ["settle", "void", "claim", "close"]));
+      }
+      break;
+  }
+}
+
+export default { fetch: app.fetch, scheduled };

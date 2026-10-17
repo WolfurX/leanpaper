@@ -1,0 +1,152 @@
+// GET /api/positions/:owner and /api/position/:id (SPEC 6.1): Position accounts with the live chance, ended positions
+// from the claim records, and the claim indexer's backfill by signature for positions with neither.
+import { Hono } from "hono";
+import { PublicKey } from "@solana/web3.js";
+import type { Connection } from "@solana/web3.js";
+import { feeWinI, sync } from "../lib/fees.ts";
+import { claimRecord, getClaim, getPrint, listClaims, putClaim, reply } from "../lib/log.ts";
+import type { ClaimRecord } from "../lib/log.ts";
+import { lerp, ladderT } from "../lib/pricing.ts";
+import {
+  PROGRAM_ID,
+  STATUS_OPEN,
+  STATUS_VOIDED,
+  TOKEN_2022,
+  ata,
+  claimedEvents,
+  decodeExpiry,
+  decodePosition,
+  decodeStake,
+  decodeUser,
+  listAccounts,
+  pda,
+  programFor,
+  rpc,
+} from "../lib/program.ts";
+import type { Expiry, Position } from "../lib/program.ts";
+import { mintI } from "../lib/supply.ts";
+import { loadCore } from "./market.ts";
+import type { App, Core } from "./market.ts";
+
+export const positions = new Hono<App>();
+
+const BACKFILL_MAX = 20;
+
+/** The claim record of a Position that is gone, from the Claimed event in its closing transaction. */
+async function backfill(env: App["Bindings"], conn: Connection, position: PublicKey): Promise<ClaimRecord | null> {
+  const program = programFor(conn);
+  for (const s of await conn.getSignaturesForAddress(position, { limit: 10 })) {
+    if (s.err !== null) continue;
+    const t = await conn.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    const ev = claimedEvents(program, t?.meta?.logMessages ?? []).find((x) => x.position.equals(position));
+    if (ev === undefined) continue;
+    const record = claimRecord(ev, s.signature, s.slot, null);
+    await putClaim(env.LOG, record);
+    return record;
+  }
+  return null;
+}
+
+type Row = Record<string, unknown>;
+
+function row(key: PublicKey, p: Position, e: Expiry, core: Core, print: unknown): Row {
+  const strikeU = e.base + p.strikeIdx * e.step;
+  const base: Row = {
+    position: key.toBase58(),
+    seq: p.seq,
+    expiry_ts: e.ts,
+    side: p.side === 0n ? "Above" : "Below",
+    strike_idx: p.strikeIdx,
+    strike: strikeU,
+    stake: p.stake,
+    payout: p.payout,
+    q_ppm: p.qPpm,
+    opened_ts: p.openedTs,
+  };
+  if (e.status === STATUS_OPEN) {
+    const t = e.curveTs === 0n ? "OutsideLadder" : ladderT(strikeU, e.sRef, core.spot.price, e.base, e.step);
+    const settling = BigInt(Math.floor(Date.now() / 1000)) >= e.ts;
+    return { ...base, state: settling ? "settling" : "open", print: settling ? print : undefined, p_mid: typeof t === "string" ? null : lerp(e.mid, t) };
+  }
+  if (e.status === STATUS_VOIDED) return { ...base, state: "refunded", amount: p.stake };
+  const won = p.side === 0n ? e.iStar > p.strikeIdx : e.iStar <= p.strikeIdx;
+  return won
+    ? { ...base, state: "won", net: p.payout - feeWinI(e.fWinPpm, p.payout, p.stake) }
+    : { ...base, state: "lost", mint: mintI(e.rateE, p.basis) };
+}
+
+positions.get("/api/positions/:owner", async (c) => {
+  let owner: PublicKey;
+  try {
+    owner = new PublicKey(c.req.param("owner"));
+  } catch {
+    return reply({ error: "owner is not a public key" }, 400);
+  }
+  const conn = rpc(c.env);
+  const program = programFor(conn);
+  const lean = ata(owner, pda.lean(), TOKEN_2022);
+  const [core, mine, ended, [userInfo, stakeInfo, leanInfo]] = await Promise.all([
+    loadCore(conn),
+    listAccounts(conn, program, "position", decodePosition, [{ memcmp: { offset: 8, bytes: owner.toBase58() } }]),
+    listClaims(c.env.LOG, owner.toBase58()),
+    conn.getMultipleAccountsInfo([pda.user(owner), pda.stake(owner), lean]),
+  ]);
+  const expiryKeys = [...new Set(mine.map((m) => m.account.expiry.toBase58()))].map((k) => new PublicKey(k));
+  const infos = expiryKeys.length === 0 ? [] : await conn.getMultipleAccountsInfo(expiryKeys);
+  const expiries = new Map(expiryKeys.map((k, n) => [k.toBase58(), infos[n] === null ? null : decodeExpiry(program, infos[n]!.data)]));
+  const open: Row[] = [];
+  for (const { pubkey, account: p } of mine) {
+    const e = expiries.get(p.expiry.toBase58());
+    if (e) open.push(row(pubkey, p, e, core, await getPrint(c.env.LOG, Number(e.ts))));
+  }
+
+  // seq below User.next_seq with neither an account nor a record: a claim made outside the Worker.
+  const have = new Set([...mine.map((m) => String(m.account.seq)), ...ended.map((r) => r.seq)]);
+  const nextSeq = userInfo === null ? 0n : decodeUser(program, userInfo.data).nextSeq;
+  let tried = 0;
+  for (let seq = 0n; seq < nextSeq && tried < BACKFILL_MAX; seq++) {
+    if (have.has(String(seq))) continue;
+    tried++;
+    const r = await backfill(c.env, conn, pda.position(owner, seq));
+    if (r !== null) ended.push(r);
+  }
+
+  const stake = stakeInfo === null ? null : decodeStake(program, stakeInfo.data);
+  const leanBalance = leanInfo === null ? 0n : leanInfo.data.readBigUInt64LE(64);
+  return reply({
+    owner: owner.toBase58(),
+    open,
+    ended,
+    token: {
+      lean: leanBalance,
+      staked: stake?.amount ?? 0n,
+      pending: stake === null ? 0n : sync(stake.amount, core.pool.accRewardPerToken, stake.accSnapshot, stake.pending)[0],
+    },
+  });
+});
+
+positions.get("/api/position/:id", async (c) => {
+  let key: PublicKey;
+  try {
+    key = new PublicKey(c.req.param("id"));
+  } catch {
+    return reply({ error: "id is not a public key" }, 400);
+  }
+  const conn = rpc(c.env);
+  const program = programFor(conn);
+  const info = await conn.getAccountInfo(key);
+  if (info !== null && info.owner.equals(PROGRAM_ID)) {
+    let p: Position;
+    try {
+      p = decodePosition(program, info.data);
+    } catch {
+      return reply({ error: "no such position" }, 404);
+    }
+    const [core, ex] = await Promise.all([loadCore(conn), conn.getAccountInfo(p.expiry)]);
+    if (ex === null) return reply({ error: "no such position" }, 404);
+    const e = decodeExpiry(program, ex.data);
+    return reply({ position: row(key, p, e, core, await getPrint(c.env.LOG, Number(e.ts))) });
+  }
+  const record = (await getClaim(c.env.LOG, key.toBase58())) ?? (await backfill(c.env, conn, key));
+  return record === null ? reply({ error: "no such position" }, 404) : reply({ ended: record });
+});
