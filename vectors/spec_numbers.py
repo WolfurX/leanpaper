@@ -98,12 +98,15 @@ def onchain(p_up, w_frac, stake_usdc, side, mu=0, cap3_usdc=4000.0, e_ref_usdc=1
     mint = ((R0 << 32) * b) >> 32                        # rate_e = r0 << 32 while h + B_e <= h_flat
     cap1 = round(e_ref_usdc * PPM) * GAMMA // PPM
     max_stake = cap1 * q // PPM
-    return dict(p_side=p_side, w=wp, prem=prem, q=q, Y=Y, fee=fee, net=net, mult=net/stake, min_payout_1pct=net*99//100,
-                carve=carve, band_edge=band_edge, b=b, lean=mint, max_stake=max_stake)
+    # min_payout: the 1% floor, then floored to the cent (SPEC 7.3) so the floor shown is the floor sent; the raw
+    # floor 35,019,245 would show as $35.02 by rounding while the chain enforced less (revision 4 defect)
+    min_payout = (net * (PPM - 10_000) // PPM) // 10_000 * 10_000
+    return dict(p_side=p_side, w=wp, prem=prem, q=q, Y=Y, fee=fee, net=net, mult=net/stake, min_payout_1pct=min_payout,
+                min_payout_raw=net * (PPM - 10_000) // PPM, carve=carve, band_edge=band_edge, b=b, lean=mint, max_stake=max_stake)
 
 def fmt(r):
     return (f"p_side {r['p_side']/1e4:.2f}% w {r['w']/1e4:.2f} pt prem {r['prem']} ppm q {r['q']} ppm | gross Y {r['Y']/1e6:.6f} "
-            f"fee {r['fee']/1e6:.6f} net {r['net']/1e6:.6f} ({r['mult']:.2f}x) min_payout@1% {r['min_payout_1pct']/1e6:.2f} | "
+            f"fee {r['fee']/1e6:.6f} net {r['net']/1e6:.6f} ({r['mult']:.2f}x) min_payout@1% {r['min_payout_1pct']:,} = ${r['min_payout_1pct']/1e6:.2f} (raw floor {r['min_payout_raw']:,}) | "
             f"if lost: carve {r['carve']/1e6:.2f} band_edge {r['band_edge']/1e6:.6f} b {r['b']/1e6:.6f} -> {r['lean']/1e6:,.3f} LEAN | max stake {r['max_stake']/1e6:,.2f}")
 
 S, T, sigv, u_band = 81_470, 6.1/365, 0.37, 0.05
@@ -240,6 +243,10 @@ print(f"stolen-key case: p_mid 85,000 ppm at K = 0.9 S, 6 d refused: {envelope_p
       f"at the money a true {pup(S, 0.15)*100:.1f}% line may be posted as low as {envelope_ppm(S_u, S_u, secs6)[0]/1e4:.1f}%, a mispricing of about {pup(S, 0.15)*100 - envelope_ppm(S_u, S_u, secs6)[0]/1e4:.0f} pt that the caps and the rate limit bound, not the envelope")
 for K in (81_500.0, 84_000.0):
     print(f"sigma_star at K {K:,.0f}, 6 d: float {math.sqrt(2*math.log(K/S)/T)*1e4:.0f} bp, Q32 recipe {sigma_star_bp(round(K*1e8), S_u, secs6)} bp")
+# where sigma_star enters the set: sqrt(2 ln(K/S) / tau) >= 15% <=> K/S >= exp(0.15^2 tau / 2); the integer recipe agrees to the step of the scan
+ratio_float = math.exp(0.15**2 * T / 2)
+ratio_q32 = next(1 + i*1e-5 for i in range(1, 1000) if (sigma_star_bp(round(S*(1 + i*1e-5)*1e8), S_u, secs6) or 0) >= 1_500)
+print(f"sigma_star enters [15%, 150%] once K / S >= {ratio_float:.6f} (float); first K / S on a 1e-5 grid where the Q32 recipe gives >= 1,500 bp: {ratio_q32:.5f} -> the spec's 'K / S >= 1.0002'")
 print(f"ln_ratio None boundary: K/S 0.48 {'None' if ln_ratio(round(0.48*S*1e8), S_u) is None else 'Some'}, 0.49 {'None' if ln_ratio(round(0.49*S*1e8), S_u) is None else 'Some'}, 2.07 {'None' if ln_ratio(round(2.07*S*1e8), S_u) is None else 'Some'}, 2.08 {'None' if ln_ratio(round(2.08*S*1e8), S_u) is None else 'Some'}")
 
 # ---------- 9. fee rounding: per-position ceil vs aggregate floor (SPEC 2.3, 4.2) ----------
@@ -314,15 +321,21 @@ print(f"200,000 random ops, 6 stakers: max (claimed - distributed) with debt = f
 
 # ---------- 11. mint basis b = carve + band_edge: cost per 1,000 LEAN under the model (SPEC 4.3) ----------
 print("\n# 11. expected trader cost per 1,000 LEAN under the model (true P = p_side), flat-vol example strikes, mu 0")
-print("side  K       p_side   q        $ per 1,000 LEAN (b = carve + band_edge)   $ per 1,000 LEAN (b = (carve + band_edge) / (1 - p_side))")
+print("side  K       p_side   q        $/1,000 LEAN: b = carve + band_edge   (carve + band_edge) / (1 - p_side)   memo band_edge / (1 - p_side)")
+costs = {}
 for (side, K), r in ex.items():
     p = r["p_side"]/PPM; q = r["q"]/PPM
     stake = 1.0; Y = stake/q; fee = 0.02*(Y - stake); Yn = Y - fee
     Ecost = stake - p*Yn
-    b = 0.02*stake + (stake - p*Y)
+    be = stake - p*Y                                     # band edge, the expected house take from the risk terms
+    b = 0.02*stake + be
     Elean = (1-p)*R0*b
     Elean_alt = (1-p)*R0*b/(1-p)
-    print(f"{side:5s} {K:>7,} {p:.3f}   {q:.4f}   {1000*Ecost/Elean:8.2f}                                   {1000*Ecost/Elean_alt:8.2f}")
+    Elean_memo = (1-p)*R0*be/(1-p)                       # the memo's basis: no carve in it
+    costs[(side, K)] = 1000*Ecost/Elean
+    print(f"{side:5s} {K:>7,} {p:.3f}   {q:.4f}   {1000*Ecost/Elean:8.2f}                              {1000*Ecost/Elean_alt:8.2f}                          {1000*Ecost/Elean_memo:8.2f}")
+wing = min(costs[("Above", 86_500)], costs[("Below", 76_500)]); atm = costs[("Above", 81_500)]; k84 = costs[("Above", 84_000)]
+print(f"wing discount against the ATM ticket: {(atm - wing)/atm*100:.0f}% (${wing:.2f} vs ${atm:.2f}); Above 84,000 at ${k84:.2f} sits {(k84 - wing)/wing*100:.0f}% above the wings (SPEC question 1)")
 
 # ---------- 12. I8 lower bound: sum mint_i >= minted_e - n_losers - ceil(B_e / 2^32) ----------
 random.seed(1); worst = 0; viol = 0
@@ -339,18 +352,20 @@ print(f"\n# 12. I8: minted_e - sum mint_i max {worst} base units over 20,000 exp
 
 # ---------- 13. KV writes per month (SPEC 6.2) ----------
 print("\n# 13. KV writes per month (Paid includes 1,000,000); the bound is real only because of the global 1,000 sends/day cap")
-SENDS_DAY = 1000; CRANK_CALLS_DAY = 100
-LAZY_POST_S = 45; POSTS_DAY_PER_DATE = 86_400 // LAZY_POST_S          # 1,920: the lazy post fires whenever a viewed date's curve is older than 45 s
+SENDS_DAY = 1000; CRANK_CALLS_DAY = 100; CLAIMS_DAY = 300            # the two [I] figures: self-paid opens and IP counts are unbounded, these are assumptions
+LAZY_POST_S = 45; POSTS_DAY_PER_DATE = 86_400 // LAZY_POST_S          # 1,920: the lazy post fires whenever a viewed date's curve is older than 45 s (k = 1 isolate)
 CLAIM_PASSES_DAY = 1 + 288                                            # the 15 8 trigger plus every */5 firing; crank:sol is written once per pass
-rows = [("fit:* every 5 min x 5 expiries", 288*5*30), (f"post:* worst case {POSTS_DAY_PER_DATE:,}/day x 5 viewed expiries (45 s lazy threshold)", POSTS_DAY_PER_DATE*5*30),
-        ("print:* 3 writes per expiry", 3*5*30//5*1), ("day:*", 30), ("claim:* 2 per claim at 300 claims/day", 600*30),
-        (f"rl:* 3 per send at the {SENDS_DAY:,} sends/day global cap", 3*SENDS_DAY*30),
-        (f"rl:crank:* 1 per visitor crank call at {CRANK_CALLS_DAY}/day", CRANK_CALLS_DAY*30),
-        (f"crank:sol:* 1 per claim pass, accumulated inside the pass, <= {CLAIM_PASSES_DAY}/day", CLAIM_PASSES_DAY*30), ("crank:lock 20/day", 600)]
+def kv_rows(claims_day):
+    return [("fit:* every 5 min x 5 expiries", 288*5*30), (f"post:* worst case {POSTS_DAY_PER_DATE:,}/day x 5 viewed expiries (45 s lazy threshold, k = 1)", POSTS_DAY_PER_DATE*5*30),
+            ("print:* 3 writes per expiry", 3*5*30//5*1), ("day:*", 30), (f"claim:* 2 per claim at {claims_day:,} claims/day [I, an assumption, not a budget]", 2*claims_day*30),
+            (f"rl:* 3 per send at the {SENDS_DAY:,} sends/day global cap", 3*SENDS_DAY*30),
+            (f"rl:crank:* 1 per visitor crank call at {CRANK_CALLS_DAY}/day [I, an assumption, not a budget]", CRANK_CALLS_DAY*30),
+            (f"crank:sol:* 1 per claim pass, accumulated inside the pass, <= {CLAIM_PASSES_DAY}/day", CLAIM_PASSES_DAY*30), ("crank:lock 20/day", 600)]
 tot = 0
-for name, n in rows:
+for name, n in kv_rows(CLAIMS_DAY):
     tot += n; print(f"{name}: {n:,}")
 print(f"total {tot:,} < 1,000,000; $5 per extra million above the plan [CF]")
+print(f"at 1,000 claims a day: {sum(n for _, n in kv_rows(1000)):,} < 1,000,000 still")
 print(f"without the sends cap: 0.5 SOL/day of 10,000-lamport fee-only sends allows {int(0.5e9 // 10_000):,} sends/day; the 1 write/s rl:g key caps it at 86,400/day = {86400*3*30:,} rl:* writes/month")
 
 # ---------- 14. SOL floats (SPEC 6.3, 8) ----------
@@ -358,16 +373,21 @@ pos_rent = rent(accounts["Position"]) / 1e9; user_rent = rent(accounts["User"]) 
 usdc_ata = rent(accounts["USDC ATA"]) / 1e9
 print(f"\n# 14. floats: Position rent {pos_rent:.5f} SOL (refunded at claim), User {user_rent:.5f} SOL (never refunded), LEAN ATA {lean_ata:.5f} SOL ({rent(accounts['LEAN ATA (Token-2022, NonTransferable + ImmutableOwner)']):,} lamports, the claim's fee payer pays, not refunded), USDC ATA {usdc_ata:.5f} SOL (faucet or claim fee payer)")
 print(f"per wallet per day through /api/send: 20 opens x ({pos_rent:.5f} + 0.00001 fee, two signatures) + User + USDC ATA (faucet) + LEAN ATA (first lost claim) = {20*(pos_rent+1e-5)+user_rent+usdc_ata+lean_ata:.4f} SOL -> budget 0.05 SOL")
-CRANK_DAY = 0.3
-print(f"global 0.5 SOL/day locked up to 8 d (plus 7 d grace on a stuck expiry) -> fee payer float 8 x 0.5 = 4 SOL, with margin 6 SOL; crank: {lean_ata:.5f} SOL per new LEAN holder, 1 SOL covers about {int(1/lean_ata)} holders; "
-      f"crank daily budget {CRANK_DAY} SOL = about {int(CRANK_DAY/lean_ata)} LEAN ATAs a day, then owners claim")
+CRANK_DAY = 0.3; CRANK_RESERVE = 0.05; RUN_DAYS = 30; GLOBAL_DAY = 0.5; FEE_PAYER_FLOAT = 6; FEE_PAYER_LOW = 1.0
+print(f"global {GLOBAL_DAY} SOL/day locked up to 8 d (plus 7 d grace on a stuck expiry) -> fee payer float 8 x 0.5 = 4 SOL, with margin {FEE_PAYER_FLOAT} SOL; "
+      f"User rent, ATAs and fees are permanent spends inside the same budget, so at the cap the float lasts {FEE_PAYER_FLOAT/GLOBAL_DAY:.0f} days: /api/house low line at {FEE_PAYER_LOW} SOL ({FEE_PAYER_LOW/GLOBAL_DAY:.0f} days), refill to {FEE_PAYER_FLOAT} SOL")
+crank_float = CRANK_DAY * RUN_DAYS + CRANK_RESERVE
+print(f"crank: {lean_ata:.5f} SOL per new LEAN holder, 1 SOL covers about {int(1/lean_ata)} holders; daily budget {CRANK_DAY} SOL = about {int(CRANK_DAY/lean_ata)} LEAN ATAs a day, then owners claim; "
+      f"settlement reserve {CRANK_RESERVE} SOL below which the claim pass creates no ATA; float = budget x {RUN_DAYS} days + reserve = {crank_float:.2f} SOL (at a 0.1 SOL budget {0.1*RUN_DAYS + CRANK_RESERVE:.2f} SOL)")
 expiry_rent = rent(accounts["Expiry"]) / 1e9; market_rent = rent(accounts["Market"]) / 1e9
 VOL_DAYS = 30                                                          # calendar days M4 to M7 at the worst-case post rate
 vol_day = POSTS_DAY_PER_DATE * 5 * 5_000 / 1e9
+vol_worst = VOL_DAYS*vol_day + 5*expiry_rent; VOL_FLOAT = 1.6
 print(f"vol authority: create_expiry rent {expiry_rent:.5f} SOL x 5 dates = {5*expiry_rent:.3f} SOL in flight (refunded at close_expiry); lazy post_curve at 5,000 lamports, up to {POSTS_DAY_PER_DATE:,} posts per viewed date a day x 5 dates = {vol_day:.3f} SOL a day, "
-      f"{VOL_DAYS} days = {VOL_DAYS*vol_day:.2f} SOL -> float 1.5 SOL")
+      f"{VOL_DAYS} days = {VOL_DAYS*vol_day:.2f} SOL; worst case {vol_worst:.3f} SOL -> float {VOL_FLOAT} SOL (revision 4's 1.5 was under it)")
+total = 3.5 + FEE_PAYER_FLOAT + crank_float + VOL_FLOAT + 0.05
 print(f"admin: create_market rent {market_rent:.5f} SOL plus set_params and set_keys at 5,000 lamports a call -> float 0.05 SOL; "
-      f"total devnet SOL: deployer 3.5 + fee payer 6 + crank 1 + vol authority 1.5 + admin 0.05 = {3.5+6+1+1.5+0.05:.2f} SOL")
+      f"total devnet SOL: deployer 3.5 + fee payer {FEE_PAYER_FLOAT} + crank {crank_float:.2f} + vol authority {VOL_FLOAT} + admin 0.05 = {total:.2f} SOL (with the crank budget at 0.1 SOL a day: {total - crank_float + 0.1*RUN_DAYS + CRANK_RESERVE:.2f})")
 
 # ---------- 15. lerp on a falling segment: truncating vs floor division (SPEC 3.3) ----------
 a0, a1, f = 500_000, 499_999, 32_768
@@ -423,14 +443,15 @@ for r in e18["ladder"]:
 print("the spec ladders of section 16 (centred, step from the ATM vol) reach about 4 sigma and have no such row today; a 1 d ladder at low vol does")
 
 # ---------- 18. post_curve rate limit at short tenor (SPEC 3.4) ----------
-print("\n# 18. rate limit: ATM digital move for a one-sigma 45 s spot move at 30% realised vol, implied 16%, against allowed = 30,000 ppm x elapsed / 30")
+print("\n# 18. rate limit: ATM digital move for a one-sigma spot move over the elapsed time at 30% realised vol, implied 16%, against allowed = 30,000 ppm x elapsed / 30")
+# the move is measured over the same elapsed time as the allowance (revision 4 compared a 45 s move with every allowance)
 for tau_s, label in ((21_600, "6 h devnet cutoff"), (3_600, "1 h mainnet cutoff")):
-    dp = phi(0) * 0.30 * math.sqrt(45 / YEAR) / (0.16 * math.sqrt(tau_s / YEAR))
     out = []
     for elapsed in (45, 60, 90):
+        dp = phi(0) * 0.30 * math.sqrt(elapsed / YEAR) / (0.16 * math.sqrt(tau_s / YEAR))
         allowed = 30_000 * elapsed / 30 / PPM
-        out.append(f"elapsed {elapsed} s: allowed {allowed*100:.1f} pt, P(refused) {2*(1 - N(allowed/dp))*100:.1f}%")
-    print(f"{label}: one-sigma move {dp*100:.1f} pt; " + "; ".join(out))
+        out.append(f"elapsed {elapsed} s: one-sigma move {dp*100:.2f} pt, allowed {allowed*100:.1f} pt, P(refused) {2*(1 - N(allowed/dp))*100:.1f}% ({allowed/dp:.2f} sigma)")
+    print(f"{label}: " + "; ".join(out))
 
 # ---------- 19. max_stake: the largest stake the 2.2 admission path admits, by binary search (SPEC 7.10) ----------
 def admission(stake, q, bucket=0, exposure_before=0, r_before=0, e_ref=100_000 * PPM, premiums=0):
@@ -454,3 +475,43 @@ print(f"\n# 19. max_stake by binary search over the admission path, flat-vol Abo
       f"admits(max) {admission(ms, q_ex)}, admits(max + 1) {admission(ms + 1, q_ex)}; closed form cap1 x q / 1e6 = {1_000*PPM*q_ex//PPM:,}")
 ms_b = max_stake(q_ex, bucket=1_900 * PPM)
 print(f"with 1,900 USDC already in the bucket (C2 binds): {ms_b:,} micro-USDC; admits(max) {admission(ms_b, q_ex, bucket=1_900*PPM)}, admits(max + 1) {admission(ms_b + 1, q_ex, bucket=1_900*PPM)}")
+
+# ---------- 20. post_curve rate limit after a quiet period: the stale-curve vector (SPEC 3.4, M1) ----------
+RATE_LIMIT_PPM = 30_000; RATE_LIMIT_CAP_S = 1_000                      # revision 5; revision 4 capped elapsed at the memo's 600 s
+def allowed_ppm(elapsed, cap_s): return RATE_LIMIT_PPM * min(elapsed, cap_s) // 30
+print(f"\n# 20. stale curve: largest row move of a spec ladder (flat vol at the fit's ATM sigma) after a spot move, against allowed = 30,000 x min(elapsed, cap) / 30; "
+      f"cap 600 s tops out at {allowed_ppm(10**9, 600):,} ppm, cap {RATE_LIMIT_CAP_S:,} s at {allowed_ppm(10**9, RATE_LIMIT_CAP_S):,} ppm")
+def flat_mid(S_, K_, sig_, Tn_): return round(N(d12(S_, K_, sig_, Tn_)[1]) * PPM)
+vector = None
+for nm, (rows, step, base, sig_atm_n, _delta) in spec_ladders.items():
+    Tn = curves["expiries"][nm]["info"]["T_years"]
+    ks = [base + j*step for j in range(64)]
+    out = []
+    for mv in (0.02, 0.03):
+        S1 = S_snap * (1 + mv)
+        dmax = max(abs(flat_mid(S1, k, sig_atm_n, Tn) - flat_mid(S_snap, k, sig_atm_n, Tn)) for k in ks)
+        need = ceil_div(dmax * 30, RATE_LIMIT_PPM)
+        out.append(f"+{mv*100:.0f}%: max row move {dmax/1e4:.1f} pt, postable from elapsed {need} s; cap 600 {'REFUSED for good' if dmax > allowed_ppm(10**9, 600) else 'ok'}, cap {RATE_LIMIT_CAP_S:,} {'ok' if dmax <= allowed_ppm(10**9, RATE_LIMIT_CAP_S) else 'REFUSED'}")
+        if nm == "18OCT26" and mv == 0.03: vector = (dmax, need)
+    print(f"{nm} sigma_atm {sig_atm_n*100:.1f}% step {step}: " + "; ".join(out))
+dmax, need = vector
+print(f"M1 vector: the 18OCT26 curve 12 h stale (elapsed 43,200 s) re-posted after a +3% spot move, largest row {dmax:,} ppm: admitted at 43,200 s ({dmax <= allowed_ppm(43_200, RATE_LIMIT_CAP_S)}), "
+      f"admitted at {need} s ({dmax <= allowed_ppm(need, RATE_LIMIT_CAP_S)}), refused at {need - 1} s ({dmax > allowed_ppm(need - 1, RATE_LIMIT_CAP_S)}) and at 600 s ({dmax > allowed_ppm(600, RATE_LIMIT_CAP_S)}); under the old 600 s cap refused at any elapsed ({dmax > allowed_ppm(10**9, 600)})")
+
+# ---------- 21. /api/send cost (SPEC 6.3): what one user-built message could charge the house fee payer ----------
+print("\n# 21. /api/send: compute-budget instructions are user-built and the house pays; refuse SetComputeUnitPrice, charge the budgets with the real cost")
+for cu in (200_000, 400_000, 1_400_000):
+    price = 5 * 10**9 * 10**6 // cu                                    # micro-lamports per CU that makes the priority fee 5 SOL
+    print(f"CU limit {cu:,}: SetComputeUnitPrice {price:,} micro-lamports -> {cu*price/1e6/1e9:.2f} SOL priority fee on the fee payer in one send; fits u64: {price < 2**64}")
+fee_two_sigs = 10_000                                                  # getFeeForMessage for owner + house signatures on devnet (no priority fee)
+pos_l = rent(accounts["Position"]); user_l = rent(accounts["User"])
+print(f"charge of a house-paid open = getFeeForMessage {fee_two_sigs:,} + simulated fee payer drop (Position rent {pos_l:,}; plus User rent {user_l:,} on the wallet's first open) = {fee_two_sigs + pos_l:,} lamports ({fee_two_sigs + pos_l + user_l:,} on the first); "
+      f"the drop may already include the fee, so the charge overstates by at most {fee_two_sigs:,} lamports (the conservative side); N open_position instructions in one send would cost N x {pos_l:,} of rent against one counted send, hence exactly one program instruction per send")
+print(f"revision 4 charged a fixed 10,000 lamports per send: {20 * 10_000 / 1e9:.4f} SOL for 20 opens against the real {20 * (fee_two_sigs + pos_l) / 1e9:.4f} SOL")
+
+# ---------- 22. crank settlement reserve (SPEC 6.1, 6.3) ----------
+RECORD_SETTLE_DAY = 2 * 5_000                                          # record_settle_print + settle_expiry, one expiry a day, 5,000 lamports each
+sybil_day = int(CRANK_DAY / lean_ata) * lean_ata
+print(f"\n# 22. crank reserve: record + settle cost {RECORD_SETTLE_DAY:,} lamports a day, so CRANK_RESERVE {CRANK_RESERVE} SOL covers {CRANK_RESERVE*1e9/RECORD_SETTLE_DAY:,.0f} days of settlement; "
+      f"the sybil the budget was sized for ({int(CRANK_DAY / lean_ata)} new losing wallets a day x {lean_ata:.5f} SOL of LEAN ATA = {sybil_day:.3f} SOL a day) emptied revision 4's 1 SOL float in {1/sybil_day:.1f} days, inside the 3-day M6 soak; "
+      f"with the reserve the claim pass stops creating ATAs at {CRANK_RESERVE} SOL and the record and settle passes keep their lamports; the attacker's cost was about {int(CRANK_DAY / lean_ata) * (rent(accounts['User']) + rent(accounts['USDC ATA'])) / 1e9:.2f} SOL a day of self-paid User rent plus a USDC ATA per wallet")
