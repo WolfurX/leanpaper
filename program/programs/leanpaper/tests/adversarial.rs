@@ -999,16 +999,16 @@ fn claim_refuses_before_final_twice_with_a_foreign_ata_and_with_the_wrong_option
 
     // A print past both strikes: the Above position wins and the Below position loses.
     record_and_settle(&mut w, price_for(c, above.j.max(below.j) as u64 + 1));
-    let won = w.claim_ix(house.pubkey(), &owner.pubkey(), 0, Some(ata));
-    expect_err(w.send(w.claim_ix(house.pubkey(), &owner.pubkey(), 0, None), &[&house]), "WrongClaimAccounts");
+    let won = w.claim_ix(house.pubkey(), &owner.pubkey(), 0, Some(ata), None);
+    expect_err(w.send(w.claim_ix(house.pubkey(), &owner.pubkey(), 0, None, None), &[&house]), "WrongClaimAccounts");
     let foreign = Pubkey::new_unique();
     w.write_token_account(foreign, w.usdc_mint, owner.pubkey(), 0);
-    let wrong = w.claim_ix(house.pubkey(), &owner.pubkey(), 0, Some(foreign));
+    let wrong = w.claim_ix(house.pubkey(), &owner.pubkey(), 0, Some(foreign), None);
     expect_err(w.send(wrong, &[&house]), "AccountNotAssociatedTokenAccount");
 
     // A loss moves no USDC, so an ATA passed with it is refused, and the init that came with it reverts.
     w.close_account(ata);
-    let lost = w.claim_ix(house.pubkey(), &owner.pubkey(), 1, Some(ata));
+    let lost = w.claim_ix(house.pubkey(), &owner.pubkey(), 1, Some(ata), None);
     expect_err(w.send(lost, &[&house]), "WrongClaimAccounts");
     assert!(w.svm.get_account(&ata).is_none());
 

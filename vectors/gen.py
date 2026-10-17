@@ -5,7 +5,7 @@ The oracle for program/programs/leanpaper/src/math/*.rs and worker/src/lib/*.ts.
 module (stdout silenced) so every [C] figure and every integer function of SPEC.md is reused unchanged, adds seeded random
 vectors drawn by quota group so every production branch is hit, and writes
 
-  vectors/{pricing,caps,supply,fees,ladder,accumulator,settle}.json and a byte copy of spike/smile/curves-2026-10-17.json.
+  vectors/{pricing,caps,supply,fees,ladder,accumulator,settle,stake}.json and a byte copy of spike/smile/curves-2026-10-17.json.
 
 Every integer is a JSON string (str(int(x))), floats are JSON numbers, flags are booleans. --check regenerates in memory
 and compares bytes with the files on disk. The coverage asserts run on every invocation and exit 1 with the shortfall.
@@ -510,6 +510,161 @@ def accumulator_json():
     return {"i10": i10, "steps": steps}
 
 
+# ---------------------------------------------------------------- stake
+def stake_json(mint_logs):
+    """SPEC 4.3, 4.6 and 5.3 I8 and I10 in plain ints: the stake, unstake, distribute and claim sequences the litesvm
+    stake tests replay, the mint log of the settle.json flows (kept here so settle.json stays byte-identical) and the
+    near-cap mint. Its own rng, so no other file moves."""
+    trng = random.Random(20261019)
+
+    def sync(s, acc):
+        s["pending"] += (s["amount"] * (acc - s["snap"])) >> 64
+        s["snap"] = acc
+
+    def distribute(p, amount):
+        """SPEC 4.6: never reverts; the carry takes what the accumulator cannot. True when the carry took it."""
+        inc = ((amount + p["carry"]) << 64) // p["staked_total"] if p["staked_total"] > 0 else 0
+        carried = not (p["staked_total"] > 0 and p["acc"] + inc <= U128_MAX)
+        if carried:
+            p["carry"] += amount
+        else:
+            p["acc"] += inc
+            p["carry"] = 0
+        p["staker_pool"] += amount
+        return carried
+
+    def stake(p, s, amount):
+        sync(s, p["acc"])
+        s["amount"] += amount
+        s["balance"] -= amount
+        p["staked_total"] += amount
+
+    def unstake(p, s, amount):
+        sync(s, p["acc"])
+        s["amount"] -= amount
+        s["balance"] += amount
+        p["staked_total"] -= amount
+
+    def claim(p, s):
+        sync(s, p["acc"])
+        paid, s["pending"] = s["pending"], 0
+        p["staker_pool"] -= paid
+        return paid
+
+    def fresh(balance=0):
+        return {"amount": 0, "snap": 0, "pending": 0, "balance": balance}
+
+    def pool():
+        return {"acc": 0, "carry": 0, "staker_pool": 0, "staked_total": 0}
+
+    # random: four stakers, 300 ops; a Stake PDA exists from a staker's first stake op on (no close_stake here)
+    funding = 10**12
+    who_all = ("A", "B", "C", "D")
+    p, st = pool(), {w: fresh(funding) for w in who_all}
+    has_stake = {w: False for w in who_all}
+    ops, distributed, claimed, n_carry, n_claims, n_zero_claims = [], 0, 0, 0, 0, 0
+
+    def record(op):
+        ops.append({**op, "acc": p["acc"], "carry": p["carry"], "staker_pool": p["staker_pool"],
+                    "staked_total": p["staked_total"]})
+
+    def do_distribute(amount):
+        nonlocal distributed, n_carry
+        n_carry += distribute(p, amount)
+        distributed += amount
+        record({"op": "distribute", "amount": amount})
+
+    def do_stake(w, amount):
+        stake(p, st[w], amount)
+        has_stake[w] = True
+        record({"op": "stake", "who": w, "amount": amount, "pending": st[w]["pending"]})
+
+    def do_unstake(w, amount):
+        unstake(p, st[w], amount)
+        record({"op": "unstake", "who": w, "amount": amount, "pending": st[w]["pending"]})
+
+    do_distribute(trng.randint(1, 10**9))
+    while len(ops) < 300:
+        if len(ops) == 150:
+            for w in who_all:
+                if st[w]["amount"] > 0:
+                    do_unstake(w, st[w]["amount"])
+            do_distribute(trng.randint(1, 10**9))
+            continue
+        kind, w = trng.choice(("stake", "unstake", "distribute", "claim")), trng.choice(who_all)
+        if kind == "distribute":
+            do_distribute(trng.randint(1, 10**9))
+            continue
+        if kind in ("claim", "unstake") and not has_stake[w]:
+            kind = "stake"
+        if kind == "unstake" and st[w]["amount"] == 0:
+            kind = "stake"
+        if kind == "stake" and st[w]["balance"] == 0:
+            kind = "unstake"
+        if kind == "stake":
+            do_stake(w, trng.randint(1, st[w]["balance"]))
+        elif kind == "unstake":
+            do_unstake(w, trng.randint(1, st[w]["amount"]))
+        else:
+            paid = claim(p, st[w])
+            claimed += paid
+            n_claims += 1
+            n_zero_claims += paid == 0
+            record({"op": "claim", "who": w, "paid": paid})
+    need("stake random ops", len(ops), 300)
+    need("stake random ops at most", 300 - len(ops), 0)
+    need("stake random carry-branch distributes", n_carry, 2)
+    need("stake random claims", n_claims, 20)
+    need("stake random claims paying 0", n_zero_claims, 1)
+    need("stake claims within distributed", distributed - claimed, 0)
+    random_case = {"funding": funding, "ops": ops, "distributed": distributed, "claimed": claimed}
+
+    # carry: 7 USDC with nobody staked, a 1,000 LEAN stake, 3 USDC; then the acc overflow tail of SPEC 5.3 I10
+    first, second, third, fourth, amount = 7 * PPM, 3 * PPM, 2 * PPM, 4 * PPM, 1000 * PPM
+    p, s = pool(), fresh(amount)
+    distribute(p, first)
+    carry_after_first, staker_pool_after_first = p["carry"], p["staker_pool"]
+    stake(p, s, amount)
+    distribute(p, second)
+    acc, carry = p["acc"], p["carry"]
+    unstake(p, s, amount)
+    unstake_pending = s["pending"]
+    p["acc"] = acc_max = U128_MAX
+    distribute(p, third)
+    assert p["carry"] == third and p["acc"] == acc_max
+    stake(p, s, amount)
+    assert s["pending"] == unstake_pending and s["snap"] == acc_max
+    distribute(p, fourth)
+    need("carry overflow leaves acc", p["acc"] - acc_max, 0)
+    need("carry overflow leaves acc at most", acc_max - p["acc"], 0)
+    carry_case = {"first": first, "stake": amount, "second": second, "carry_after_first": carry_after_first,
+              "staker_pool_after_first": staker_pool_after_first, "acc": acc, "carry": carry,
+              "unstake_pending": unstake_pending, "acc_max": acc_max, "third": third, "fourth": fourth,
+              "carry_after_fourth": p["carry"], "staker_pool_after_fourth": p["staker_pool"]}
+
+    # one_unit: a 1 base unit staker takes a 50 USDC dividend, then a stake of cap - 1 (A's unit is already minted)
+    p, a, b = pool(), fresh(1), fresh(sn.cap - 1)
+    stake(p, a, 1)
+    distribute(p, 50 * PPM)
+    stake(p, b, sn.cap - 1)
+    b_pending = b["pending"]
+    b_claim = claim(p, b)
+    a_claim = claim(p, a)
+    one_unit = {"a_stake": 1, "distribute": 50 * PPM, "b_stake": sn.cap - 1, "acc": p["acc"], "b_pending": b_pending,
+                "b_claim": b_claim, "a_claim": a_claim}
+
+    # cap: h at 1e9 USDC, one expiry of 1e9 USDC of basis, one loser holding all of it
+    h = B_e = 10**15
+    supply_before = sn.supply(h)
+    minted_e = sn.supply(h + B_e) - supply_before
+    rate_e = (minted_e << 32) // B_e
+    mint = (rate_e * B_e) >> 32
+    need("cap never over", sn.cap - (supply_before + mint), 0)
+    cap = {"h": h, "B_e": B_e, "supply_before": supply_before, "minted_e": minted_e, "rate_e": rate_e, "b": B_e,
+           "mint": mint, "cap": sn.cap}
+    return {"random": random_case, "carry": carry_case, "one_unit": one_unit, "cap": cap, "flows": mint_logs}
+
+
 # ---------------------------------------------------------------- ladder
 def ladder_json():
     S, sigv = sn.S, sn.sigv
@@ -572,6 +727,7 @@ class Ledger:
         self.clock = TS0 - c["tau_s"]
         self.config = {"f": c["f_win_ppm"], "c": c["c_loss_ppm"]}
         self.ex, self.pos, self.ops = {}, [], []
+        self.h, self.mint_log = 0, {}
 
     def snap(self):
         return {k: self.pool[k] for k in ("e", "r", "e_ref", "premiums_open", "unclaimed", "staker_pool", "dev_accrued")}
@@ -598,7 +754,7 @@ class Ledger:
     def create(self, k):
         self.ex[k] = {"ts": TS0 + k * DAY, "st": new_state(), "exposure": 0, "status": "Open", "owed": 0,
                       "f": self.config["f"], "c": self.config["c"], "record": None, "n_open": 0, "i_star": 0,
-                      "fee_win": 0}
+                      "fee_win": 0, "rate_e": 0}
         self.pool["n_open"] += 1
         self.pool["n_live"] += 1
         return self.emit({"op": "create_expiry", "k": k, "n_open": self.pool["n_open"], "n_live": self.pool["n_live"]})
@@ -646,7 +802,7 @@ class Ledger:
             p["premiums_open"] += stake
             self.vault += stake
             self.owner_usdc -= stake
-            self.pos.append({"k": k, "side": side, "j": j, "stake": stake, "y": q["Y"], "claimed": False})
+            self.pos.append({"k": k, "side": side, "j": j, "stake": stake, "y": q["Y"], "b": q["b"], "claimed": False})
             op.update(result="ok", seq=len(self.pos) - 1, y=q["Y"], net=q["net"], b=q["b"], exposure_after=after,
                       r=p["r"])
         return self.emit(op)
@@ -711,6 +867,11 @@ class Ledger:
             p["e_ref"] = min(p["e"], L_STAR)
             p["staker_pool"] += half
             p["staker_carry"] += half
+            B_e = st["total_basis"] - st["win_basis"][i]
+            minted_e = sn.supply(self.h + B_e) - sn.supply(self.h)
+            ex["rate_e"] = (minted_e << 32) // B_e if B_e > 0 else 0
+            self.h += B_e
+            self.mint_log[str(len(self.ops))] = {"B_e": B_e, "minted_e": minted_e, "rate_e": ex["rate_e"]}
             ex["status"], ex["i_star"], ex["fee_win"] = "Settled", i, fee_win
             op.update(i_star=i, W=w, WS=ws, fee_win=fee_win, carve=carve)
         op.update(status=ex["status"], owed=ex["owed"], pool=self.snap())
@@ -740,6 +901,8 @@ class Ledger:
         gain = pos["y"] - pos["stake"]
         amount = {"Won": pos["y"] - (sn.ceil_div(ex["f"] * gain, PPM) if gain > 0 else 0), "Lost": 0,
                   "Void": pos["stake"]}[outcome]
+        if outcome == "Lost":
+            self.mint_log[str(len(self.ops))] = {"mint": (ex["rate_e"] * pos["b"]) >> 32}
         pos["claimed"] = True
         ex["owed"] -= amount
         ex["n_open"] -= 1
@@ -829,6 +992,7 @@ def settle_json(curves):
     srng.shuffle(order)
     claim_all(L, order)
     flow = L.flow(c["id"], "PushEarliest")
+    flow_log = L.mint_log
     need("flow Won claims", sum(o.get("outcome") == "Won" for o in L.ops), 1)
     need("flow Lost claims", sum(o.get("outcome") == "Lost" for o in L.ops), 1)
     assert swept["e"] == L_STAR and swept["r"] == 0     # the sweep took e down to max(l_star, r)
@@ -906,6 +1070,7 @@ def settle_json(curves):
     need("i12 expiries with positions", len({p["k"] for p in L.pos}), 3)
     claim_all(L, order)
     i12 = L.flow(c["id"], "HermesUnique")
+    i12_log = L.mint_log
     need("i12 ops at least 1,000", len(L.ops), 1000)
     need("i12 ops at most 1,000", 2000 - len(L.ops), 1000)
     need("i12 admitted", len(L.pos), 100)
@@ -922,7 +1087,7 @@ def settle_json(curves):
 
     pool_c = [x for x in honest if x["f_win_ppm"] > 0 and low(x, "Above") and low(x, "Below")]
     need("i13 curves", len(pool_c), len(ns))
-    i13 = []
+    i13, i13_logs = [], []
     for n, c in zip(ns, pool_c):
         L = Ledger(c, WIDE_CAPS)
         begin(L, [0])
@@ -940,6 +1105,7 @@ def settle_json(curves):
         srng.shuffle(order)
         claim_all(L, order)
         i13.append(L.flow(c["id"], "HermesUnique", winners=len(winners), floor_sum_exceeds_owed=floors > owed))
+        i13_logs.append(L.mint_log)
     need("i13 floor_sum_exceeds_owed", sum(f["floor_sum_exceeds_owed"] for f in i13), 1)
 
     stars = []
@@ -955,15 +1121,18 @@ def settle_json(curves):
     need("i_star at 64", sum(r["i_star"] == 64 for r in star_rows), 5)
     need("i_star in 1..63", sum(0 < r["i_star"] < 64 for r in star_rows), 100)
 
-    return {"flow": flow, "i12": i12, "i13": i13, "i_star": star_rows}
+    return ({"flow": flow, "i12": i12, "i13": i13, "i_star": star_rows},
+            {"flow": flow_log, "i12": i12_log, "i13": i13_logs})
 
 
 # ---------------------------------------------------------------- main
 def main():
     pr = pricing()
+    settle, mint_logs = settle_json(pr["curves"])
     files = {"pricing.json": dump(pr), "caps.json": dump(caps_scenarios()), "supply.json": dump(supply_json()),
              "fees.json": dump(fees_json()), "accumulator.json": dump(accumulator_json()),
-             "ladder.json": dump(ladder_json()), "settle.json": dump(settle_json(pr["curves"]))}
+             "ladder.json": dump(ladder_json()), "settle.json": dump(settle),
+             "stake.json": dump(stake_json(mint_logs))}
     if shortfalls:
         print("coverage shortfall:\n  " + "\n  ".join(shortfalls), file=sys.stderr)
         return 1

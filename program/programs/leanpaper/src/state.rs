@@ -201,6 +201,17 @@ pub struct Position {
     pub bump: u8,
 }
 
+#[account]
+#[derive(InitSpace)]
+pub struct Stake {
+    pub owner: Pubkey,
+    pub amount: u128,
+    pub acc_snapshot: u128,
+    pub pending: u64,
+    pub rent_payer: Pubkey,
+    pub bump: u8,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,5 +223,6 @@ mod tests {
         assert_eq!(8 + Market::INIT_SPACE, 107);
         assert_eq!(8 + User::INIT_SPACE, 57);
         assert_eq!(8 + Position::INIT_SPACE, 168);
+        assert_eq!(8 + Stake::INIT_SPACE, 113);
     }
 }

@@ -1,14 +1,22 @@
 pub mod admin;
 pub mod claim;
 pub mod expiry;
+#[cfg(feature = "test-money")]
+pub mod faucet;
 pub mod lp;
 pub mod open;
 pub mod settle;
 pub mod spot;
+pub mod stake;
+pub mod token;
 
 pub use admin::*;
 pub use claim::*;
 pub use expiry::*;
+#[cfg(feature = "test-money")]
+pub use faucet::*;
 pub use lp::*;
 pub use open::*;
 pub use settle::*;
+pub use stake::*;
+pub use token::*;

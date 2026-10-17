@@ -129,4 +129,29 @@ pub mod leanpaper {
     pub fn close_expiry(ctx: Context<CloseExpiry>) -> Result<()> {
         instructions::claim::handle_close_expiry(ctx)
     }
+
+    pub fn stake(ctx: Context<StakeTokens>, amount: u64) -> Result<()> {
+        instructions::stake::handle_stake(ctx, amount)
+    }
+
+    pub fn unstake(ctx: Context<UnstakeTokens>, amount: u64) -> Result<()> {
+        instructions::stake::handle_unstake(ctx, amount)
+    }
+
+    pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
+        instructions::stake::handle_claim_rewards(ctx)
+    }
+
+    pub fn close_stake(ctx: Context<CloseStake>) -> Result<()> {
+        instructions::stake::handle_close_stake(ctx)
+    }
+
+    pub fn sweep_dev(ctx: Context<SweepDev>) -> Result<()> {
+        instructions::token::handle_sweep_dev(ctx)
+    }
+
+    #[cfg(feature = "test-money")]
+    pub fn faucet(ctx: Context<Faucet>) -> Result<()> {
+        instructions::faucet::handle_faucet(ctx)
+    }
 }

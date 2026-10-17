@@ -54,3 +54,11 @@ required-features = ["test-money"]
 [[test]]
 name = "flow"
 required-features = ["test-money"]
+
+[[test]]
+name = "token"
+required-features = ["test-money"]
+
+[[test]]
+name = "stake"
+required-features = ["test-money"]

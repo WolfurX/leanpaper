@@ -13,6 +13,7 @@ if sys.argv[2] == "mainnet":
     assert "PushEarliest" not in variants, variants
 else:
     assert "record_settle_print" in names, names
+    assert "faucet" in names, names
     assert "PushEarliest" in variants, variants
 PY
 }

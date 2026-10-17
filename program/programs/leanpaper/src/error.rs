@@ -90,6 +90,8 @@ pub enum LeanError {
     LazerPayloadInvalid,
     #[msg("The spot accounts of this market were not passed.")]
     SpotAccountsMissing,
+    #[msg("Unstake and claim your rewards first.")]
+    StakeNotEmpty,
 }
 
 /// The M1 math is Anchor-free; its refusals take the same-named error here. The three curve-shape refusals are all

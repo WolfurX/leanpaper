@@ -24,6 +24,12 @@ pub const USER_SEED: &[u8] = b"user";
 #[constant]
 pub const POSITION_SEED: &[u8] = b"pos";
 
+#[constant]
+pub const LEAN_SEED: &[u8] = b"lean";
+
+#[constant]
+pub const STAKE_SEED: &[u8] = b"stake";
+
 #[cfg(feature = "test-money")]
 #[constant]
 pub const MUSDC_SEED: &[u8] = b"musdc";

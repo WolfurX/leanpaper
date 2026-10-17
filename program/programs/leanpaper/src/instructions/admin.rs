@@ -38,7 +38,21 @@ pub struct Initialize<'info> {
         token::token_program = token_program
     )]
     pub vault: Box<InterfaceAccount<'info, TokenAccount>>,
+    /// CHECK: the LEAN mint; Anchor allocates it for Token-2022 and the handler initializes NonTransferable then the
+    /// mint (SPEC 4.5).
+    #[account(
+        init,
+        payer = authority,
+        space = anchor_spl::token_interface::find_mint_account_size(Some(&vec![
+            anchor_spl::token_interface::spl_token_2022::extension::ExtensionType::NonTransferable
+        ]))?,
+        owner = token_2022_program.key(),
+        seeds = [LEAN_SEED],
+        bump
+    )]
+    pub token_mint: UncheckedAccount<'info>,
     pub token_program: Interface<'info, TokenInterface>,
+    pub token_2022_program: Program<'info, anchor_spl::token_2022::Token2022>,
     pub system_program: Program<'info, System>,
 }
 
@@ -62,6 +76,12 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: Params, seed_amount: 
     #[cfg(not(feature = "test-money"))]
     require!(seed_amount == 0, LeanError::OutOfBounds);
 
+    super::token::create_lean_mint(
+        ctx.accounts.token_mint.to_account_info(),
+        &ctx.accounts.pool.key(),
+        ctx.accounts.token_2022_program.to_account_info(),
+    )?;
+
     let authority = ctx.accounts.authority.key();
     let config = &mut ctx.accounts.config;
     config.admin = authority;
@@ -71,7 +91,7 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: Params, seed_amount: 
     config.dev_wallet = Pubkey::default();
     config.usdc_mint = ctx.accounts.usdc_mint.key();
     config.vault = ctx.accounts.vault.key();
-    config.token_mint = Pubkey::default();
+    config.token_mint = ctx.accounts.token_mint.key();
     config.treasury = Pubkey::default();
     config.params = params;
     config.paused_open = false;

@@ -5,6 +5,9 @@ mod world;
 
 use solana_signer::Signer;
 
+/// SPEC 5.6, the budget of `claim`.
+const CLAIM_CU: u64 = 60_000;
+
 fn n(v: &serde_json::Value) -> u64 {
     fixtures::u64(v)
 }
@@ -12,8 +15,9 @@ fn n(v: &serde_json::Value) -> u64 {
 #[test]
 fn flow_opens_both_sides_records_settles_claims_all_and_closes_to_the_python_ledger() {
     let v = fixtures::load("settle.json");
+    let mints = &fixtures::load("stake.json")["flows"]["flow"];
     let flow = &v["flow"];
-    let r = world::replay(flow, |r| {
+    let r = world::replay(flow, mints, |r| {
         r.w.check_invariants(&r.expiries);
         for (ts, seqs) in &r.unclaimed {
             r.w.check_owed(*ts, &r.w.owner.pubkey(), seqs);
@@ -33,6 +37,17 @@ fn flow_opens_both_sides_records_settles_claims_all_and_closes_to_the_python_led
     let pool = r.w.pool();
     assert_eq!((pool.e, pool.r, pool.unclaimed), (n(&flow["final"]["e"]), 0, 0));
     assert_eq!(pool.dev_accrued, n(&flow["final"]["dev_accrued"]));
+
+    // Every loser minted the Python mint_i: the pool, the LEAN supply and the log agree, nobody staked, and the
+    // whole staker half sits in the carry.
+    let log = mints.as_object().unwrap().values();
+    let minted: Vec<u128> = log.filter_map(|m| m.get("mint")).map(fixtures::u128).collect();
+    assert_eq!(minted.len(), outcomes("Lost"));
+    assert!(minted.iter().any(|m| *m > 0), "a Lost claim minted LEAN");
+    assert_eq!(pool.total_minted, minted.iter().sum::<u128>());
+    assert_eq!(r.w.mint_supply(&world::lean_mint_pda()) as u128, pool.total_minted);
+    assert_eq!(pool.staked_total, 0);
+    assert_eq!(pool.staker_carry, pool.staker_pool);
 }
 
 #[test]
@@ -40,7 +55,9 @@ fn record_settle_and_claim_stay_inside_the_5_6_cu_budgets() {
     let v = fixtures::load("settle.json");
     let heaviest = v["i13"].as_array().unwrap().last().unwrap();
     assert_eq!(n(&heaviest["winners"]), 30);
-    let (push, hermes) = (world::replay(&v["flow"], |_| {}), world::replay(heaviest, |_| {}));
+    let mints = &fixtures::load("stake.json")["flows"];
+    let (push, hermes) =
+        (world::replay(&v["flow"], &mints["flow"], |_| {}), world::replay(heaviest, &mints["i13"][11], |_| {}));
     let cu = |r: &world::Replay, kind: &str| r.cu[kind];
     let record = cu(&push, "record");
     let settle = cu(&push, "settle").max(cu(&hermes, "settle"));
@@ -53,5 +70,5 @@ fn record_settle_and_claim_stay_inside_the_5_6_cu_budgets() {
     );
     assert!(record <= 20_000, "record_settle_print used {record}");
     assert!(settle <= 40_000, "settle_expiry used {settle}");
-    assert!(claim <= 60_000, "claim used {claim}");
+    assert!(claim <= CLAIM_CU, "claim used {claim}");
 }

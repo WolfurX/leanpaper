@@ -4,7 +4,7 @@ use pyth_solana_receiver_sdk::price_update::{PriceFeedMessage, PriceUpdateV2, Ve
 use crate::{
     constants::*,
     error::{refusal, LeanError},
-    math::{curve::i_star, fees},
+    math::{curve::i_star, fees, supply},
     state::*,
 };
 
@@ -129,6 +129,12 @@ pub fn handle_settle_expiry(ctx: Context<SettleExpiry>) -> Result<()> {
     (pool.acc_reward_per_token, pool.staker_carry) =
         fees::distribute(staker_half, pool.staker_carry, pool.staked_total, pool.acc_reward_per_token);
     pool.staker_pool = pool.staker_pool.checked_add(staker_half).ok_or(LeanError::Overflow)?;
+
+    let p = &ctx.accounts.config.params;
+    let b_e = e.total_basis.checked_sub(e.win_basis[i as usize]).ok_or(LeanError::Overflow)?;
+    let minted_e = supply::minted(pool.h, b_e, p.r0, p.h_flat, p.s_p);
+    e.rate_e = supply::rate_e(minted_e, b_e);
+    pool.h = pool.h.checked_add(b_e as u128).ok_or(LeanError::Overflow)?;
 
     e.i_star = i;
     e.fee_win = fee_win;

@@ -206,9 +206,10 @@ fn invariants_hold_through_deposit_lp_and_withdraw_lp_around_l_star() {
     w.check_invariants(&[]);
 }
 
-/// A replay with I1 to I3 and I13 checked after every op, owed against the unclaimed positions of every final expiry.
-fn replay_checked(flow: &Value) -> world::Replay {
-    world::replay(flow, |r| {
+/// A replay with I1 to I3, I8, I10 and I13 checked after every op, owed against the unclaimed positions of every
+/// final expiry.
+fn replay_checked(flow: &Value, mints: &Value) -> world::Replay {
+    world::replay(flow, mints, |r| {
         r.w.check_invariants(&r.expiries);
         for (ts, seqs) in &r.unclaimed {
             r.w.check_owed(*ts, &r.w.owner.pubkey(), seqs);
@@ -226,7 +227,7 @@ fn i12_random_usdc_flow_of_1000_ops_matches_the_python_ledger_with_i1_to_i3_and_
     for refusal in ["TicketCap", "BucketFull", "ExpiryCapReached", "PoolCap"] {
         assert!(ops.iter().any(|o| o["op"] == "open" && o["result"] == refusal), "no {refusal} in the flow");
     }
-    let r = replay_checked(&v["i12"]);
+    let r = replay_checked(&v["i12"], &fixtures::load("stake.json")["flows"]["i12"]);
     println!("i12: {} expiries left, vault {}", r.expiries.len(), r.w.vault_amount());
     assert!(r.expiries.is_empty() && r.unclaimed.is_empty());
 }
@@ -236,8 +237,9 @@ fn i13_owed_covers_every_claim_of_2_to_30_winners_and_the_residual_is_the_ceil_f
     let v = fixtures::load("settle.json");
     let flows = v["i13"].as_array().unwrap();
     assert_eq!(flows.len(), 12);
+    let stake = fixtures::load("stake.json");
     let mut floor_sums_over_owed = 0;
-    for flow in flows {
+    for (n, flow) in flows.iter().enumerate() {
         let f = fixtures::curves()[fixtures::u64(&flow["curve"]) as usize].f_win_ppm as u128;
         let ops = flow["ops"].as_array().unwrap();
         let winners = fixtures::u64(&flow["winners"]);
@@ -248,7 +250,7 @@ fn i13_owed_covers_every_claim_of_2_to_30_winners_and_the_residual_is_the_ceil_f
             .collect();
         assert_eq!(gains.len() as u64, winners);
 
-        let r = replay_checked(flow);
+        let r = replay_checked(flow, &stake["flows"]["i13"][n]);
         let residual = ops.iter().find(|o| o["op"] == "close").map(|o| fixtures::u64(&o["residual"])).unwrap();
         let ceil_sum: u128 = gains.iter().map(|g| (f * g).div_ceil(1_000_000)).sum();
         let floor_all = f * gains.iter().sum::<u128>() / 1_000_000;
