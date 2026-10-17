@@ -1,10 +1,49 @@
 [package]
 name = "leanpaper"
 version = "0.1.0"
+description = "lean paper: binary options against one house pool"
 edition.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [lib]
+crate-type = ["cdylib", "lib"]
+name = "leanpaper"
 path = "src/lib.rs"
 
+[features]
+default = ["test-money"]
+test-money = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
 [dependencies]
+anchor-lang = { version = "=1.2.1", features = ["init-if-needed"] }
+anchor-spl = { version = "=1.2.1", features = ["token", "token_2022", "associated_token"] }
+pyth-solana-receiver-sdk = "=2.0.0"
+bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }
+
+[dev-dependencies]
+litesvm = "0.10.0"
+solana-message = "3.1.0"
+solana-transaction = "3.1.0"
+solana-signer = "3.0.1"
+solana-keypair = "3.1.2"
+solana-account = "3.4.0"
+serde_json = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[[test]]
+name = "invariants"
+required-features = ["test-money"]
+
+[[test]]
+name = "adversarial"
+required-features = ["test-money"]
