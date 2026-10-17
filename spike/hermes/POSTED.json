@@ -1,0 +1,13 @@
+{
+  "status": "BLOCKED",
+  "reason": "hermes.pyth.network returns 403 'Not entitled' for BTC/USD with the key on this box (no grants); no signed update could be fetched, nothing was posted",
+  "account": null,
+  "publish_time": null,
+  "prev_publish_time": null,
+  "T": 1792137600,
+  "T_iso": "2026-10-16T08:00:00Z",
+  "note_live_push_oracle_account_devnet": {
+    "account": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+    "what": "Pyth-sponsored push-oracle PriceUpdateV2 for BTC/USD, shard 0, owner rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ, verification Full, a LIVE account (overwritten each update), NOT the 2026-10-16T08:00Z print"
+  }
+}

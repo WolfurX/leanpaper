@@ -1,0 +1,4 @@
+push-oracle shard0 BTC/USD PDA 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo
+exists on devnet: true 134 rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ
+{"verification":{"full":{}},"publish_time":"1792215573","prev_publish_time":"1792215572","price":"8149457449661","conf":"7883119837","expo":-8,"posted_slot":"511970515","now":1792215617}
+receiver program rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ wormhole HDwcJBJXjL9FpJ7UBsYBtaDjsBUhuLCUYoz3zr8SWWaQ

@@ -1,0 +1,10 @@
+[package]
+name = "probe18"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+litesvm = "0.18.0"
+solana-pubkey = "*"
+
+[workspace]

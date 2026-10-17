@@ -1,0 +1,1 @@
+{"name":"lean-spike-app","private":true,"type":"module","dependencies":{"@anchor-lang/core":"^1.2.1","@solana/web3.js":"^1.99.0"}}

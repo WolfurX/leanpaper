@@ -1,0 +1,14 @@
+import WebSocket from "ws";
+const token = (await import("node:fs")).readFileSync("/home/rizki/.config/pyth/api_key","utf8").trim();
+const host = process.argv[2] ?? "pyth-lazer-0";
+const channel = process.argv[3] ?? "fixed_rate@200ms";
+const id = Number(process.argv[4] ?? 1);
+const ws = new WebSocket(`wss://${host}.dourolabs.app/v1/stream`, { headers: { Authorization: `Bearer ${token}` } });
+const t = setTimeout(()=>{console.log("timeout");process.exit(0)}, 8000);
+ws.on("open", ()=>{ console.log("open");
+  ws.send(JSON.stringify({type:"subscribe",subscriptionId:1,priceFeedIds:[id],properties:["price","exponent","confidence","publisherCount"],formats:["solana"],deliveryFormat:"binary",channel,parsed:true,jsonBinaryEncoding:"base64"})); });
+let n=0;
+ws.on("message",(d,isBin)=>{ if(isBin){console.log("binary",d.length);if(++n>=2){process.exit(0)}} else console.log("text",d.toString().slice(0,400)); });
+ws.on("unexpected-response",(req,res)=>{ let b="";res.on("data",c=>b+=c);res.on("end",()=>{console.log("HTTP",res.statusCode,b.slice(0,300));process.exit(0)}) });
+ws.on("error",e=>console.log("error",e.message));
+ws.on("close",(c,r)=>console.log("close",c,r.toString()));
