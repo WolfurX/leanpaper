@@ -4,7 +4,8 @@ Pure Python 3.14, math.erfc only. Integer paths mirror the on-chain formulas of 
 sections 2 to 4 (micro-USDC, ppm, Q32, Q64) so the printed values are the ones the program
 and pricing.ts must reproduce; floating-point parts are the keeper-side fit of section 3.2.
 """
-import json, math, os, random
+import json, math, os, random, sys
+sys.dont_write_bytecode = True          # section 16 imports spike/smile/smile.py; spike/ is read-only and gets no __pycache__
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 YEAR = 31_536_000
@@ -31,7 +32,10 @@ accounts = {
     "Position": 8 + 3*32 + 2*8 + 3*4 + 4*8 + 4,
     "Stake": 8 + 32 + 16 + 16 + 8 + 32 + 1,
     "LEAN mint (Token-2022, NonTransferable)": 82 + 83 + 1 + 2 + 2,
-    "LEAN ATA (Token-2022, NonTransferable + ImmutableOwner)": 165 + 1 + 4 + 4 + 4 + 4,
+    # Token-2022 account: 165 base + 1 AccountType + one 4-byte TLV header (2 type + 2 len, no data) per
+    # zero-size extension, ImmutableOwner and NonTransferableAccount (spl-token-2022-interface 2.1.0
+    # try_calculate_account_len); revision 2 counted 182 B
+    "LEAN ATA (Token-2022, NonTransferable + ImmutableOwner)": 165 + 1 + 4 + 4,
     "mock USDC mint (SPL)": 82,
     "USDC ATA": 165,
     "PriceUpdateV2 (HermesUnique post)": 134,
@@ -120,6 +124,9 @@ for side, K in [("Above", 84_000), ("Above", 81_500), ("Below", 78_000), ("Above
     r = onchain(p, band + lag, 10, side)
     ex[(side, K)] = r
     print(f"{side} {K:,}: " + fmt(r))
+per_usdc = {k: r["lean"] / 10 / 1e6 for k, r in ex.items()}            # LEAN minted per USDC of stake lost, flat window
+print("LEAN per USDC lost (mint / stake, h <= h_flat): " + ", ".join(f"{s} {K:,} {v:.0f}" for (s, K), v in per_usdc.items())
+      + f"; range {min(per_usdc.values()):.0f} to {max(per_usdc.values()):.0f}; Papertrade 98 per $1 of gross loss [PT 1.2]")
 
 # ---------- 5. real smile, 23OCT26, devnet delta ----------
 d = json.load(open(os.path.join(HERE, "..", "spike", "smile", "curves-2026-10-17.json")))
@@ -152,22 +159,88 @@ for Hu in (2_000, 10_000, 50_000, 100_000, 250_000, 1_000_000):
 print(f"r0_max x s_p_max x H(1e9 USDC) = {1e5*1e13*1e15:.1e} < 2^128 = {2**128:.1e}; cap_max = r0_max x (h_flat_max + s_p_max) = {1e5*(1e12+1e13):.1e} base units < u64 {2**64:.1e}")
 
 # ---------- 7. ladder step rule ----------
-print("\n# 7. ladder step: smallest of {100, 250, 500, 1000, 2500} >= S sigma sqrt(tau) / 8; base = round(S / step) x step - 32 x step")
+print("\n# 7. ladder step: smallest of {100, 250, 500, 1000, 2500} >= S sigma_atm sqrt(tau_years) / 8; base = round(S / step) x step - 32 x step")
 for days in (1, 2, 3, 6, 8):
     raw = S * sigv * math.sqrt(days/365) / 8
     step = next(s for s in (100, 250, 500, 1000, 2500) if s >= raw)
     base = round(S/step)*step - 32*step
     print(f"{days} d: raw {raw:.0f} -> step {step}, base {base:,}, top {base + 63*step:,}")
 
+# ---------- Q32 integer path of lane-math section 7, as the program and pricing.ts compute it ----------
+ONE = 1 << 32
+NTAB = [round(N(-8 + i/64) * 2**32) for i in range(1025)]
+def isqrt(n):
+    if n < 2: return n
+    x = 1 << ((n.bit_length() + 1) // 2)                # Rust: 1 << ((128 - leading_zeros + 1) / 2)
+    while True:
+        y = (x + n // x) >> 1
+        if y >= x: return x
+        x = y
+def tdiv(n, m): return -((-n) // m) if n < 0 else n // m   # truncate toward zero, as Rust i128 / and TS BigInt /
+def ln_ratio(f, k):
+    """ln(f / k) in Q32 by 2 atanh(z); None when |z| > 0.35 (f / k outside about [0.482, 2.077])."""
+    z = tdiv((f - k) << 32, f + k)
+    if abs(z) > ONE * 35 // 100: return None
+    z2 = (z * z) >> 32; term = z; s = z
+    for n in (3, 5, 7, 9):
+        term = (term * z2) >> 32; s += tdiv(term, n)
+    return 2 * s
+def n_cdf(dq):
+    x = dq + 8 * ONE
+    if x <= 0: return 0
+    if x >= 16 * ONE: return 1 << 32
+    i = x >> 26; frac = x & ((1 << 26) - 1)
+    return NTAB[i] + (((NTAB[i + 1] - NTAB[i]) * frac) >> 26)
+def p_above_q32(f, k, sigma_bp, secs):
+    """None when ln_ratio is None; the envelope caller then takes 1 << 32 if k < f else 0."""
+    sig = (sigma_bp << 32) // 10_000
+    v2_q64 = sig * sig * secs // YEAR
+    v = isqrt(v2_q64); v2 = v2_q64 >> 32
+    if v == 0: return (1 << 32) if f > k else 0
+    ln = ln_ratio(f, k)
+    if ln is None: return None
+    return n_cdf(tdiv((ln - v2 // 2) << 32, v))
+def sigma_star_bp(k, s, secs):
+    """sigma_star = sqrt(2 ln(K / S) / tau_years) for K > S, in bp, from integers only (SPEC 3.3):
+    ln_q32 = ln_ratio(K, S) (None: no sigma_star); tau_q32 = (tau_s << 32) / YEAR; sig2_q32 = (2 ln_q32 << 32) / tau_q32;
+    sigma_q32 = isqrt(sig2_q32 << 32); bp = (sigma_q32 x 10_000 + 2^31) >> 32 (round to the nearest bp)."""
+    ln = ln_ratio(k, s)
+    if ln is None or ln <= 0: return None
+    tau_q32 = (secs << 32) // YEAR
+    sigma_q32 = isqrt((((2 * ln) << 32) // tau_q32) << 32)
+    return (sigma_q32 * 10_000 + (1 << 31)) >> 32
+ENVELOPE_WIDEN_PPM = 100_000
+def envelope_ppm(S_u, K_u, secs, widen=ENVELOPE_WIDEN_PPM):
+    """lo, hi in ppm over sigma in {1,500 bp, 15,000 bp} plus sigma_star when K > S and inside that range.
+    lo is floored and hi ceiled from Q32 to ppm; ln_ratio None gives p = 1 << 32 (K < S) or 0 (K > S) for every sigma."""
+    sigs = [1_500, 15_000]
+    if K_u > S_u:
+        ss = sigma_star_bp(K_u, S_u, secs)
+        if ss is not None and 1_500 <= ss <= 15_000: sigs.append(ss)
+    ps = []
+    for sb in sigs:
+        p = p_above_q32(S_u, K_u, sb, secs)
+        ps.append(((1 << 32) if K_u < S_u else 0) if p is None else p)
+    lo = (min(ps) * PPM) >> 32
+    hi = -((-(max(ps) * PPM)) >> 32)
+    return max(0, lo - widen), min(PPM, hi + widen)
+
 # ---------- 8. sanity envelope ----------
-print("\n# 8. N(d2) envelope over sigma in [15%, 150%] (plus sigma_star when K > S), 6 d, widened 5 pt")
-for K in (0.9*S, S, 1.03*S):
+print(f"\n# 8. N(d2) envelope over sigma in [15%, 150%] (plus sigma_star when K > S), 6 d, widened {ENVELOPE_WIDEN_PPM:,} ppm each way (revision 4; revision 3 had 50,000)")
+secs6 = round(T * YEAR); S_u = round(S * 1e8)
+for label, K in (("0.9 S", 0.9*S), ("S", S), ("S + 30 (81,500: sigma_star just inside the range)", 81_500.0), ("1.03 S", 1.03*S)):
     vals = [pup(K, s) for s in (0.15, 1.50)]
     lo, hi = min(vals), max(vals)
     if K > S:
         vstar = math.sqrt(2*math.log(K/S)/T)
         if 0.15 <= vstar <= 1.5: hi = max(hi, pup(K, vstar))
-    print(f"K {K:,.0f}: [{lo*100:.1f}%, {hi*100:.1f}%] widened [{max(0, lo-0.05)*100:.1f}%, {min(1, hi+0.05)*100:.1f}%]")
+    lo_i, hi_i = envelope_ppm(S_u, round(K*1e8), secs6)
+    print(f"K {label} {K:,.0f}: raw [{lo*100:.1f}%, {hi*100:.1f}%] widened float [{max(0, lo-ENVELOPE_WIDEN_PPM/1e6)*100:.1f}%, {min(1, hi+ENVELOPE_WIDEN_PPM/1e6)*100:.1f}%], Q32 integer path [{lo_i:,}, {hi_i:,}] ppm")
+print(f"stolen-key case: p_mid 85,000 ppm at K = 0.9 S, 6 d refused: {envelope_ppm(S_u, round(0.9*S*1e8), secs6)[0] > 85_000}; "
+      f"at the money a true {pup(S, 0.15)*100:.1f}% line may be posted as low as {envelope_ppm(S_u, S_u, secs6)[0]/1e4:.1f}%, a mispricing of about {pup(S, 0.15)*100 - envelope_ppm(S_u, S_u, secs6)[0]/1e4:.0f} pt that the caps and the rate limit bound, not the envelope")
+for K in (81_500.0, 84_000.0):
+    print(f"sigma_star at K {K:,.0f}, 6 d: float {math.sqrt(2*math.log(K/S)/T)*1e4:.0f} bp, Q32 recipe {sigma_star_bp(round(K*1e8), S_u, secs6)} bp")
+print(f"ln_ratio None boundary: K/S 0.48 {'None' if ln_ratio(round(0.48*S*1e8), S_u) is None else 'Some'}, 0.49 {'None' if ln_ratio(round(0.49*S*1e8), S_u) is None else 'Some'}, 2.07 {'None' if ln_ratio(round(2.07*S*1e8), S_u) is None else 'Some'}, 2.08 {'None' if ln_ratio(round(2.08*S*1e8), S_u) is None else 'Some'}")
 
 # ---------- 9. fee rounding: per-position ceil vs aggregate floor (SPEC 2.3, 4.2) ----------
 random.seed(2); short_floor = 0; over_ceil = 0; max_res = 0
@@ -182,13 +255,62 @@ for _ in range(20_000):
 print(f"\n# 9. fee rounding, 20,000 random expiries of 2 to 30 winners")
 print(f"per-position floor sums below the aggregate floor in {short_floor} expiries (v1 defect); per-position ceil sums below it in {over_ceil}; residual owed at close <= n_winners, max seen {max_res} micro-USDC")
 
-# ---------- 10. reward accumulator: u128 overflow and the 256-bit path (SPEC 4.6) ----------
+# ---------- 10. reward accumulator with per-staker acc_snapshot (SPEC 4.6, I10) ----------
+# sync: pending += (amount x (acc - acc_snapshot)) >> 64; acc_snapshot = acc. stake and unstake sync once
+# before changing amount. Between two syncs amount is constant and part of staked_total at every distribute,
+# so amount x (acc - acc_snapshot) <= sum_k amount x (d_k << 64) / staked_total_k <= (sum_k d_k) << 64 < 2^128:
+# u128 is enough, no 256-bit intermediate.
 acc = (50*PPM << 64) // 1                                  # 50 USDC distributed while staked_total == 1 base unit
-amount = cap                                                # a cap-sized stake, base units
-prod = amount * acc
-print(f"\n# 10. accumulator: acc after 50 USDC over 1 base unit = {acc:.3e} (Q64); cap-sized stake {amount:.3e} base units")
-print(f"amount x acc = {prod:.3e}: fits u128? {prod <= U128}; fits u256? {prod < 2**256}; (amount x acc) >> 64 = {prod >> 64:.3e} fits u128? {(prod >> 64) <= U128}")
+print(f"\n# 10. accumulator: acc after 50 USDC over 1 base unit = {acc:.3e} (Q64) fits u128? {acc <= U128}; a cap-sized stake ({cap:.3e} base units) "
+      f"made after it syncs on acc - acc_snapshot = 0, product 0; the 1-unit staker's product is {1*acc:.3e} <= 50 USDC << 64 = {50*PPM << 64:.3e}")
 print(f"acc capacity: 2^128 / 2^64 = {2**64/1e6:,.0f} USDC of dividends per staked base unit before acc itself overflows (distribute parks the amount in staker_carry instead of reverting)")
+print(f"distribute: (amount + carry) << 64 with amount + carry < 2^64 fits u128: {((2**64 - 1) << 64) <= U128}")
+
+# I10 vector: A holds 1 base unit; 50 USDC distributed; B stakes 1,000 LEAN; 10 USDC distributed; B unstakes 400 LEAN; both claim
+class St:
+    def __init__(s): s.amount = 0; s.snap = 0; s.pending = 0
+acc = 0; staked_total = 0; distributed = 0
+def sync(s):
+    s.pending += (s.amount * (acc - s.snap)) >> 64; s.snap = acc
+def distribute(d):
+    global acc, distributed
+    acc += (d << 64) // staked_total; distributed += d
+A, B = St(), St()
+sync(A); A.amount += 1; staked_total += 1
+distribute(50*PPM)
+sync(B); B.amount += 1000*PPM; staked_total += 1000*PPM                  # pending stays 0: snapshot taken at stake
+pend_B_after_stake = B.pending
+distribute(10*PPM)
+sync(B); B.amount -= 400*PPM; staked_total -= 400*PPM                    # unstake: one sync before the change
+pend_B = B.pending; B.pending = 0                                         # claim_rewards
+sync(A); pend_A = A.pending; A.pending = 0
+print(f"I10 vector: B.pending after stake {pend_B_after_stake}; after 10 USDC and unstake 400 LEAN: B claims {pend_B} micro-USDC; A claims {pend_A}; "
+      f"total {pend_B + pend_A} <= distributed {distributed}: {pend_B + pend_A <= distributed}; dust {distributed - pend_B - pend_A} micro-USDC stays in staker_pool")
+
+# random simulation: 6 stakers, 200,000 ops; the revision 2 textbook debt reset over-claims, the snapshot never does
+def sim(mode, seed=7, n=200_000):
+    rnd = random.Random(seed); a = 0; total = 0; dist = 0; claimed = 0; worst = 0
+    st = [dict(a=0, d=0, p=0, s=0) for _ in range(6)]
+    def sy(x):
+        if mode == "debt":
+            o = (x['a'] * a) >> 64; x['p'] += o - x['d']; x['d'] = o
+        else:
+            x['p'] += (x['a'] * (a - x['s'])) >> 64; x['s'] = a
+    for _ in range(n):
+        r = rnd.random(); x = rnd.choice(st)
+        if r < 0.3:
+            amt = rnd.randrange(1, 50); sy(x); x['a'] += amt; total += amt
+            if mode == "debt": x['d'] = (x['a'] * a) >> 64
+        elif r < 0.6 and x['a'] > 0:
+            amt = rnd.randrange(1, x['a'] + 1); sy(x); x['a'] -= amt; total -= amt
+            if mode == "debt": x['d'] = (x['a'] * a) >> 64
+        elif r < 0.8 and total > 0:
+            amt = rnd.randrange(1, 7); dist += amt; a += (amt << 64) // total
+        else:
+            sy(x); claimed += x['p']; x['p'] = 0
+        worst = max(worst, claimed - dist)
+    return worst
+print(f"200,000 random ops, 6 stakers: max (claimed - distributed) with debt = floor(amount x acc) reset after each change: {sim('debt')} micro-USDC (over-claim); with acc_snapshot: {sim('snap')}")
 
 # ---------- 11. mint basis b = carve + band_edge: cost per 1,000 LEAN under the model (SPEC 4.3) ----------
 print("\n# 11. expected trader cost per 1,000 LEAN under the model (true P = p_side), flat-vol example strikes, mu 0")
@@ -216,17 +338,119 @@ for _ in range(20_000):
 print(f"\n# 12. I8: minted_e - sum mint_i max {worst} base units over 20,000 expiries; bound minted_e - n_losers - ceil(B_e / 2^32) violated {viol} times")
 
 # ---------- 13. KV writes per month (SPEC 6.2) ----------
-print("\n# 13. KV writes per month (Paid includes 1,000,000)")
-rows = [("fit:* every 5 min x 5 expiries", 288*5*30), ("post:* worst case 1/min x 5 viewed expiries", 1440*5*30),
+print("\n# 13. KV writes per month (Paid includes 1,000,000); the bound is real only because of the global 1,000 sends/day cap")
+SENDS_DAY = 1000; CRANK_CALLS_DAY = 100
+LAZY_POST_S = 45; POSTS_DAY_PER_DATE = 86_400 // LAZY_POST_S          # 1,920: the lazy post fires whenever a viewed date's curve is older than 45 s
+CLAIM_PASSES_DAY = 1 + 288                                            # the 15 8 trigger plus every */5 firing; crank:sol is written once per pass
+rows = [("fit:* every 5 min x 5 expiries", 288*5*30), (f"post:* worst case {POSTS_DAY_PER_DATE:,}/day x 5 viewed expiries (45 s lazy threshold)", POSTS_DAY_PER_DATE*5*30),
         ("print:* 3 writes per expiry", 3*5*30//5*1), ("day:*", 30), ("claim:* 2 per claim at 300 claims/day", 600*30),
-        ("rl:* 3 per send at 300 sends/day", 900*30), ("crank:lock 20/day", 600)]
+        (f"rl:* 3 per send at the {SENDS_DAY:,} sends/day global cap", 3*SENDS_DAY*30),
+        (f"rl:crank:* 1 per visitor crank call at {CRANK_CALLS_DAY}/day", CRANK_CALLS_DAY*30),
+        (f"crank:sol:* 1 per claim pass, accumulated inside the pass, <= {CLAIM_PASSES_DAY}/day", CLAIM_PASSES_DAY*30), ("crank:lock 20/day", 600)]
 tot = 0
 for name, n in rows:
     tot += n; print(f"{name}: {n:,}")
-print(f"total worst case {tot:,} < 1,000,000")
+print(f"total {tot:,} < 1,000,000; $5 per extra million above the plan [CF]")
+print(f"without the sends cap: 0.5 SOL/day of 10,000-lamport fee-only sends allows {int(0.5e9 // 10_000):,} sends/day; the 1 write/s rl:g key caps it at 86,400/day = {86400*3*30:,} rl:* writes/month")
 
 # ---------- 14. SOL floats (SPEC 6.3, 8) ----------
 pos_rent = rent(accounts["Position"]) / 1e9; user_rent = rent(accounts["User"]) / 1e9; lean_ata = rent(accounts["LEAN ATA (Token-2022, NonTransferable + ImmutableOwner)"]) / 1e9
-print(f"\n# 14. floats: Position rent {pos_rent:.5f} SOL (refunded at claim), User {user_rent:.5f} SOL (never refunded), LEAN ATA {lean_ata:.5f} SOL (claimer pays, not refunded)")
-print(f"per wallet per day: 20 opens x ({pos_rent:.5f} + 0.000005) + User = {20*(pos_rent+5e-6)+user_rent:.4f} SOL -> budget 0.05 SOL")
-print(f"global 0.5 SOL/day locked up to 8 d (plus 7 d grace on a stuck expiry) -> fee payer float 8 x 0.5 = 4 SOL, with margin 6 SOL; crank: {lean_ata:.5f} SOL per new LEAN holder, 1 SOL covers about {int(1/lean_ata)} holders")
+usdc_ata = rent(accounts["USDC ATA"]) / 1e9
+print(f"\n# 14. floats: Position rent {pos_rent:.5f} SOL (refunded at claim), User {user_rent:.5f} SOL (never refunded), LEAN ATA {lean_ata:.5f} SOL ({rent(accounts['LEAN ATA (Token-2022, NonTransferable + ImmutableOwner)']):,} lamports, the claim's fee payer pays, not refunded), USDC ATA {usdc_ata:.5f} SOL (faucet or claim fee payer)")
+print(f"per wallet per day through /api/send: 20 opens x ({pos_rent:.5f} + 0.00001 fee, two signatures) + User + USDC ATA (faucet) + LEAN ATA (first lost claim) = {20*(pos_rent+1e-5)+user_rent+usdc_ata+lean_ata:.4f} SOL -> budget 0.05 SOL")
+CRANK_DAY = 0.3
+print(f"global 0.5 SOL/day locked up to 8 d (plus 7 d grace on a stuck expiry) -> fee payer float 8 x 0.5 = 4 SOL, with margin 6 SOL; crank: {lean_ata:.5f} SOL per new LEAN holder, 1 SOL covers about {int(1/lean_ata)} holders; "
+      f"crank daily budget {CRANK_DAY} SOL = about {int(CRANK_DAY/lean_ata)} LEAN ATAs a day, then owners claim")
+expiry_rent = rent(accounts["Expiry"]) / 1e9; market_rent = rent(accounts["Market"]) / 1e9
+VOL_DAYS = 30                                                          # calendar days M4 to M7 at the worst-case post rate
+vol_day = POSTS_DAY_PER_DATE * 5 * 5_000 / 1e9
+print(f"vol authority: create_expiry rent {expiry_rent:.5f} SOL x 5 dates = {5*expiry_rent:.3f} SOL in flight (refunded at close_expiry); lazy post_curve at 5,000 lamports, up to {POSTS_DAY_PER_DATE:,} posts per viewed date a day x 5 dates = {vol_day:.3f} SOL a day, "
+      f"{VOL_DAYS} days = {VOL_DAYS*vol_day:.2f} SOL -> float 1.5 SOL")
+print(f"admin: create_market rent {market_rent:.5f} SOL plus set_params and set_keys at 5,000 lamports a call -> float 0.05 SOL; "
+      f"total devnet SOL: deployer 3.5 + fee payer 6 + crank 1 + vol authority 1.5 + admin 0.05 = {3.5+6+1+1.5+0.05:.2f} SOL")
+
+# ---------- 15. lerp on a falling segment: truncating vs floor division (SPEC 3.3) ----------
+a0, a1, f = 500_000, 499_999, 32_768
+d = (a1 - a0) * f
+def tdiv(n, m): return -((-n) // m) if n < 0 else n // m                 # truncate toward zero, as Rust i64 / and TS BigInt /
+print(f"\n# 15. lerp of mid 500,000 -> 499,999 at f = 32,768: truncating division gives {a0 + tdiv(d, 65_536)} (Rust, TS, the spec); Python // would give {a0 + d // 65_536}")
+
+# ---------- 16. envelope pass over every postable fit in curves-2026-10-17.json (SPEC 3.3, M1 check) ----------
+# Ladders rebuilt per SPEC 1.1 from the fit's own SVI params: step from the fit's ATM vol at k = ln(S / F), centred base,
+# S = the snapshot index as the push spot. The envelope must admit every listed strike (8 to 92%) of every postable fit.
+import importlib.util
+_spec = importlib.util.spec_from_file_location("smile", os.path.join(HERE, "..", "spike", "smile", "smile.py"))
+smile_mod = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(smile_mod)
+curves = json.load(open(os.path.join(HERE, "..", "spike", "smile", "curves-2026-10-17.json")))     # section 15 reused the name d
+S_snap = curves["spot"]; S_snap_u = round(S_snap * 1e8)
+CONF_BP_DEV = max(5e-4, 71.52 / 81448.58)
+print(f"\n# 16. envelope over every postable fit, spec ladders, S {S_snap:,.2f}, widened {ENVELOPE_WIDEN_PPM:,} ppm (revision 3's 50,000 refused 4 strikes of 18OCT26 and the ATM 81,500 of 23OCT26)")
+spec_ladders = {}
+for nm, e in curves["expiries"].items():
+    info = e["info"]
+    if not info["post_ok"] or info["days"] > 8: continue
+    Tn, Fn, p = info["T_years"], info["F"], info["params"]
+    smi = smile_mod.Smile("svi", [p["a"], p["b"], p["rho"], p["m"], p["sigma"]], Tn, None, None)
+    sig_atm_n = smi.iv(math.log(S_snap / Fn))
+    step = next(s for s in (100, 250, 500, 1000, 2500) if s >= S_snap * sig_atm_n * math.sqrt(Tn) / 8)
+    base = round(S_snap / step) * step - 32 * step
+    delta_n = CONF_BP_DEV + sig_atm_n * math.sqrt(400 / YEAR)
+    smile_mod.NSTRIKE = 64; smile_mod.STEP = step
+    rows = smile_mod.ladder_for(smi, Fn, Tn, S_snap, base)
+    secs = round(Tn * YEAR)
+    listed = 0; refused = []; refused_old = []
+    for r in rows:
+        mid = round(r["p"] * PPM); lag = r["lag"] * delta_n / smile_mod.LAG_BP
+        w = max(0, min(150_000, PPM - mid, round((r["w"] + lag) * PPM)))
+        r["mid_ppm"], r["w_ppm"] = mid, w
+        if 0.08 <= r["p"] <= 0.92:
+            listed += 1
+            lo, hi = envelope_ppm(S_snap_u, round(r["K"] * 1e8), secs)
+            if not (lo <= mid <= hi): refused.append((int(r["K"]), mid, lo, hi))
+            lo3, hi3 = envelope_ppm(S_snap_u, round(r["K"] * 1e8), secs, 50_000)
+            if not (lo3 <= mid <= hi3): refused_old.append((int(r["K"]), mid, lo3, hi3))
+    spec_ladders[nm] = (rows, step, base, sig_atm_n, delta_n)
+    print(f"{nm} {info['days']:.2f} d sigma_atm {sig_atm_n*100:.2f}% step {step} ladder {base:,}..{base + 63*step:,} listed {listed}: refused at {ENVELOPE_WIDEN_PPM:,} {len(refused)} {refused}; at 50,000 {len(refused_old)} {refused_old}")
+
+# ---------- 17. keeper clamp w_j <= 1e6 - mid_j (SPEC 3.2) ----------
+e18 = curves["expiries"]["18OCT26"]; sa18 = min(e18["ladder"], key=lambda r: abs(r["K"] - e18["info"]["F"]))["sigma"]
+delta18 = CONF_BP_DEV + sa18 * math.sqrt(400 / YEAR)
+print(f"\n# 17. w clamp: the smile lane's flat 18OCT26 ladder (base 65,000, step 500) with the devnet delta {delta18*1e4:.2f} bp; rows where mid + w passes 1e6 before the clamp")
+for r in e18["ladder"]:
+    mid = round(r["p"] * PPM); w_raw = max(0, min(150_000, round((r["w"] + r["lag"] * delta18 / 5e-4) * PPM)))
+    if mid + w_raw > PPM:
+        print(f"K {int(r['K']):,}: mid {mid:,} w {w_raw} sum {mid + w_raw:,} -> clamped w {min(w_raw, PPM - mid)}, sum {mid + min(w_raw, PPM - mid):,}")
+print("the spec ladders of section 16 (centred, step from the ATM vol) reach about 4 sigma and have no such row today; a 1 d ladder at low vol does")
+
+# ---------- 18. post_curve rate limit at short tenor (SPEC 3.4) ----------
+print("\n# 18. rate limit: ATM digital move for a one-sigma 45 s spot move at 30% realised vol, implied 16%, against allowed = 30,000 ppm x elapsed / 30")
+for tau_s, label in ((21_600, "6 h devnet cutoff"), (3_600, "1 h mainnet cutoff")):
+    dp = phi(0) * 0.30 * math.sqrt(45 / YEAR) / (0.16 * math.sqrt(tau_s / YEAR))
+    out = []
+    for elapsed in (45, 60, 90):
+        allowed = 30_000 * elapsed / 30 / PPM
+        out.append(f"elapsed {elapsed} s: allowed {allowed*100:.1f} pt, P(refused) {2*(1 - N(allowed/dp))*100:.1f}%")
+    print(f"{label}: one-sigma move {dp*100:.1f} pt; " + "; ".join(out))
+
+# ---------- 19. max_stake: the largest stake the 2.2 admission path admits, by binary search (SPEC 7.10) ----------
+def admission(stake, q, bucket=0, exposure_before=0, r_before=0, e_ref=100_000 * PPM, premiums=0):
+    """Empty-expiry simplification of SPEC 2.2 on Y0 (mu 0): the winning intervals hold only this ticket."""
+    Y0 = stake * PPM // q
+    cap1, cap2, cap3, cap4 = (x * e_ref // PPM for x in (10_000, 20_000, 40_000, 100_000))
+    expo_after = max(0, Y0 + ceil_div(C_LOSS * premiums, PPM) - premiums - stake)
+    rr = expo_after <= exposure_before
+    return (Y0 <= cap1 and bucket + Y0 <= cap2 and (rr or expo_after <= cap3) and (rr or r_before - exposure_before + expo_after <= cap4)
+            and stake >= PPM)
+def max_stake(q, **kw):
+    lo, hi = 0, 1_000 * PPM * PPM // q + 2            # cap1 x 1e6 / q bounds every admitted stake
+    while lo < hi:
+        m = (lo + hi + 1) // 2
+        if admission(m, q, **kw): lo = m
+        else: hi = m - 1
+    return lo
+q_ex = ex[("Above", 84_000)]["q"]
+ms = max_stake(q_ex)
+print(f"\n# 19. max_stake by binary search over the admission path, flat-vol Above 84,000 q {q_ex} ppm, empty expiry: {ms:,} micro-USDC (${ms/1e6:.6f}, shown $278.62); "
+      f"admits(max) {admission(ms, q_ex)}, admits(max + 1) {admission(ms + 1, q_ex)}; closed form cap1 x q / 1e6 = {1_000*PPM*q_ex//PPM:,}")
+ms_b = max_stake(q_ex, bucket=1_900 * PPM)
+print(f"with 1,900 USDC already in the bucket (C2 binds): {ms_b:,} micro-USDC; admits(max) {admission(ms_b, q_ex, bucket=1_900*PPM)}, admits(max + 1) {admission(ms_b + 1, q_ex, bucket=1_900*PPM)}")
