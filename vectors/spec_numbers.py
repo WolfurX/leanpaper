@@ -23,7 +23,7 @@ RENT = 5080
 def rent(n): return (n + 128) * RENT
 accounts = {
     # name: bytes including the 8-byte discriminator; field lists in SPEC.md 5.1
-    "Config": 8 + 9*32 + 15*4 + 6*8 + 1 + 1,
+    "Config": 8 + 9*32 + 14*4 + 6*8 + 1 + 1,              # 14 x u32: revision 6 dropped mu_ppm with the utilisation premium
     "Pool": 8 + 8*8 + 4*16 + 2 + 2 + 1,
     "vault (SPL token account)": 165,
     "Market": 8 + 8 + 32 + 32 + 4 + (1 + 4 + 4 + 4) + 1 + 4 + 4 + 4 + 1,
@@ -76,19 +76,13 @@ for label, delta in [("Lazer 5 bp", 5e-4),
     print(f"{label} (delta {delta*1e4:.1f} bp): " + ", ".join(row))
 
 # ---------- 4. on-chain pricing path (SPEC 3.3, 2.2, 4.2) on an empty expiry ----------
-F_WIN = 20_000; C_LOSS = 20_000; R0 = 1000; GAMMA = 10_000
-def onchain(p_up, w_frac, stake_usdc, side, mu=0, cap3_usdc=4000.0, e_ref_usdc=100_000.0):
+F_WIN = 20_000; C_LOSS = 20_000; R0 = 100; GAMMA = 10_000    # r0 100: Papertrade's flat 100 per $1, the copied value (revision 6; revision 5 had 1,000)
+def onchain(p_up, w_frac, stake_usdc, side, e_ref_usdc=100_000.0):
     p_mid = round(p_up * PPM); wp = round(w_frac * PPM)
     p_side = p_mid if side == "Above" else PPM - p_mid
     assert 80_000 <= p_side <= 920_000
     stake = round(stake_usdc * PPM)
-    p_adv = p_side + wp
-    Y0 = stake * PPM // p_adv
-    # empty expiry: max_i liab = Y0 in the winning intervals; losers' stake there is 0; carve term 0
-    expo_after = max(0, Y0 - stake)
-    u = min(PPM, expo_after * PPM // round(cap3_usdc * PPM))
-    prem = mu * u * u // 10**12
-    q = ceil_div(p_adv * (PPM + prem), PPM)
+    q = p_side + wp                                       # the price; no utilisation premium in v1 (SPEC 3.3, revision 6)
     Y = stake * PPM // q
     fee = ceil_div(F_WIN * (Y - stake), PPM)            # per-position fee, ceil (SPEC 4.2)
     net = Y - fee
@@ -101,18 +95,18 @@ def onchain(p_up, w_frac, stake_usdc, side, mu=0, cap3_usdc=4000.0, e_ref_usdc=1
     # min_payout: the 1% floor, then floored to the cent (SPEC 7.3) so the floor shown is the floor sent; the raw
     # floor 35,019,245 would show as $35.02 by rounding while the chain enforced less (revision 4 defect)
     min_payout = (net * (PPM - 10_000) // PPM) // 10_000 * 10_000
-    return dict(p_side=p_side, w=wp, prem=prem, q=q, Y=Y, fee=fee, net=net, mult=net/stake, min_payout_1pct=min_payout,
+    return dict(p_side=p_side, w=wp, q=q, Y=Y, fee=fee, net=net, mult=net/stake, min_payout_1pct=min_payout,
                 min_payout_raw=net * (PPM - 10_000) // PPM, carve=carve, band_edge=band_edge, b=b, lean=mint, max_stake=max_stake)
 
 def fmt(r):
-    return (f"p_side {r['p_side']/1e4:.2f}% w {r['w']/1e4:.2f} pt prem {r['prem']} ppm q {r['q']} ppm | gross Y {r['Y']/1e6:.6f} "
+    return (f"p_side {r['p_side']/1e4:.2f}% w {r['w']/1e4:.2f} pt q {r['q']} ppm | gross Y {r['Y']/1e6:.6f} "
             f"fee {r['fee']/1e6:.6f} net {r['net']/1e6:.6f} ({r['mult']:.2f}x) min_payout@1% {r['min_payout_1pct']:,} = ${r['min_payout_1pct']/1e6:.2f} (raw floor {r['min_payout_raw']:,}) | "
-            f"if lost: carve {r['carve']/1e6:.2f} band_edge {r['band_edge']/1e6:.6f} b {r['b']/1e6:.6f} -> {r['lean']/1e6:,.3f} LEAN | max stake {r['max_stake']/1e6:,.2f}")
+            f"if lost: carve {r['carve']/1e6:.2f} band_edge {r['band_edge']/1e6:.6f} b {r['b']/1e6:.6f} -> {r['lean']/1e6:,.4f} LEAN ({r['lean']:,} base units) | max stake {r['max_stake']/1e6:,.2f}")
 
 S, T, sigv, u_band = 81_470, 6.1/365, 0.37, 0.05
 CONF_BP = 9.5
 delta_dev = CONF_BP*1e-4 + sigv*math.sqrt(400/YEAR)
-print(f"\n# 4. flat-vol example: S {S:,}, 6.1 d, sigma 37%, band u 5%, devnet delta = conf {CONF_BP} bp + 0.37 sqrt(400 s/yr) = {delta_dev*1e4:.1f} bp, mu 0, $10")
+print(f"\n# 4. flat-vol example: S {S:,}, 6.1 d, sigma 37%, band u 5%, devnet delta = conf {CONF_BP} bp + 0.37 sqrt(400 s/yr) = {delta_dev*1e4:.1f} bp, $10; r0 {R0}")
 def pup(K, s): return N(d12(S, K, s, T)[1])
 ex = {}
 for side, K in [("Above", 84_000), ("Above", 81_500), ("Below", 78_000), ("Above", 86_500), ("Below", 86_000), ("Above", 76_000), ("Below", 76_500)]:
@@ -128,8 +122,8 @@ for side, K in [("Above", 84_000), ("Above", 81_500), ("Below", 78_000), ("Above
     ex[(side, K)] = r
     print(f"{side} {K:,}: " + fmt(r))
 per_usdc = {k: r["lean"] / 10 / 1e6 for k, r in ex.items()}            # LEAN minted per USDC of stake lost, flat window
-print("LEAN per USDC lost (mint / stake, h <= h_flat): " + ", ".join(f"{s} {K:,} {v:.0f}" for (s, K), v in per_usdc.items())
-      + f"; range {min(per_usdc.values()):.0f} to {max(per_usdc.values()):.0f}; Papertrade 98 per $1 of gross loss [PT 1.2]")
+print("LEAN per USDC lost (mint / stake, h <= h_flat): " + ", ".join(f"{s} {K:,} {v:.1f}" for (s, K), v in per_usdc.items())
+      + f"; range {min(per_usdc.values()):.1f} to {max(per_usdc.values()):.1f}; Papertrade 98 per $1 of gross loss [PT 1.2]; at r0 1,000 (question 6) ten times these")
 
 # ---------- 5. real smile, 23OCT26, devnet delta ----------
 d = json.load(open(os.path.join(HERE, "..", "spike", "smile", "curves-2026-10-17.json")))
@@ -139,7 +133,7 @@ atm = min(e23["ladder"], key=lambda r: abs(r["K"] - F23))
 sig_atm = atm["sigma"]
 conf_bp_m0 = 71.52 / 81448.58 * 1e4                     # M0 judge read: conf 71.52 at 81,448.58
 delta23 = conf_bp_m0*1e-4 + sig_atm*math.sqrt(400/YEAR)
-print(f"\n# 5. real smile 23OCT26 ({e23['info']['days']:.3f} d, F {F23:,.2f}, sigma ATM {sig_atm*100:.2f}% at K {atm['K']:,.0f}); devnet delta = conf {conf_bp_m0:.2f} bp + sigma_atm sqrt(400 s/yr) = {delta23*1e4:.1f} bp; mu 0; $10")
+print(f"\n# 5. real smile 23OCT26 ({e23['info']['days']:.3f} d, F {F23:,.2f}, sigma ATM {sig_atm*100:.2f}% at K {atm['K']:,.0f}); devnet delta = conf {conf_bp_m0:.2f} bp + sigma_atm sqrt(400 s/yr) = {delta23*1e4:.1f} bp; $10; r0 {R0}")
 for r in e23["ladder"]:
     if r["K"] in (82_000.0, 84_000.0):
         lag_dev = r["lag"] * delta23 / 5e-4            # JSON lag is at delta 5 bp; linear in delta
@@ -153,11 +147,11 @@ def supply(H):
     x = H - h_flat
     return R0 * h_flat + R0 * s_p * x // (s_p + x)
 cap = R0 * (h_flat + s_p)
-print(f"\n# 6. Supply(H): r0 {R0}/micro-USDC, h_flat {h_flat//PPM:,} USDC, s_p {s_p//PPM:,} USDC, cap {cap/1e6:,.0f} LEAN")
+print(f"\n# 6. Supply(H): r0 {R0}/micro-USDC, h_flat {h_flat//PPM:,} USDC, s_p {s_p//PPM:,} USDC, cap {cap/1e6:,.0f} LEAN (at r0 1,000: {10*cap/1e6:,.0f}, question 6)")
 for Hu in (2_000, 10_000, 50_000, 100_000, 250_000, 1_000_000):
     H = Hu * PPM
     m = R0 if H <= h_flat else R0 * (s_p / (s_p + H - h_flat))**2
-    print(f"H {Hu:>9,} USDC: supply {supply(H)/1e12:.1f}M LEAN, marginal {m:.1f} LEAN per USDC of basis")
+    print(f"H {Hu:>9,} USDC: supply {supply(H)/1e12:.2f}M LEAN, marginal {m:.2f} LEAN per USDC of basis")
 # u128 headroom at the compiled bounds: r0 1e5 x s_p 1e13 micro x (H - h_flat) up to 1e15 micro
 print(f"r0_max x s_p_max x H(1e9 USDC) = {1e5*1e13*1e15:.1e} < 2^128 = {2**128:.1e}; cap_max = r0_max x (h_flat_max + s_p_max) = {1e5*(1e12+1e13):.1e} base units < u64 {2**64:.1e}")
 
@@ -319,9 +313,10 @@ def sim(mode, seed=7, n=200_000):
     return worst
 print(f"200,000 random ops, 6 stakers: max (claimed - distributed) with debt = floor(amount x acc) reset after each change: {sim('debt')} micro-USDC (over-claim); with acc_snapshot: {sim('snap')}")
 
-# ---------- 11. mint basis b = carve + band_edge: cost per 1,000 LEAN under the model (SPEC 4.3) ----------
-print("\n# 11. expected trader cost per 1,000 LEAN under the model (true P = p_side), flat-vol example strikes, mu 0")
-print("side  K       p_side   q        $/1,000 LEAN: b = carve + band_edge   (carve + band_edge) / (1 - p_side)   memo band_edge / (1 - p_side)")
+# ---------- 11. mint basis b = carve + band_edge: cost per 100 LEAN under the model (SPEC 4.3) ----------
+LOT = 100                                                 # LEAN per lot priced below; at r0 100 the dollar figures are the ones revision 5 printed per 1,000 LEAN
+print(f"\n# 11. expected trader cost per {LOT} LEAN under the model (true P = p_side), flat-vol example strikes, r0 {R0}")
+print(f"side  K       p_side   q        $/{LOT} LEAN: b = carve + band_edge     (carve + band_edge) / (1 - p_side)   memo band_edge / (1 - p_side)")
 costs = {}
 for (side, K), r in ex.items():
     p = r["p_side"]/PPM; q = r["q"]/PPM
@@ -332,8 +327,8 @@ for (side, K), r in ex.items():
     Elean = (1-p)*R0*b
     Elean_alt = (1-p)*R0*b/(1-p)
     Elean_memo = (1-p)*R0*be/(1-p)                       # the memo's basis: no carve in it
-    costs[(side, K)] = 1000*Ecost/Elean
-    print(f"{side:5s} {K:>7,} {p:.3f}   {q:.4f}   {1000*Ecost/Elean:8.2f}                              {1000*Ecost/Elean_alt:8.2f}                          {1000*Ecost/Elean_memo:8.2f}")
+    costs[(side, K)] = LOT*Ecost/Elean
+    print(f"{side:5s} {K:>7,} {p:.3f}   {q:.4f}   {LOT*Ecost/Elean:8.2f}                              {LOT*Ecost/Elean_alt:8.2f}                          {LOT*Ecost/Elean_memo:8.2f}")
 wing = min(costs[("Above", 86_500)], costs[("Below", 76_500)]); atm = costs[("Above", 81_500)]; k84 = costs[("Above", 84_000)]
 print(f"wing discount against the ATM ticket: {(atm - wing)/atm*100:.0f}% (${wing:.2f} vs ${atm:.2f}); Above 84,000 at ${k84:.2f} sits {(k84 - wing)/wing*100:.0f}% above the wings (SPEC question 1)")
 
@@ -455,8 +450,8 @@ for tau_s, label in ((21_600, "6 h devnet cutoff"), (3_600, "1 h mainnet cutoff"
 
 # ---------- 19. max_stake: the largest stake the 2.2 admission path admits, by binary search (SPEC 7.10) ----------
 def admission(stake, q, bucket=0, exposure_before=0, r_before=0, e_ref=100_000 * PPM, premiums=0):
-    """Empty-expiry simplification of SPEC 2.2 on Y0 (mu 0): the winning intervals hold only this ticket."""
-    Y0 = stake * PPM // q
+    """Empty-expiry simplification of SPEC 2.2 on Y: the winning intervals hold only this ticket."""
+    Y0 = stake * PPM // q                              # Y of SPEC 3.3; the local name Y0 is kept for the cap lines below
     cap1, cap2, cap3, cap4 = (x * e_ref // PPM for x in (10_000, 20_000, 40_000, 100_000))
     expo_after = max(0, Y0 + ceil_div(C_LOSS * premiums, PPM) - premiums - stake)
     rr = expo_after <= exposure_before
@@ -515,3 +510,12 @@ sybil_day = int(CRANK_DAY / lean_ata) * lean_ata
 print(f"\n# 22. crank reserve: record + settle cost {RECORD_SETTLE_DAY:,} lamports a day, so CRANK_RESERVE {CRANK_RESERVE} SOL covers {CRANK_RESERVE*1e9/RECORD_SETTLE_DAY:,.0f} days of settlement; "
       f"the sybil the budget was sized for ({int(CRANK_DAY / lean_ata)} new losing wallets a day x {lean_ata:.5f} SOL of LEAN ATA = {sybil_day:.3f} SOL a day) emptied revision 4's 1 SOL float in {1/sybil_day:.1f} days, inside the 3-day M6 soak; "
       f"with the reserve the claim pass stops creating ATAs at {CRANK_RESERVE} SOL and the record and settle passes keep their lamports; the attacker's cost was about {int(CRANK_DAY / lean_ata) * (rent(accounts['User']) + rent(accounts['USDC ATA'])) / 1e9:.2f} SOL a day of self-paid User rent plus a USDC ATA per wallet")
+
+# ---------- 23. the global send budget as a denial-of-service surface (SPEC 6.3) ----------
+OPEN_CHARGE = fee_two_sigs + pos_l                                      # a house-paid open after the wallet's first (User exists)
+faucet_self = rent(accounts["User"]) + rent(accounts["USDC ATA"])      # a self-paid faucet: the sybil's own cost per wallet, no Turnstile
+opens_in_budget = int(GLOBAL_DAY * 1e9) // OPEN_CHARGE
+wallets = ceil_div(opens_in_budget, 20)
+print(f"\n# 23. global budget sybil: a self-paid faucet costs the attacker {faucet_self:,} lamports per wallet (User + USDC ATA rent, no Turnstile); "
+      f"the {GLOBAL_DAY} SOL global budget holds {opens_in_budget} house-paid opens at {OPEN_CHARGE:,} lamports each, so {wallets} wallets x 20 sends spend it "
+      f"({wallets * faucet_self / 1e9:.3f} SOL of the attacker's own rent) and block every house-paid open until the day rolls over; the 1,000-sends cap would need {ceil_div(1000, 20)} wallets")
