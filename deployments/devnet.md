@@ -137,3 +137,8 @@ Vault: 100030 mock USDC
 | stale-curve recovery with LAZY_POST_PAUSED | n/a | lists again within 90 s | waits for Workers Paid |
 | curve age p99 under 50 s | n/a | under 50 s | waits for Workers Paid |
 | wrangler tail cpuTime per route, scheduled handler | n/a | 50 ms p99, 5 s | waits for Workers Paid |
+
+### Run 2026-10-17T22:05Z (Rook, by hand)
+
+- `DAYS=0 node scripts/open-position.mjs`: create_expiry 2026-10-18T08:00Z `4vbVHn9gBm11ZUXNhxH4drzHRJsNdzCGhdN99jpp6XM3` (signature 4anEVH1CeTpWCvezw1HnUzC5GhYXm9w7pVTSD71pr6Lo7ySXtUYtcdPMkc4kT2URNm7HWZjsaFmQYL9tHSZKb8nj), then the smile fit refused the 10-hour tenor (weighted rmse 2.79 vp against the 1.5 bound, SPEC 3.5 as designed): no curve, no positions; the 08:00 crank should record and settle an empty expiry.
+- `DAYS=1 node scripts/open-position.mjs`: the 2026-10-19T08:00Z expiry created, curve posted, one $10 position opened (q, Y, net equal pricing.ts; 44 quote samples, 0 mismatches). First settlement with a position at stake: 2026-10-19 08:00 UTC.
