@@ -1,0 +1,10 @@
+node_modules/
+target/
+.env*
+!.env.example
+spike/keys/
+*.log
+.wrangler/
+dist/
+.anchor/
+test-ledger/
