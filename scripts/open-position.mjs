@@ -112,7 +112,7 @@ async function main() {
     console.log("run scripts/send-checks.mjs first: the wallet holds less than 10 USDC");
     process.exit(1);
   }
-  const ts = await defaultDate();
+  const ts = await defaultDate(Number(process.env.DAYS ?? 5));
   const expiryKey = await ensureExpiry(conn, volKey, ts);
   await ensureFreshCurve(conn, volKey, expiryKey, 30);
 
