@@ -60,7 +60,13 @@ pub struct OpenPosition<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_open_position(ctx: Context<OpenPosition>, side: u8, strike_idx: u8, stake: u64, min_payout: u64) -> Result<()> {
+pub fn handle_open_position(
+    ctx: Context<OpenPosition>,
+    side: u8,
+    strike_idx: u8,
+    stake: u64,
+    min_payout: u64,
+) -> Result<()> {
     require!(side < 2 && strike_idx < 64, LeanError::OutOfBounds);
     let side_e = if side == 0 { Side::Above } else { Side::Below };
     let j = strike_idx as usize;
@@ -136,6 +142,10 @@ pub fn handle_open_position(ctx: Context<OpenPosition>, side: u8, strike_idx: u8
 
     e.n_open = e.n_open.checked_add(1).ok_or(LeanError::Overflow)?;
     e.exposure = exposure_after;
-    pool.r = pool.r.checked_sub(exposure_before).and_then(|r| r.checked_add(exposure_after)).ok_or(LeanError::Overflow)?;
+    pool.r = pool
+        .r
+        .checked_sub(exposure_before)
+        .and_then(|r| r.checked_add(exposure_after))
+        .ok_or(LeanError::Overflow)?;
     Ok(())
 }

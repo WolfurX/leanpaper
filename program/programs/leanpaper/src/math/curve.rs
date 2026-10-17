@@ -97,6 +97,11 @@ pub fn ladder_t(k_u: u64, s_ref: u64, s: u64, base_u: u64, step_u: u64) -> Resul
     Ok(t as u32)
 }
 
+/// SPEC 1.2: the settle print decides every strike, `i_star = #{ j : K_j <= S_T }` over the 64 strikes.
+pub fn i_star(base_u: u64, step_u: u64, s_t: u64) -> u8 {
+    if s_t < base_u { 0 } else { (((s_t - base_u) / step_u) + 1).min(64) as u8 }
+}
+
 pub fn lerp(a: &[u32; 64], t: u32) -> u32 {
     let (j0, f) = ((t >> 16) as usize, (t & 0xFFFF) as i64);
     if j0 == 63 {
@@ -296,6 +301,16 @@ mod tests {
                     assert_eq!(p.quote.b, t.get("b").u64(), "ticket {n}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn i_star_matches_python_on_the_settle_vectors() {
+        let v = load("settle.json");
+        assert!(v.get("i_star").arr().len() >= 205);
+        for (n, r) in v.get("i_star").arr().iter().enumerate() {
+            let got = i_star(r.get("base_u").u64(), r.get("step_u").u64(), r.get("price").u64());
+            assert_eq!(got as u32, r.get("i_star").u32(), "i_star {n}");
         }
     }
 

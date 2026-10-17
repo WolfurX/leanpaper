@@ -47,3 +47,7 @@ required-features = ["test-money"]
 [[test]]
 name = "adversarial"
 required-features = ["test-money"]
+
+[[test]]
+name = "flow"
+required-features = ["test-money"]

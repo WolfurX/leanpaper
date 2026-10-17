@@ -5,7 +5,7 @@ The oracle for program/programs/leanpaper/src/math/*.rs and worker/src/lib/*.ts.
 module (stdout silenced) so every [C] figure and every integer function of SPEC.md is reused unchanged, adds seeded random
 vectors drawn by quota group so every production branch is hit, and writes
 
-  vectors/{pricing,caps,supply,fees,ladder,accumulator}.json and a byte copy of spike/smile/curves-2026-10-17.json.
+  vectors/{pricing,caps,supply,fees,ladder,accumulator,settle}.json and a byte copy of spike/smile/curves-2026-10-17.json.
 
 Every integer is a JSON string (str(int(x))), floats are JSON numbers, flags are booleans. --check regenerates in memory
 and compares bytes with the files on disk. The coverage asserts run on every invocation and exit 1 with the shortfall.
@@ -112,8 +112,10 @@ def make_curve(i):
             "f_win_ppm": f_win_ppm, "c_loss_ppm": c_loss_ppm, "mid": mids, "w": ws}
 
 
-def open_ticket(c, side, j, stake):
-    """SPEC 3.3 line by line. Returns the result, the sub-case for the counters, x, t and the quote fields when ok."""
+def open_ticket(c, side, j, stake, tau_s=None):
+    """SPEC 3.3 line by line. Returns the result, the sub-case for the counters, x, t and the quote fields when ok.
+    `tau_s` is the seconds to expiry at the open; it defaults to the curve's own."""
+    tau = c["tau_s"] if tau_s is None else tau_s
     K_u = c["base_u"] + j * c["step_u"]
     x = K_u * c["s_ref"] // c["S"]
     if x < c["base_u"]:
@@ -130,7 +132,7 @@ def open_ticket(c, side, j, stake):
     p_side = p_mid if side == "Above" else PPM - p_mid
     if not P_MIN_PPM <= p_side <= P_MAX_PPM:
         return {"result": "OutsideBand", "why": "p_side", "x": x, "t": t}
-    lo, hi = sn.envelope_ppm(c["S"], K_u, c["tau_s"])
+    lo, hi = sn.envelope_ppm(c["S"], K_u, tau)
     if not lo <= p_mid <= hi:
         return {"result": "EnvelopeFail", "why": "envelope", "x": x, "t": t}
     q = p_side + w
@@ -539,11 +541,429 @@ def ladder_json():
                               "rows": clamp_rows}}
 
 
+# ---------------------------------------------------------------- settle
+DAY = 86_400
+TS0 = 1_792_742_400                     # 2026-10-23 08:00 UTC, the first expiry of every flow
+USDC = PPM
+SETTLE_GRACE_S = 604_800                # the Expiry snapshot of the default Config
+SETTLE_WINDOW_S = 900
+SETTLE_MAX_CONF_BP = 100
+L_STAR = 105_000 * USDC
+SEED = 100_000 * USDC
+OWNER_USDC = 1_000_000_000 * USDC
+DEFAULT_CAPS = {"alpha_ppm": 40_000, "beta_ppm": 100_000, "gamma_ppm": 10_000, "kappa_ppm": 20_000}
+WIDE_CAPS = {"alpha_ppm": 100_000, "beta_ppm": 250_000, "gamma_ppm": 50_000, "kappa_ppm": 50_000}
+
+
+def i_star(base, step, price):
+    """SPEC 1.2: #{ j : K_j <= S_T } over the 64 strikes."""
+    return 0 if price < base else min(64, (price - base) // step + 1)
+
+
+class Ledger:
+    """The pool and expiry ledger of SPEC 2.1 to 2.3 and 4.2 in plain ints. Every method applies one op and appends it
+    with the values the program must show afterwards."""
+
+    def __init__(self, c, caps):
+        self.c, self.caps = c, caps
+        self.pool = {"e": SEED, "r": 0, "e_ref": min(SEED, L_STAR), "premiums_open": 0, "unclaimed": 0,
+                     "staker_pool": 0, "staker_carry": 0, "dev_accrued": 0, "n_open": 0, "n_live": 0}
+        self.vault, self.owner_usdc = SEED, OWNER_USDC
+        self.clock = TS0 - c["tau_s"]
+        self.config = {"f": c["f_win_ppm"], "c": c["c_loss_ppm"]}
+        self.ex, self.pos, self.ops = {}, [], []
+
+    def snap(self):
+        return {k: self.pool[k] for k in ("e", "r", "e_ref", "premiums_open", "unclaimed", "staker_pool", "dev_accrued")}
+
+    def emit(self, op):
+        self.ops.append(op)
+        return op
+
+    def deposit(self, amount):
+        p = self.pool
+        p["e"] += amount
+        p["e_ref"] = max(p["e_ref"], min(p["e"], L_STAR))
+        self.vault += amount
+        self.owner_usdc -= amount
+        return self.emit({"op": "deposit", "amount": amount, "e": p["e"], "e_ref": p["e_ref"]})
+
+    def withdraw(self, amount):
+        p = self.pool
+        p["e"] -= amount
+        p["e_ref"] = min(p["e"], L_STAR)
+        self.vault -= amount
+        return self.emit({"op": "withdraw", "amount": amount, "e": p["e"], "e_ref": p["e_ref"]})
+
+    def create(self, k):
+        self.ex[k] = {"ts": TS0 + k * DAY, "st": new_state(), "exposure": 0, "status": "Open", "owed": 0,
+                      "f": self.config["f"], "c": self.config["c"], "record": None, "n_open": 0, "i_star": 0,
+                      "fee_win": 0}
+        self.pool["n_open"] += 1
+        self.pool["n_live"] += 1
+        return self.emit({"op": "create_expiry", "k": k, "n_open": self.pool["n_open"], "n_live": self.pool["n_live"]})
+
+    def post_curve(self, k):
+        return self.emit({"op": "post_curve", "k": k})
+
+    def set_params(self, f_win_ppm, c_loss_ppm, settle_grace_s):
+        self.config = {"f": f_win_ppm, "c": c_loss_ppm}
+        return self.emit({"op": "set_params", "f_win_ppm": f_win_ppm, "c_loss_ppm": c_loss_ppm,
+                          "settle_grace_s": settle_grace_s})
+
+    def set_clock(self, t):
+        self.clock = t
+        return self.emit({"op": "clock", "t": t})
+
+    def open(self, k, side, j, stake):
+        """SPEC 3.3 at tau = ts - clock, then the admission checks of 2.2 in the order of caps_scenarios."""
+        ex, p = self.ex[k], self.pool
+        op = {"op": "open", "k": k, "side": side, "j": j, "stake": stake}
+        r = open_ticket(self.c, side, j, stake, ex["ts"] - self.clock)
+        if r["result"] != "ok":
+            op["result"] = r["result"]
+            return self.emit(op)
+        q = r["quote"]
+        nxt = {key: list(v) if isinstance(v, list) else v for key, v in ex["st"].items()}
+        add_ticket(nxt, side, j, q["Y"], q["b"], stake)
+        before, after = ex["exposure"], exposure(nxt, ex["c"])
+        bucket = ex["st"]["bucket_above" if side == "Above" else "bucket_below"][j]
+        cap1, cap2, cap3, cap4 = (self.caps[x] * p["e_ref"] // PPM
+                                  for x in ("gamma_ppm", "kappa_ppm", "alpha_ppm", "beta_ppm"))
+        risk_reducing = after <= before
+        if q["Y"] > cap1:
+            op["result"] = "TicketCap"
+        elif bucket + q["Y"] > cap2:
+            op["result"] = "BucketFull"
+        elif not risk_reducing and after > cap3:
+            op["result"] = "ExpiryCapReached"
+        elif not risk_reducing and p["r"] - before + after > cap4:
+            op["result"] = "PoolCap"
+        else:
+            ex["st"], ex["exposure"] = nxt, after
+            ex["n_open"] += 1
+            p["r"] += after - before
+            p["premiums_open"] += stake
+            self.vault += stake
+            self.owner_usdc -= stake
+            self.pos.append({"k": k, "side": side, "j": j, "stake": stake, "y": q["Y"], "claimed": False})
+            op.update(result="ok", seq=len(self.pos) - 1, y=q["Y"], net=q["net"], b=q["b"], exposure_after=after,
+                      r=p["r"])
+        return self.emit(op)
+
+    def record(self, k, price, conf, publish_time):
+        """PushEarliest, admitted records only (SPEC 1.2): inside the window by the clock and by publish_time."""
+        ex = self.ex[k]
+        ts = ex["ts"]
+        assert ex["status"] == "Open" and self.clock <= ts + SETTLE_WINDOW_S and price > 0
+        assert ts <= publish_time <= ts + SETTLE_WINDOW_S
+        assert ex["record"] is None or publish_time < ex["record"][2]
+        ex["record"] = (price, conf, publish_time)
+        return self.emit({"op": "record", "k": k, "price": price, "conf": conf, "publish_time": publish_time,
+                          "result": "ok"})
+
+    def release(self, ex):
+        p = self.pool
+        p["premiums_open"] -= ex["st"]["premiums"]
+        p["r"] -= ex["exposure"]
+        p["n_live"] -= 1
+
+    def void_accounting(self, ex):
+        ex["owed"] = ex["st"]["premiums"]
+        self.pool["unclaimed"] += ex["owed"]
+        self.release(ex)
+        ex["status"] = "Voided"
+
+    def settle(self, k, print_=None):
+        """`print_` is (price, conf, publish_time, prev_publish_time) for HermesUnique; None settles the record."""
+        ex, p = self.ex[k], self.pool
+        ts, st = ex["ts"], ex["st"]
+        op = {"op": "settle", "k": k}
+        assert ex["status"] == "Open"
+        if print_ is None:
+            price, conf, _ = ex["record"]
+            assert self.clock >= ts + SETTLE_WINDOW_S
+        else:
+            price, conf, publish_time, prev = print_
+            assert prev < ts <= publish_time and ts <= self.clock <= ts + SETTLE_GRACE_S
+            op.update(price=price, conf=conf, publish_time=publish_time, prev_publish_time=prev)
+        assert price > 0
+        if conf * 10_000 > price * SETTLE_MAX_CONF_BP:
+            self.void_accounting(ex)
+        else:
+            base, step = self.c["base_u"], self.c["step_u"]
+            i = i_star(base, step, price)
+            w, ws = st["liab"][i], st["win_stake"][i]
+            ls = st["premiums"] - ws
+            fee_win = ex["f"] * (w - ws) // PPM if w > ws else 0
+            carve = ex["c"] * ls // PPM
+            p["e"] += st["premiums"] - w - carve
+            ex["owed"] = w - fee_win
+            p["unclaimed"] += ex["owed"]
+            self.release(ex)
+            fees = fee_win + carve
+            half = fees // 2
+            p["dev_accrued"] += fees - half
+            floor_e = max(L_STAR, p["r"])
+            if p["e"] > floor_e:
+                half += p["e"] - floor_e
+                p["e"] = floor_e
+            p["e_ref"] = min(p["e"], L_STAR)
+            p["staker_pool"] += half
+            p["staker_carry"] += half
+            ex["status"], ex["i_star"], ex["fee_win"] = "Settled", i, fee_win
+            op.update(i_star=i, W=w, WS=ws, fee_win=fee_win, carve=carve)
+        op.update(status=ex["status"], owed=ex["owed"], pool=self.snap())
+        return self.emit(op)
+
+    def void(self, k):
+        ex = self.ex[k]
+        assert ex["status"] == "Open" and self.clock > ex["ts"] + SETTLE_GRACE_S
+        self.void_accounting(ex)
+        return self.emit({"op": "void", "k": k, "owed": ex["owed"], "pool": self.snap()})
+
+    @staticmethod
+    def won(pos, i):
+        return i >= pos["j"] + 1 if pos["side"] == "Above" else i <= pos["j"]
+
+    def outcome(self, pos):
+        ex = self.ex[pos["k"]]
+        if ex["status"] == "Voided":
+            return "Void"
+        return "Won" if self.won(pos, ex["i_star"]) else "Lost"
+
+    def claim(self, seq):
+        pos = self.pos[seq]
+        ex, p = self.ex[pos["k"]], self.pool
+        assert ex["status"] != "Open" and not pos["claimed"]
+        outcome = self.outcome(pos)
+        gain = pos["y"] - pos["stake"]
+        amount = {"Won": pos["y"] - (sn.ceil_div(ex["f"] * gain, PPM) if gain > 0 else 0), "Lost": 0,
+                  "Void": pos["stake"]}[outcome]
+        pos["claimed"] = True
+        ex["owed"] -= amount
+        ex["n_open"] -= 1
+        p["unclaimed"] -= amount
+        self.vault -= amount
+        self.owner_usdc += amount
+        return self.emit({"op": "claim", "k": pos["k"], "seq": seq, "outcome": outcome, "amount": amount,
+                          "owed": ex["owed"], "unclaimed": p["unclaimed"]})
+
+    def close(self, k):
+        ex, p = self.ex[k], self.pool
+        assert ex["status"] != "Open" and ex["n_open"] == 0
+        residual = ex["owed"]
+        p["e"] += residual
+        p["unclaimed"] -= residual
+        p["n_open"] -= 1
+        ex["owed"] = 0
+        return self.emit({"op": "close", "k": k, "residual": residual, "pool": self.snap()})
+
+    def flow(self, curve_id, mode, **extra):
+        keys = ("e", "r", "e_ref", "premiums_open", "unclaimed", "staker_pool", "staker_carry", "dev_accrued",
+                "n_open", "n_live")
+        return {"curve": curve_id, "mode": mode, "seed": SEED, "ts": TS0, "params": {**self.caps, "l_star": L_STAR},
+                "ops": self.ops, "final": {**{k: self.pool[k] for k in keys}, "vault": self.vault,
+                                           "owner_usdc": self.owner_usdc}, **extra}
+
+
+def rows_ok(c, side, tau):
+    """The rows a ticket of `side` is admitted on by the pricing rules alone, at `tau` seconds to expiry."""
+    return [j for j in range(64) if open_ticket(c, side, j, 10 * USDC, tau)["result"] == "ok"]
+
+
+def snapshot_swap(c):
+    """Config values that differ from the curve's own, set after the expiries exist (SPEC 5.3 I14)."""
+    return (0 if c["f_win_ppm"] == 100_000 else 100_000, 100_000 if c["c_loss_ppm"] == 0 else 0)
+
+
+def settle_json(curves):
+    srng = random.Random(20261018)          # never the shared rng: the six files above must stay byte-identical
+    honest = [c for c in curves if c["kind"] == "honest"]
+
+    def admit(L, k, sides, js, lo, hi):
+        """One open redrawn until the model admits it, at most 50 draws."""
+        for _ in range(50):
+            op = L.open(k, srng.choice(sides), srng.choice(js), srng.randint(lo, hi) * USDC)
+            if op["result"] == "ok":
+                return op
+        need("open admitted in 50 draws", 0, 1)
+
+    def begin(L, ks):
+        for k in ks:
+            L.create(k)
+        for k in ks:
+            L.post_curve(k)
+        f, cl = snapshot_swap(L.c)
+        L.set_params(f, cl, 1_209_600)
+
+    def claim_all(L, order):
+        left = {}
+        for seq in order:
+            left[L.pos[seq]["k"]] = left.get(L.pos[seq]["k"], 0) + 1
+        for seq in order:
+            L.claim(seq)
+            k = L.pos[seq]["k"]
+            left[k] -= 1
+            if left[k] == 0:
+                L.close(k)
+
+    # flow: PushEarliest, the record, the sweep, both sides across four buckets
+    for c in honest:
+        both = sorted(set(rows_ok(c, "Above", c["tau_s"])) & set(rows_ok(c, "Below", c["tau_s"])))
+        if c["tau_s"] <= 6 * DAY and len(both) >= 4:
+            break
+    js = [both[i * (len(both) - 1) // 3] for i in range(4)]
+    L = Ledger(c, DEFAULT_CAPS)
+    L.deposit(30_000 * USDC)
+    L.withdraw(5_000 * USDC)
+    begin(L, [0])
+    for _ in range(16):
+        admit(L, 0, ("Above", "Below"), js, 10, 200)
+    price = c["base_u"] + js[1] * c["step_u"] + c["step_u"] // 2
+    L.set_clock(TS0 + 20)
+    L.record(0, price, price * 10 // 10_000, TS0 + 7)
+    L.set_clock(TS0 + SETTLE_WINDOW_S)
+    swept = L.settle(0)["pool"]
+    order = list(range(len(L.pos)))
+    srng.shuffle(order)
+    claim_all(L, order)
+    flow = L.flow(c["id"], "PushEarliest")
+    need("flow Won claims", sum(o.get("outcome") == "Won" for o in L.ops), 1)
+    need("flow Lost claims", sum(o.get("outcome") == "Lost" for o in L.ops), 1)
+    assert swept["e"] == L_STAR and swept["r"] == 0     # the sweep took e down to max(l_star, r)
+
+    # i12: HermesUnique, three expiries, every cap refusal, a void, a conf void, claims in random order, 1,000 ops
+    cap1 = DEFAULT_CAPS["gamma_ppm"] * L_STAR // PPM                  # e_ref is 105,000 USDC after the deposit
+    for c in honest[honest.index(c) + 1:]:
+        ok_rows = {(side, k): rows_ok(c, side, c["tau_s"] + k * DAY) for side in ("Above", "Below") for k in range(3)}
+        probe = next(((side, j) for side in ("Above", "Below") for j in ok_rows[(side, 0)]
+                      if open_ticket(c, side, j, 100 * USDC)["quote"]["Y"] > cap1), None)
+        if c["tau_s"] <= 6 * DAY and probe and all(ok_rows.values()):
+            break
+    L = Ledger(c, DEFAULT_CAPS)
+    L.deposit(30_000 * USDC)
+    L.withdraw(5_000 * USDC)
+    begin(L, [0, 1, 2])
+    budget = [1000 - len(L.ops) - 5 - 3]        # ops left for opens and claims, after the settles and the closes
+    results = {}
+
+    def put(k, side, j, stake):
+        res = L.open(k, side, j, stake)["result"]
+        budget[0] -= 2 if res == "ok" else 1
+        results[res] = results.get(res, 0) + 1
+        return res
+
+    def rand_open():
+        k, side = srng.choice((0, 1, 2)), srng.choice(("Above", "Below"))
+        put(k, side, srng.choice(ok_rows[(side, k)]), srng.randint(1, 100) * USDC)
+
+    def run(k, want, rows):
+        """100 USDC Above opens cycling `rows` until the model refuses with `want`."""
+        for n in range(300):
+            if put(k, "Above", rows[n % len(rows)], 100 * USDC) == want:
+                return
+        need(f"{want} run", 0, 1)
+
+    above0 = ok_rows[("Above", 0)]
+    by_p_side = sorted((j for j in above0 if open_ticket(c, "Above", j, 100 * USDC)["quote"]["Y"] <= cap1),
+                       key=lambda j: c["mid"][j])
+    for _ in range(150):
+        rand_open()
+    assert put(0, probe[0], probe[1], 100 * USDC) == "TicketCap"
+    run(0, "BucketFull", [max(above0, key=lambda j: c["mid"][j])])
+    run(0, "ExpiryCapReached", by_p_side)
+    run(1, "ExpiryCapReached", by_p_side)
+    run(2, "PoolCap", by_p_side)
+    need("op budget after the forced phases", budget[0], 1)
+    while budget[0] > 0:
+        if budget[0] == 1:
+            assert put(0, probe[0], probe[1], 100 * USDC) == "TicketCap"
+        else:
+            rand_open()
+
+    def mixed_price(k):
+        """A price inside the ladder, redrawn until the expiry has both winners and losers."""
+        for _ in range(50):
+            price = c["base_u"] + srng.randint(0, 63 * c["step_u"])
+            i = i_star(c["base_u"], c["step_u"], price)
+            won = [L.won(p, i) for p in L.pos if p["k"] == k]
+            if any(won) and not all(won):
+                return price
+        need("mixed price", 0, 1)
+        return c["base_u"]
+
+    ts = [TS0 + k * DAY for k in range(3)]
+    price = mixed_price(2)
+    L.set_clock(ts[2] + 1)
+    L.settle(2, (price, price * 50 // 10_000, ts[2] + 1, ts[2] - 5))
+    L.set_clock(TS0 + 604_801)
+    L.void(0)
+    price = c["base_u"] + srng.randint(0, 63 * c["step_u"])
+    L.settle(1, (price, price * SETTLE_MAX_CONF_BP // 10_000 + 1, ts[1] + 2, ts[1] - 3))
+    order = list(range(len(L.pos)))
+    srng.shuffle(order)
+    need("i12 expiries with positions", len({p["k"] for p in L.pos}), 3)
+    claim_all(L, order)
+    i12 = L.flow(c["id"], "HermesUnique")
+    need("i12 ops at least 1,000", len(L.ops), 1000)
+    need("i12 ops at most 1,000", 2000 - len(L.ops), 1000)
+    need("i12 admitted", len(L.pos), 100)
+    for name in ("TicketCap", "BucketFull", "ExpiryCapReached", "PoolCap"):
+        need("i12 " + name, results.get(name, 0), 1)
+    for name in ("Won", "Lost", "Void"):
+        need("i12 " + name + " claims", sum(o.get("outcome") == name for o in L.ops), 1)
+
+    # i13: 2 to 30 winners under the wide caps, the print one half step above K_40 so i_star = 41
+    ns = (2, 3, 4, 5, 7, 10, 13, 17, 21, 25, 28, 30)
+
+    def low(c, side):
+        return [j for j in rows_ok(c, side, c["tau_s"]) if j < 40]
+
+    pool_c = [x for x in honest if x["f_win_ppm"] > 0 and low(x, "Above") and low(x, "Below")]
+    need("i13 curves", len(pool_c), len(ns))
+    i13 = []
+    for n, c in zip(ns, pool_c):
+        L = Ledger(c, WIDE_CAPS)
+        begin(L, [0])
+        sides = ["Above"] * n + ["Below"] * srng.randint(1, 3)
+        srng.shuffle(sides)
+        for side in sides:
+            admit(L, 0, (side,), low(c, side), 1, 150)
+        price = c["base_u"] + 40 * c["step_u"] + c["step_u"] // 2
+        L.set_clock(TS0 + 1)
+        L.settle(0, (price, price * 10 // 10_000, TS0 + 1, TS0 - 1))
+        winners = [p for p in L.pos if p["side"] == "Above"]
+        owed = L.ex[0]["owed"]
+        floors = sum(p["y"] - L.ex[0]["f"] * (p["y"] - p["stake"]) // PPM for p in winners)
+        order = list(range(len(L.pos)))
+        srng.shuffle(order)
+        claim_all(L, order)
+        i13.append(L.flow(c["id"], "HermesUnique", winners=len(winners), floor_sum_exceeds_owed=floors > owed))
+    need("i13 floor_sum_exceeds_owed", sum(f["floor_sum_exceeds_owed"] for f in i13), 1)
+
+    stars = []
+    for _ in range(200):
+        step = srng.choice(LADDER_STEPS) * 10**8
+        base = srng.randint(10_000, 140_000) * 10**8
+        stars.append((base, step, base + srng.randint(-2 * step, 66 * step)))
+    for base, step in ((65_000 * 10**8, 500 * 10**8), (20_000 * 10**8, 2_500 * 10**8)):
+        k63 = base + 63 * step
+        stars += [(base, step, p) for p in (base - 1, base, k63 - 1, k63, k63 + step)]
+    star_rows = [{"base_u": b, "step_u": st, "price": p, "i_star": i_star(b, st, p)} for b, st, p in stars]
+    need("i_star below base", sum(r["i_star"] == 0 for r in star_rows), 5)
+    need("i_star at 64", sum(r["i_star"] == 64 for r in star_rows), 5)
+    need("i_star in 1..63", sum(0 < r["i_star"] < 64 for r in star_rows), 100)
+
+    return {"flow": flow, "i12": i12, "i13": i13, "i_star": star_rows}
+
+
 # ---------------------------------------------------------------- main
 def main():
-    files = {"pricing.json": dump(pricing()), "caps.json": dump(caps_scenarios()), "supply.json": dump(supply_json()),
+    pr = pricing()
+    files = {"pricing.json": dump(pr), "caps.json": dump(caps_scenarios()), "supply.json": dump(supply_json()),
              "fees.json": dump(fees_json()), "accumulator.json": dump(accumulator_json()),
-             "ladder.json": dump(ladder_json())}
+             "ladder.json": dump(ladder_json()), "settle.json": dump(settle_json(pr["curves"]))}
     if shortfalls:
         print("coverage shortfall:\n  " + "\n  ".join(shortfalls), file=sys.stderr)
         return 1

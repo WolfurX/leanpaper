@@ -166,6 +166,11 @@ pub const STATUS_SETTLED: u8 = 1;
 pub const STATUS_VOIDED: u8 = 2;
 pub const POSITION_OPEN: u8 = 0;
 
+/// The `Claimed.outcome` byte.
+pub const OUTCOME_WON: u8 = 0;
+pub const OUTCOME_LOST: u8 = 1;
+pub const OUTCOME_VOID: u8 = 2;
+
 #[account]
 #[derive(InitSpace)]
 pub struct User {

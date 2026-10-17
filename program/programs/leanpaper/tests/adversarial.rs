@@ -1,20 +1,26 @@
-//! The adversarial tests of SPEC 5.4 that need no settlement, token or faucet. Expected values come from
-//! vectors/*.json or from the SPEC 9 bounds typed here, never from the program.
+//! The adversarial tests of SPEC 5.4 that need no token or faucet: open, admin and curve gates, then record, settle,
+//! void, claim and close. Expected values come from vectors/*.json or from the SPEC 9 bounds typed here, never from the
+//! program.
 mod fixtures;
 mod world;
 
 use anchor_lang::prelude::Pubkey;
 use fixtures::{Curve, Ticket};
-use leanpaper::{Params, SettleMode, SpotSource};
+use leanpaper::{Params, SettleMode, SpotSource, STATUS_OPEN, STATUS_SETTLED, STATUS_VOIDED};
 use pyth_solana_receiver_sdk::price_update::{PriceUpdateV2, VerificationLevel};
 use solana_keypair::Keypair;
 use solana_signer::Signer;
-use world::{default_params, expect_err, expiry_pda, scenario_params, World, TS_23OCT26 as TS, USDC};
+use world::{
+    default_params, expect_err, expect_log, expiry_pda, scenario_params, World, HERMES_KEY, RECEIVER, TS_23OCT26 as TS,
+    USDC,
+};
 
 const BASE_E8: u64 = 65_000 * 100_000_000;
 const STEP_E8: u64 = 500 * 100_000_000;
 const SPOT_E8: u64 = 81_000 * 100_000_000;
 const DAY: i64 = 86_400;
+/// SPEC 5.6, the budget of `claim`.
+const CLAIM_CU: u64 = 60_000;
 
 fn data() -> (Vec<Curve>, Vec<Ticket>) {
     (fixtures::curves(), fixtures::tickets())
@@ -53,10 +59,45 @@ fn x_of(t: &Ticket) -> u64 {
     t.y - t.stake
 }
 
+/// A HermesUnique world with the push spot at 81,000 and the expiry at `TS` created on that ladder.
+fn hermes_at_spot() -> World {
+    let mut w = World::with_mode(100_000 * USDC, default_params(), SettleMode::HermesUnique);
+    push_good(&mut w, SPOT_E8);
+    w.create_expiry(TS, BASE_E8, STEP_E8).unwrap();
+    w
+}
+
+/// Installs a Hermes price update and points `settle_expiry` at it.
+fn hermes_print(w: &mut World, price: i64, conf: u64, expo: i32, publish_time: i64, prev: i64) {
+    w.install_pyth(HERMES_KEY, World::pyth_unique(price, conf, expo, publish_time, prev), RECEIVER);
+    w.price_key = HERMES_KEY;
+}
+
+/// The price whose `i_star` is `i_star` on the ladder of `c`: half a step above `K_(i_star - 1)`.
+fn price_for(c: &Curve, i_star: u64) -> u64 {
+    c.base_u + (i_star - 1) * c.step_u + c.step_u / 2
+}
+
+/// PushEarliest: records `price` (10 bp of conf) at `TS + 3`, then settles at `TS + 900`.
+fn record_and_settle(w: &mut World, price: u64) {
+    w.set_clock(TS + 3);
+    w.push_spot(price as i64, price * 10 / 10_000, -8, TS + 3);
+    w.record_settle_print(TS).unwrap();
+    w.set_clock(TS + 900);
+    w.settle_expiry(TS).unwrap();
+}
+
+/// An admitted Above ticket and an admitted Below ticket of one curve.
+fn both_sides(tickets: &[Ticket]) -> (&Ticket, &Ticket) {
+    let above = ok(tickets).filter(|t| t.side == 0).find(|a| ok(tickets).any(|b| b.curve == a.curve && b.side == 1));
+    let above = above.unwrap();
+    (above, ok(tickets).find(|b| b.curve == above.curve && b.side == 1).unwrap())
+}
+
 #[test]
 fn initialize_twice_or_by_a_non_upgrade_authority_is_refused() {
     let mut w = World::new();
-    assert!(w.initialize(default_params(), 0).is_err());
+    expect_log(w.initialize(default_params(), 0), "already in use");
 
     let mut stranger = World::fresh_with_authority(Pubkey::new_unique());
     expect_err(stranger.initialize(default_params(), 0), "ConstraintRaw");
@@ -71,7 +112,10 @@ fn initialize_sets_e_ref_to_min_e_l_star_and_leaves_treasury_and_dev_wallet_unse
     assert_eq!(w.vault_amount(), 200_000 * USDC);
     let config = w.config();
     assert_eq!((config.treasury, config.dev_wallet), (Pubkey::default(), Pubkey::default()));
-    assert_eq!((config.admin, config.guardian, config.vol_authority), (w.admin.pubkey(), w.vol.pubkey(), w.vol.pubkey()));
+    assert_eq!(
+        (config.admin, config.guardian, config.vol_authority),
+        (w.admin.pubkey(), w.vol.pubkey(), w.vol.pubkey())
+    );
 }
 
 #[test]
@@ -176,7 +220,8 @@ fn create_market_derives_the_pinned_devnet_push_account_and_refuses_bad_confs() 
 
     let push = |max_age_s, max_conf_bp| SpotSource::PushAccount { max_age_s, max_conf_bp };
     let try_market = |spot: SpotSource, expo: i32, conf: u32, window: u32| {
-        World::without_market(100_000 * USDC, default_params()).create_market(spot, SettleMode::HermesUnique, expo, conf, window)
+        World::without_market(100_000 * USDC, default_params())
+            .create_market(spot, SettleMode::HermesUnique, expo, conf, window)
     };
     for expo in [-7, -9] {
         expect_err(try_market(push(400, 50), expo, 100, 900), "OutOfBounds");
@@ -201,7 +246,7 @@ fn create_market_derives_the_pinned_devnet_push_account_and_refuses_bad_confs() 
     }
 
     let mut w = World::new();
-    assert!(w.create_market(push(400, 50), SettleMode::HermesUnique, -8, 100, 900).is_err());
+    expect_log(w.create_market(push(400, 50), SettleMode::HermesUnique, -8, 100, 900), "already in use");
 }
 
 #[test]
@@ -233,7 +278,7 @@ fn create_expiry_refuses_off_schedule_bad_step_and_base_off_spot() {
 }
 
 #[test]
-fn push_account_fixture_refusals_at_open_post_curve_and_create_expiry() {
+fn push_account_fixture_refusals_at_open_post_curve_create_expiry_and_record() {
     let (curves, tickets) = data();
     // A curve whose tenor leaves room for a second date inside 8 days.
     let t = ok(&tickets).find(|t| (DAY..=7 * DAY).contains(&curves[t.curve].tau_s)).unwrap();
@@ -264,11 +309,18 @@ fn push_account_fixture_refusals_at_open_post_curve_and_create_expiry() {
         expect_err(w.open(&owner, TS, t.side, t.j, t.stake, 0), err);
         expect_err(w.post_curve(TS, c.mid, c.w, c.s_ref), err);
         expect_err(w.create_expiry(ts_b, c.base_u, c.step_u), err);
+        expect_err(w.record_settle_print(TS), err);
     }
+    let e = w.expiry(TS);
+    assert_eq!((e.record_price, e.record_conf, e.record_publish_time), (0, 0, 0));
     w.price_key = world::push_pda();
     w.push_spot(s, conf, -8, now);
+    // A good print published before T is no record at any clock: the rule is on publish_time.
+    expect_err(w.record_settle_print(TS), "PrintOutsideWindow");
     w.open(&owner, TS, t.side, t.j, t.stake, 0).unwrap();
     w.create_expiry(ts_b, c.base_u, c.step_u).unwrap();
+    let e = w.expiry(TS);
+    assert_eq!((e.record_price, e.record_conf, e.record_publish_time), (0, 0, 0));
 }
 
 #[test]
@@ -718,4 +770,329 @@ fn self_paid_open_by_the_owner_as_fee_payer_records_the_owner_as_rent_payer() {
     w.fund_usdc(&other.pubkey(), 1_000_000 * USDC);
     w.open(&other, TS, t.side, t.j, t.stake, 0).unwrap();
     assert_eq!(w.position(&other.pubkey(), 0).rent_payer, w.house.pubkey());
+}
+
+#[test]
+fn hermes_settle_refuses_bad_prints_and_non_unique_prints_then_settles_once() {
+    let mut w = hermes_at_spot();
+    let (price, conf) = (SPOT_E8 as i64, SPOT_E8 * 10 / 10_000);
+    let unique = || World::pyth_unique(price, conf, -8, TS, TS - 1);
+    // The valid unique print is there but T has not come: the `ts <= now` bound.
+    hermes_print(&mut w, price, conf, -8, TS, TS - 1);
+    w.set_clock(TS - 1);
+    expect_err(w.settle_expiry(TS), "NotSettleable");
+    w.set_clock(TS + 1);
+
+    let mut flipped = unique();
+    flipped.price_message.feed_id[0] ^= 1;
+    let mut partial = unique();
+    partial.verification_level = VerificationLevel::Partial { num_signatures: 5 };
+    let cases: Vec<(&str, PriceUpdateV2, Pubkey)> = vec![
+        ("WrongFeed", flipped, RECEIVER),
+        ("NotFullyVerified", partial, RECEIVER),
+        ("PriceNotPositive", World::pyth_unique(0, conf, -8, TS, TS - 1), RECEIVER),
+        ("PriceNotPositive", World::pyth_unique(-1, conf, -8, TS, TS - 1), RECEIVER),
+        ("WrongFeed", World::pyth_unique(price, conf, -7, TS, TS - 1), RECEIVER),
+        ("PrintOutsideWindow", World::pyth_unique(price, conf, -8, TS + 1, TS), RECEIVER),
+        ("PrintOutsideWindow", World::pyth_unique(price, conf, -8, TS - 1, TS - 2), RECEIVER),
+        ("AccountOwnedByWrongProgram", unique(), Pubkey::new_unique()),
+    ];
+    for (err, account, owner_program) in cases {
+        w.install_pyth(HERMES_KEY, account, owner_program);
+        expect_err(w.settle_expiry(TS), err);
+        let e = w.expiry(TS);
+        assert_eq!((e.status, e.settle_price, e.settle_publish_time, e.settle_conf), (STATUS_OPEN, 0, 0, 0), "{err}");
+    }
+
+    w.install_pyth(HERMES_KEY, unique(), RECEIVER);
+    w.settle_expiry(TS).unwrap();
+    let e = w.expiry(TS);
+    // (81,000 - 65,000) / 500 + 1 strikes sit at or below the print.
+    assert_eq!((e.status, e.settle_price, e.settle_publish_time, e.i_star), (STATUS_SETTLED, price, TS, 33));
+    expect_err(w.settle_expiry(TS), "AlreadySettled");
+
+    // The record instruction pins the push account, which this market does not settle from.
+    w.price_key = world::push_pda();
+    expect_err(w.record_settle_print(TS), "ModeNotAllowed");
+}
+
+#[test]
+fn push_earliest_settle_refuses_a_forged_non_positive_record_without_voiding() {
+    let mut w = world_at_spot();
+    w.create_expiry(TS, BASE_E8, STEP_E8).unwrap();
+    for price in [0, -1] {
+        let mut e = w.expiry(TS);
+        (e.record_price, e.record_conf, e.record_publish_time) = (price, 0, TS);
+        w.write_expiry(TS, &e);
+        w.set_clock(TS + 900);
+        expect_err(w.settle_expiry(TS), "PriceNotPositive");
+        assert_eq!(w.expiry(TS).status, STATUS_OPEN);
+    }
+}
+
+#[test]
+fn wide_conf_at_the_boundary_voids_in_both_modes_and_narrow_conf_settles() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let c = &curves[t.curve];
+    // A multiple of 100 inside the ladder; settle_max_conf_bp is 100, so conf may be 1% of the price.
+    let price = c.base_u + 10 * c.step_u;
+    let max_conf = price / 100;
+    for mode in [SettleMode::HermesUnique, SettleMode::PushEarliest] {
+        for (conf, voids) in [(max_conf, false), (max_conf + 1, true)] {
+            let mut w = World::scenario_unposted_mode(c, TS, 10_000_000 * USDC, scenario_params(c), mode);
+            w.post_curve(TS, c.mid, c.w, c.s_ref).unwrap();
+            let owner = w.owner.insecure_clone();
+            w.open(&owner, TS, t.side, t.j, t.stake, t.net).unwrap();
+            let before = w.pool();
+            if mode == SettleMode::HermesUnique {
+                w.set_clock(TS + 1);
+                hermes_print(&mut w, price as i64, conf, -8, TS, TS - 1);
+            } else {
+                w.set_clock(TS + 3);
+                w.push_spot(price as i64, conf, -8, TS + 3);
+                w.record_settle_print(TS).unwrap();
+                w.set_clock(TS + 900);
+            }
+            w.settle_expiry(TS).unwrap();
+            let (e, pool) = (w.expiry(TS), w.pool());
+            let ctx = format!("{} conf {conf}", if mode == SettleMode::HermesUnique { "Hermes" } else { "Push" });
+            assert_eq!((e.settle_price, e.settle_conf), (price as i64, conf), "{ctx}");
+            assert_eq!((pool.r, pool.premiums_open, pool.n_live_expiries), (0, 0, 0), "{ctx}");
+            if voids {
+                let voided = (e.status, e.owed, e.i_star, e.fee_win, e.carve);
+                assert_eq!(voided, (STATUS_VOIDED, t.stake, 0, 0, 0), "{ctx}");
+                assert_eq!((pool.e, pool.e_ref, pool.unclaimed), (before.e, before.e_ref, t.stake), "{ctx}");
+            } else {
+                assert_eq!(e.status, STATUS_SETTLED, "{ctx}");
+            }
+            w.check_invariants(&[TS]);
+        }
+    }
+}
+
+#[test]
+fn hermes_grace_boundary_settles_at_t_plus_grace_and_voids_one_second_later_on_the_snapshot() {
+    let at = |t: i64| {
+        let mut w = hermes_at_spot();
+        // Config moves after the expiry exists: its own 604,800 s must still decide.
+        let params = w.config().params;
+        w.set_params(Params { settle_grace_s: 1_209_600, ..params }).unwrap();
+        hermes_print(&mut w, SPOT_E8 as i64, SPOT_E8 * 10 / 10_000, -8, TS, TS - 1);
+        w.set_clock(t);
+        w
+    };
+    let mut w = at(TS + 604_800);
+    expect_err(w.void_expiry(TS), "VoidTooEarly");
+    w.settle_expiry(TS).unwrap();
+    assert_eq!(w.expiry(TS).status, STATUS_SETTLED);
+
+    let mut w = at(TS + 604_801);
+    expect_err(w.settle_expiry(TS), "NotSettleable");
+    w.void_expiry(TS).unwrap();
+    assert_eq!(w.expiry(TS).status, STATUS_VOIDED);
+}
+
+#[test]
+fn push_earliest_void_waits_for_the_window_to_close_and_settle_after_void_is_refused() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).next().unwrap();
+    let mut w = World::scenario(&curves[t.curve], TS);
+    let owner = w.owner.insecure_clone();
+    w.open(&owner, TS, t.side, t.j, t.stake, 0).unwrap();
+    let before = w.pool();
+
+    // No record: at T + 900 the window is still open for a void and a settle has nothing to settle.
+    w.set_clock(TS + 900);
+    expect_err(w.settle_expiry(TS), "NotSettleable");
+    expect_err(w.void_expiry(TS), "VoidTooEarly");
+    w.set_clock(TS + 901);
+    w.void_expiry(TS).unwrap();
+    let (e, pool) = (w.expiry(TS), w.pool());
+    assert_eq!((e.status, e.owed), (STATUS_VOIDED, t.stake));
+    assert_eq!((pool.unclaimed, pool.premiums_open, pool.r, pool.n_live_expiries), (t.stake, 0, 0, 0));
+    assert_eq!((pool.e, pool.e_ref), (before.e, before.e_ref));
+    expect_err(w.settle_expiry(TS), "AlreadySettled");
+    expect_err(w.void_expiry(TS), "AlreadySettled");
+    w.check_invariants(&[TS]);
+}
+
+#[test]
+fn push_earliest_void_with_a_record_is_refused_at_every_clock() {
+    let mut w = world_at_spot();
+    w.create_expiry(TS, BASE_E8, STEP_E8).unwrap();
+    w.set_clock(TS + 5);
+    w.push_spot(SPOT_E8 as i64, SPOT_E8 * 10 / 10_000, -8, TS + 5);
+    w.record_settle_print(TS).unwrap();
+
+    w.set_clock(TS + 899);
+    expect_err(w.settle_expiry(TS), "NotSettleable");
+    for t in [TS + 901, TS + 604_801, TS + 30 * DAY] {
+        w.set_clock(t);
+        expect_err(w.void_expiry(TS), "VoidTooEarly");
+    }
+    w.settle_expiry(TS).unwrap();
+    assert_eq!(w.expiry(TS).status, STATUS_SETTLED);
+}
+
+#[test]
+fn record_settle_print_keeps_the_earliest_print_inside_the_window_and_refuses_the_rest() {
+    let mut w = world_at_spot();
+    w.create_expiry(TS, BASE_E8, STEP_E8).unwrap();
+    let conf = SPOT_E8 * 10 / 10_000;
+    let record = |w: &World| {
+        let e = w.expiry(TS);
+        (e.record_price, e.record_conf, e.record_publish_time)
+    };
+
+    // A publish_time before T is refused at any clock; so is one after the window.
+    for (clock, publish_time) in [(TS - 1_000, TS - 1), (TS + 500, TS - 1), (TS + 500, TS + 901)] {
+        w.set_clock(clock);
+        w.push_spot(SPOT_E8 as i64, conf, -8, publish_time);
+        expect_err(w.record_settle_print(TS), "PrintOutsideWindow");
+    }
+    assert_eq!(record(&w), (0, 0, 0));
+
+    // The lower publish_time replaces the record, with its price and conf.
+    w.push_spot(SPOT_E8 as i64 + 100, conf + 1, -8, TS + 40);
+    w.record_settle_print(TS).unwrap();
+    assert_eq!(record(&w), (SPOT_E8 as i64 + 100, conf + 1, TS + 40));
+    w.push_spot(SPOT_E8 as i64 + 200, conf + 2, -8, TS + 7);
+    w.record_settle_print(TS).unwrap();
+    assert_eq!(record(&w), (SPOT_E8 as i64 + 200, conf + 2, TS + 7));
+    for publish_time in [TS + 50, TS + 7] {
+        w.push_spot(SPOT_E8 as i64 + 300, conf + 3, -8, publish_time);
+        expect_err(w.record_settle_print(TS), "PrintNotEarlier");
+    }
+    assert_eq!(record(&w), (SPOT_E8 as i64 + 200, conf + 2, TS + 7));
+
+    // Past the window by the clock nothing records, even a print inside it.
+    w.set_clock(TS + 901);
+    w.push_spot(SPOT_E8 as i64 + 400, conf + 4, -8, TS + 3);
+    expect_err(w.record_settle_print(TS), "RecordClosed");
+    assert_eq!(record(&w), (SPOT_E8 as i64 + 200, conf + 2, TS + 7));
+
+    // Settled expiries keep their record.
+    w.set_clock(TS + 900);
+    w.settle_expiry(TS).unwrap();
+    expect_err(w.record_settle_print(TS), "AlreadySettled");
+    assert_eq!(record(&w), (SPOT_E8 as i64 + 200, conf + 2, TS + 7));
+}
+
+#[test]
+fn claim_refuses_before_final_twice_with_a_foreign_ata_and_with_the_wrong_optional_account() {
+    let (curves, tickets) = data();
+    let (above, below) = both_sides(&tickets);
+    let c = &curves[above.curve];
+    let mut w = World::scenario(c, TS);
+    let (owner, house) = (w.owner.insecure_clone(), w.house.insecure_clone());
+    let ata = world::ata(&owner.pubkey(), &w.usdc_mint);
+    w.open(&owner, TS, above.side, above.j, above.stake, above.net).unwrap();
+    w.open(&owner, TS, below.side, below.j, below.stake, below.net).unwrap();
+    expect_err(w.claim(&house, &owner.pubkey(), 0), "NotFinal");
+
+    // A print past both strikes: the Above position wins and the Below position loses.
+    record_and_settle(&mut w, price_for(c, above.j.max(below.j) as u64 + 1));
+    let won = w.claim_ix(house.pubkey(), &owner.pubkey(), 0, Some(ata));
+    expect_err(w.send(w.claim_ix(house.pubkey(), &owner.pubkey(), 0, None), &[&house]), "WrongClaimAccounts");
+    let foreign = Pubkey::new_unique();
+    w.write_token_account(foreign, w.usdc_mint, owner.pubkey(), 0);
+    let wrong = w.claim_ix(house.pubkey(), &owner.pubkey(), 0, Some(foreign));
+    expect_err(w.send(wrong, &[&house]), "AccountNotAssociatedTokenAccount");
+
+    // A loss moves no USDC, so an ATA passed with it is refused, and the init that came with it reverts.
+    w.close_account(ata);
+    let lost = w.claim_ix(house.pubkey(), &owner.pubkey(), 1, Some(ata));
+    expect_err(w.send(lost, &[&house]), "WrongClaimAccounts");
+    assert!(w.svm.get_account(&ata).is_none());
+
+    // The win recreates the closed ATA and pays the Python net; the position is gone for a second claim.
+    w.send(won.clone(), &[&house]).unwrap();
+    assert_eq!(w.usdc_balance(&owner.pubkey()), above.net);
+    let again = w.send(won, &[&house]);
+    expect_log(again, "AccountNotInitialized");
+}
+
+#[test]
+fn claim_by_a_stranger_recreates_the_owners_closed_ata_at_the_strangers_cost_within_budget() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).find(|t| t.side == 0).unwrap();
+    let c = &curves[t.curve];
+    let mut w = World::scenario(c, TS);
+    let owner = w.owner.insecure_clone();
+    w.open(&owner, TS, t.side, t.j, t.stake, t.net).unwrap();
+    record_and_settle(&mut w, price_for(c, t.j as u64 + 1));
+    let ata = world::ata(&owner.pubkey(), &w.usdc_mint);
+    w.close_account(ata);
+
+    let stranger = Keypair::new();
+    w.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    let before = w.svm.get_balance(&stranger.pubkey()).unwrap();
+    let meta = w.claim(&stranger, &owner.pubkey(), 0).unwrap();
+    let after = w.svm.get_balance(&stranger.pubkey()).unwrap();
+    assert_eq!(before - after, w.svm.minimum_balance_for_rent_exemption(165) + meta.fee);
+    assert_eq!(w.usdc_balance(&owner.pubkey()), t.net);
+    println!("claim with the ATA created: {} CU", meta.compute_units_consumed);
+    assert!(meta.compute_units_consumed <= CLAIM_CU, "claim used {}", meta.compute_units_consumed);
+}
+
+#[test]
+fn claim_returns_position_rent_to_the_opens_fee_payer_whoever_pays_the_claim() {
+    let (curves, tickets) = data();
+    let t = ok(&tickets).find(|t| t.side == 0).unwrap();
+    let c = &curves[t.curve];
+    let mut w = World::scenario(c, TS);
+    let (owner, house) = (w.owner.insecure_clone(), w.house.insecure_clone());
+    w.open(&owner, TS, t.side, t.j, t.stake, 0).unwrap();
+    w.open_as(&owner, &owner, TS, t.side, t.j, t.stake, 0).unwrap();
+    record_and_settle(&mut w, price_for(c, t.j as u64 + 1));
+    let rent = w.svm.minimum_balance_for_rent_exemption(8 + 160);
+    let lamports = |w: &World, k: &Keypair| w.svm.get_balance(&k.pubkey()).unwrap();
+
+    // Position 0 was opened on the house's fee; the owner claims it.
+    let (house_before, owner_before) = (lamports(&w, &house), lamports(&w, &owner));
+    let meta = w.claim(&owner, &owner.pubkey(), 0).unwrap();
+    assert_eq!(lamports(&w, &house), house_before + rent);
+    assert_eq!(lamports(&w, &owner), owner_before - meta.fee);
+
+    // Position 1 was opened on the owner's own fee; the house claims it.
+    let (house_before, owner_before) = (lamports(&w, &house), lamports(&w, &owner));
+    let meta = w.claim(&house, &owner.pubkey(), 1).unwrap();
+    assert_eq!(lamports(&w, &owner), owner_before + rent);
+    assert_eq!(lamports(&w, &house), house_before - meta.fee);
+}
+
+#[test]
+fn close_expiry_refuses_while_open_or_not_empty_then_moves_the_residual_to_e_and_refunds_the_vol_authority() {
+    let (curves, tickets) = data();
+    // One winner: owed books Y - floor(f x gain) and the claim pays Y - ceil(f x gain), so a gain that is no multiple
+    // of 1e6 per f leaves exactly one micro-USDC.
+    let t = ok(&tickets)
+        .find(|t| {
+            let f = curves[t.curve].f_win_ppm as u64;
+            t.side == 0 && f > 0 && (f * x_of(t)) % 1_000_000 != 0
+        })
+        .unwrap();
+    let c = &curves[t.curve];
+    let mut w = World::scenario(c, TS);
+    let (owner, house) = (w.owner.insecure_clone(), w.house.insecure_clone());
+    w.open(&owner, TS, t.side, t.j, t.stake, 0).unwrap();
+    expect_err(w.close_expiry(TS), "NotFinal");
+    record_and_settle(&mut w, price_for(c, t.j as u64 + 1));
+    expect_err(w.close_expiry(TS), "ExpiryNotEmpty");
+
+    w.claim(&house, &owner.pubkey(), 0).unwrap();
+    let owed = w.expiry(TS).owed;
+    assert_eq!(owed, 1);
+    let (pool, vol) = (w.pool(), w.vol.pubkey());
+    let vol_before = w.svm.get_balance(&vol).unwrap();
+    w.close_expiry(TS).unwrap();
+    let after = w.pool();
+    assert_eq!(after.e, pool.e + owed);
+    assert_eq!(after.unclaimed, pool.unclaimed - owed);
+    assert_eq!(after.n_open_expiries, pool.n_open_expiries - 1);
+    let rent = w.svm.minimum_balance_for_rent_exemption(8 + core::mem::size_of::<leanpaper::Expiry>());
+    assert_eq!(w.svm.get_balance(&vol).unwrap(), vol_before + rent);
+    assert!(w.svm.get_account(&expiry_pda(TS)).is_none());
+    w.check_invariants(&[]);
 }

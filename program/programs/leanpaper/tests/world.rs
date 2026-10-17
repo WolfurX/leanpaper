@@ -8,23 +8,30 @@ use anchor_lang::{
         instruction::{AccountMeta, Instruction},
         system_program,
     },
-    AccountDeserialize, AccountSerialize, InstructionData, ToAccountMetas,
+    AccountDeserialize, AccountSerialize, AnchorDeserialize, Discriminator, InstructionData, ToAccountMetas,
 };
-use leanpaper::{Config, Expiry, Market, Params, Pool, Position, SettleMode, SpotSource, User, STATUS_OPEN};
+use leanpaper::{
+    events::Claimed, Config, Expiry, Market, Params, Pool, Position, SettleMode, SpotSource, User, OUTCOME_LOST,
+    OUTCOME_VOID, OUTCOME_WON, STATUS_OPEN, STATUS_SETTLED, STATUS_VOIDED,
+};
 use litesvm::{
     types::{FailedTransactionMetadata, TransactionMetadata},
     LiteSVM,
 };
 use pyth_solana_receiver_sdk::price_update::{get_feed_id_from_hex, PriceFeedMessage, PriceUpdateV2, VerificationLevel};
+use serde_json::Value;
 use solana_account::Account;
 use solana_keypair::Keypair;
 use solana_message::{Message, VersionedMessage};
 use solana_signer::Signer;
 use solana_transaction::versioned::VersionedTransaction;
+use std::collections::BTreeMap;
 
-use crate::fixtures::Curve;
+use crate::fixtures::{self, Curve};
 
 pub const RECEIVER: Pubkey = pubkey!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+/// Where the Hermes (HermesUnique) price update fixtures live; any receiver-owned key, fixed so CU stays stable.
+pub const HERMES_KEY: Pubkey = Pubkey::new_from_array([5; 32]);
 pub const PYTH_PUSH_ORACLE: Pubkey = pubkey!("pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT");
 pub const BTC_FEED_HEX: &str = "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43";
 /// 2026-10-23 08:00 UTC.
@@ -91,7 +98,7 @@ fn programdata_pda() -> Pubkey {
     Pubkey::find_program_address(&[leanpaper::ID.as_ref()], &bpf_loader_upgradeable::ID).0
 }
 
-fn ata(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
+pub fn ata(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
     anchor_spl::associated_token::get_associated_token_address(owner, mint)
 }
 
@@ -172,7 +179,12 @@ impl World {
         data[44] = 6;
         data[45] = 1;
         let lamports = w.svm.minimum_balance_for_rent_exemption(82);
-        w.svm.set_account(mint, Account { lamports, data, owner: anchor_spl::token::ID, executable: false, rent_epoch: 0 }).unwrap();
+        w.svm
+            .set_account(
+                mint,
+                Account { lamports, data, owner: anchor_spl::token::ID, executable: false, rent_epoch: 0 },
+            )
+            .unwrap();
         w
     }
 
@@ -186,9 +198,19 @@ impl World {
     }
 
     pub fn with(seed_amount: u64, params: Params) -> World {
+        World::with_mode(seed_amount, params, SettleMode::PushEarliest)
+    }
+
+    pub fn with_mode(seed_amount: u64, params: Params, mode: SettleMode) -> World {
         let mut w = World::without_market(seed_amount, params);
-        w.create_market(SpotSource::PushAccount { max_age_s: 400, max_conf_bp: 50 }, SettleMode::PushEarliest, -8, 100, 900)
-            .unwrap();
+        w.create_market(
+            SpotSource::PushAccount { max_age_s: 400, max_conf_bp: 50 },
+            mode,
+            -8,
+            100,
+            900,
+        )
+        .unwrap();
         w
     }
 
@@ -209,6 +231,10 @@ impl World {
     }
 
     pub fn pyth(price: i64, conf: u64, expo: i32, publish_time: i64) -> PriceUpdateV2 {
+        World::pyth_unique(price, conf, expo, publish_time, publish_time - 1)
+    }
+
+    pub fn pyth_unique(price: i64, conf: u64, expo: i32, publish_time: i64, prev_publish_time: i64) -> PriceUpdateV2 {
         PriceUpdateV2 {
             write_authority: Pubkey::default(),
             verification_level: VerificationLevel::Full,
@@ -218,7 +244,7 @@ impl World {
                 conf,
                 exponent: expo,
                 publish_time,
-                prev_publish_time: publish_time - 1,
+                prev_publish_time,
                 ema_price: price,
                 ema_conf: conf,
             },
@@ -258,7 +284,10 @@ impl World {
         data[108] = 1;
         let lamports = self.svm.minimum_balance_for_rent_exemption(165);
         self.svm
-            .set_account(addr, Account { lamports, data, owner: anchor_spl::token::ID, executable: false, rent_epoch: 0 })
+            .set_account(
+                addr,
+                Account { lamports, data, owner: anchor_spl::token::ID, executable: false, rent_epoch: 0 },
+            )
             .unwrap();
     }
 
@@ -272,6 +301,18 @@ impl World {
     pub fn token_amount(&self, addr: &Pubkey) -> u64 {
         let data = self.svm.get_account(addr).unwrap().data;
         u64::from_le_bytes(data[64..72].try_into().unwrap())
+    }
+
+    /// The balance of the owner's USDC ATA, 0 while it does not exist.
+    pub fn usdc_balance(&self, owner: &Pubkey) -> u64 {
+        let addr = ata(owner, &self.usdc_mint);
+        self.svm.get_account(&addr).map_or(0, |_| self.token_amount(&addr))
+    }
+
+    /// Removes the account, as a close does.
+    pub fn close_account(&mut self, key: Pubkey) {
+        let gone = Account { lamports: 0, data: vec![], owner: system_program::ID, executable: false, rent_epoch: 0 };
+        self.svm.set_account(key, gone).unwrap();
     }
 
     pub fn vault_amount(&self) -> u64 {
@@ -313,10 +354,23 @@ impl World {
     pub fn set_total_minted(&mut self, n: u128) {
         let mut pool = self.pool();
         pool.total_minted = n;
+        self.write_pool(&pool);
+    }
+
+    pub fn write_pool(&mut self, pool: &Pool) {
         let mut account = self.svm.get_account(&pool_pda()).unwrap();
         account.data.clear();
         pool.try_serialize(&mut account.data).unwrap();
         self.svm.set_account(pool_pda(), account).unwrap();
+    }
+
+    /// Writes the whole Expiry account at `ts`: a forged one or a rewrite of an existing one.
+    pub fn write_expiry(&mut self, ts: i64, e: &Expiry) {
+        let mut data = Expiry::DISCRIMINATOR.to_vec();
+        data.extend_from_slice(bytemuck::bytes_of(e));
+        let lamports = self.svm.minimum_balance_for_rent_exemption(data.len());
+        let account = Account { lamports, data, owner: leanpaper::ID, executable: false, rent_epoch: 0 };
+        self.svm.set_account(expiry_pda(ts), account).unwrap();
     }
 
     // instructions
@@ -339,7 +393,11 @@ impl World {
     }
 
     pub fn set_params_by(&mut self, signer: &Keypair, params: Params) -> Sent {
-        let accounts = leanpaper::accounts::SetParams { admin: signer.pubkey(), config: config_pda(), pool: pool_pda() };
+        let accounts = leanpaper::accounts::SetParams {
+            admin: signer.pubkey(),
+            config: config_pda(),
+            pool: pool_pda(),
+        };
         self.send(ix(leanpaper::instruction::SetParams { params }, accounts), &[signer])
     }
 
@@ -542,9 +600,78 @@ impl World {
         self.withdraw_lp_to(treasury, amount, expiries)
     }
 
+    // settlement, claim and close; the house pays the fee of each
+
+    pub fn record_settle_print(&mut self, ts: i64) -> Sent {
+        let accounts = leanpaper::accounts::RecordSettlePrint {
+            market: market_pda(),
+            expiry: expiry_pda(ts),
+            price_update: self.price_key,
+        };
+        let house = self.house.insecure_clone();
+        self.send(ix(leanpaper::instruction::RecordSettlePrint {}, accounts), &[&house])
+    }
+
+    pub fn settle_expiry(&mut self, ts: i64) -> Sent {
+        let accounts = leanpaper::accounts::SettleExpiry {
+            config: config_pda(),
+            pool: pool_pda(),
+            market: market_pda(),
+            expiry: expiry_pda(ts),
+            price_update: self.price_key,
+        };
+        let house = self.house.insecure_clone();
+        self.send(ix(leanpaper::instruction::SettleExpiry {}, accounts), &[&house])
+    }
+
+    pub fn void_expiry(&mut self, ts: i64) -> Sent {
+        let accounts =
+            leanpaper::accounts::VoidExpiry { pool: pool_pda(), market: market_pda(), expiry: expiry_pda(ts) };
+        let house = self.house.insecure_clone();
+        self.send(ix(leanpaper::instruction::VoidExpiry {}, accounts), &[&house])
+    }
+
+    pub fn close_expiry(&mut self, ts: i64) -> Sent {
+        let accounts = leanpaper::accounts::CloseExpiry {
+            config: config_pda(),
+            pool: pool_pda(),
+            vol_authority: self.config().vol_authority,
+            expiry: expiry_pda(ts),
+        };
+        let house = self.house.insecure_clone();
+        self.send(ix(leanpaper::instruction::CloseExpiry {}, accounts), &[&house])
+    }
+
+    /// The claim of `owner`'s position `seq`, the accounts read from the Position; `rent_payer` signs and pays any ATA.
+    pub fn claim_ix(&self, rent_payer: Pubkey, owner: &Pubkey, seq: u64, owner_usdc: Option<Pubkey>) -> Instruction {
+        let position = self.position(owner, seq);
+        let accounts = leanpaper::accounts::Claim {
+            rent_payer,
+            config: config_pda(),
+            pool: pool_pda(),
+            vault: vault_pda(),
+            usdc_mint: self.usdc_mint,
+            expiry: position.expiry,
+            position: position_pda(owner, seq),
+            position_rent_payer: position.rent_payer,
+            owner: *owner,
+            owner_usdc,
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::ID,
+        };
+        ix(leanpaper::instruction::Claim {}, accounts)
+    }
+
+    /// A claim paid out to the owner's USDC ATA.
+    pub fn claim(&mut self, payer: &Keypair, owner: &Pubkey, seq: u64) -> Sent {
+        let ix = self.claim_ix(payer.pubkey(), owner, seq, Some(ata(owner, &self.usdc_mint)));
+        self.send(ix, &[payer])
+    }
+
     // invariants
 
-    /// I1, I2, I3 and the settlement-free part of I5 (SPEC 5.3), over the status-Open expiries at `tss`.
+    /// I1, I2, I3, I5 and I13's `unclaimed == sum owed` (SPEC 5.3), over every existing expiry at `tss`.
     pub fn check_invariants(&self, tss: &[i64]) {
         let pool = self.pool();
         let owed_out = pool.e as u128
@@ -554,9 +681,13 @@ impl World {
             + pool.dev_accrued as u128;
         assert!(self.vault_amount() as u128 >= owed_out, "I1: vault {} < {}", self.vault_amount(), owed_out);
 
-        let mut sum_exposure = 0u128;
+        let (mut sum_exposure, mut sum_owed) = (0u128, 0u128);
         for ts in tss {
             let e = self.expiry(*ts);
+            if e.status != STATUS_OPEN {
+                sum_owed += e.owed as u128;
+                continue;
+            }
             sum_exposure += e.exposure as u128;
             for i in 0..65 {
                 let ls = (e.premiums - e.win_stake[i]) as u128;
@@ -571,15 +702,38 @@ impl World {
                 assert!(e.win_stake[i] <= e.premiums, "I3: win_stake[{i}] over premiums");
                 assert!(e.win_basis[i] <= e.total_basis, "I3: win_basis[{i}] over total_basis");
             }
-            assert_eq!(e.status, STATUS_OPEN, "I5: status moved with no settlement");
             assert_eq!(
-                (e.settle_price, e.settle_publish_time, e.i_star, e.record_publish_time),
+                (e.settle_price, e.settle_publish_time, e.i_star, e.owed),
                 (0, 0, 0, 0),
-                "I5: settle or record fields written"
+                "I5: settle fields written on an Open expiry"
             );
         }
         assert_eq!(pool.r as u128, sum_exposure, "I2: r != sum of exposure");
         assert!(pool.r <= pool.e, "I2: r {} > e {}", pool.r, pool.e);
+        assert_eq!(pool.unclaimed as u128, sum_owed, "I13: unclaimed != sum owed");
+    }
+
+    /// I13: the final expiry at `ts` owes at least what its unclaimed positions `seqs` of `owner` are paid. A win pays
+    /// `Y - ceil(f_win x (Y - stake) / 1e6)` and wins by the SPEC 1.2 rule; a void refunds the stake.
+    pub fn check_owed(&self, ts: i64, owner: &Pubkey, seqs: &[u64]) {
+        let e = self.expiry(ts);
+        if e.status == STATUS_OPEN {
+            return;
+        }
+        let mut sum = 0u128;
+        for seq in seqs {
+            let p = self.position(owner, *seq);
+            let wins = if p.side == 0 { e.i_star > p.strike_idx } else { e.i_star <= p.strike_idx };
+            sum += if e.status == STATUS_VOIDED {
+                p.stake as u128
+            } else if wins {
+                let fee = (e.f_win_ppm as u128 * p.payout.saturating_sub(p.stake) as u128).div_ceil(1_000_000);
+                p.payout as u128 - fee
+            } else {
+                0
+            };
+        }
+        assert!(e.owed as u128 >= sum, "I13: owed {} < the unclaimed positions' {sum}", e.owed);
     }
 
     // scenarios
@@ -587,7 +741,11 @@ impl World {
     /// An unposted expiry of `c` at `ts`, spot at `c.s` with 10 bp of conf, then Config moved to f_win 100,000 and
     /// c_loss 0 so Config differs from the Expiry snapshot; the owner holds 1e9 USDC.
     pub fn scenario_unposted(c: &Curve, ts: i64, seed_amount: u64, params: Params) -> World {
-        let mut w = World::with(seed_amount, params);
+        World::scenario_unposted_mode(c, ts, seed_amount, params, SettleMode::PushEarliest)
+    }
+
+    pub fn scenario_unposted_mode(c: &Curve, ts: i64, seed_amount: u64, params: Params, mode: SettleMode) -> World {
+        let mut w = World::with_mode(seed_amount, params, mode);
         w.set_clock(ts - c.tau_s);
         let now = w.now();
         w.push_spot(c.s as i64, c.s * 10 / 10_000, -8, now);
@@ -619,12 +777,260 @@ pub fn scenario_params(c: &Curve) -> Params {
     }
 }
 
-/// The failure's logs must carry `Error Code: {name}.`.
-pub fn expect_err(res: Sent, name: &str) {
+/// The failure's logs must carry a line containing `needle`.
+pub fn expect_log(res: Sent, needle: &str) {
     let err = match res {
-        Ok(meta) => panic!("expected {name}, the send succeeded:\n{}", meta.pretty_logs()),
+        Ok(meta) => panic!("expected {needle}, the send succeeded:\n{}", meta.pretty_logs()),
         Err(err) => err,
     };
-    let want = format!("Error Code: {name}.");
-    assert!(err.meta.logs.iter().any(|l| l.contains(&want)), "expected {name}, got {:?}\n{}", err.err, err.meta.pretty_logs());
+    assert!(
+        err.meta.logs.iter().any(|l| l.contains(needle)),
+        "expected {needle}, got {:?}\n{}",
+        err.err,
+        err.meta.pretty_logs()
+    );
+}
+
+/// The failure's logs must carry `Error Code: {name}.`.
+pub fn expect_err(res: Sent, name: &str) {
+    expect_log(res, &format!("Error Code: {name}."));
+}
+
+/// A flow of vectors/settle.json run against the program: the world is built from the flow's curve and params, then
+/// each op is sent and every number the vector carries is asserted.
+pub struct Replay {
+    pub w: World,
+    /// The timestamps of the expiries that exist (created and not closed).
+    pub expiries: Vec<i64>,
+    /// The seqs of the owner's positions not yet claimed, per expiry.
+    pub unclaimed: BTreeMap<i64, Vec<u64>>,
+    /// The most compute units one send of each op kind used.
+    pub cu: BTreeMap<String, u64>,
+}
+
+fn n(v: &Value) -> u64 {
+    fixtures::u64(v)
+}
+
+fn assert_pool(w: &World, want: &Value, ctx: &str) {
+    let p = w.pool();
+    let got = [p.e, p.r, p.e_ref, p.premiums_open, p.unclaimed, p.staker_pool, p.dev_accrued];
+    let keys = ["e", "r", "e_ref", "premiums_open", "unclaimed", "staker_pool", "dev_accrued"];
+    for (key, got) in keys.iter().zip(got) {
+        assert_eq!(got, n(&want[*key]), "{ctx}: pool.{key}");
+    }
+}
+
+/// The one `Claimed` event of a claim's logs.
+fn claimed_event(meta: &TransactionMetadata) -> Claimed {
+    use anchor_lang::__private::base64::{engine::general_purpose::STANDARD, Engine};
+    let lines: Vec<_> = meta.logs.iter().filter_map(|l| l.strip_prefix("Program data: ")).collect();
+    assert_eq!(lines.len(), 1, "one event per claim\n{}", meta.pretty_logs());
+    let data = STANDARD.decode(lines[0]).unwrap();
+    assert_eq!(data[..8], Claimed::DISCRIMINATOR[..], "the event is a Claimed");
+    Claimed::deserialize(&mut &data[8..]).unwrap()
+}
+
+pub fn replay(flow: &Value, mut after: impl FnMut(&Replay)) -> Replay {
+    let c = fixtures::curves()[n(&flow["curve"]) as usize].clone();
+    let p = &flow["params"];
+    let params = Params {
+        alpha_ppm: fixtures::u32(&p["alpha_ppm"]),
+        beta_ppm: fixtures::u32(&p["beta_ppm"]),
+        gamma_ppm: fixtures::u32(&p["gamma_ppm"]),
+        kappa_ppm: fixtures::u32(&p["kappa_ppm"]),
+        l_star: n(&p["l_star"]),
+        f_win_ppm: c.f_win_ppm,
+        c_loss_ppm: c.c_loss_ppm,
+        ..default_params()
+    };
+    let mode = match flow["mode"].as_str().unwrap() {
+        "HermesUnique" => SettleMode::HermesUnique,
+        "PushEarliest" => SettleMode::PushEarliest,
+        other => panic!("unknown mode {other}"),
+    };
+    let ts0 = fixtures::i64(&flow["ts"]);
+    let mut w = World::with_mode(n(&flow["seed"]), params, mode);
+    w.set_clock(ts0 - c.tau_s);
+    let now = w.now();
+    w.push_spot(c.s as i64, c.s * 10 / 10_000, -8, now);
+    let (owner, house) = (w.owner.insecure_clone(), w.house.insecure_clone());
+    w.fund_usdc(&owner.pubkey(), 1_000_000_000 * USDC);
+    let treasury = w.fund_usdc(&Pubkey::new_unique(), 0);
+    w.set_keys(None, None, None, Some(treasury)).unwrap();
+    let mut r = Replay { w, expiries: Vec::new(), unclaimed: BTreeMap::new(), cu: BTreeMap::new() };
+
+    for (idx, op) in flow["ops"].as_array().unwrap().iter().enumerate() {
+        let kind = op["op"].as_str().unwrap();
+        let ctx = format!("op {idx} {op}");
+        let ts = op.get("k").map_or(0, |k| ts0 + n(k) as i64 * 86_400);
+        let note = |r: &mut Replay, meta: &TransactionMetadata| {
+            let cu = r.cu.entry(kind.to_string()).or_default();
+            *cu = (*cu).max(meta.compute_units_consumed);
+        };
+        match kind {
+            "create_expiry" => {
+                r.w.create_expiry(ts, c.base_u, c.step_u).unwrap();
+                r.expiries.push(ts);
+                let pool = r.w.pool();
+                assert_eq!(
+                    (pool.n_open_expiries as u64, pool.n_live_expiries as u64),
+                    (n(&op["n_open"]), n(&op["n_live"])),
+                    "{ctx}"
+                );
+            }
+            "post_curve" => {
+                r.w.post_curve(ts, c.mid, c.w, c.s_ref).unwrap();
+            }
+            "set_params" => {
+                let live = r.w.config().params;
+                let params = Params {
+                    f_win_ppm: fixtures::u32(&op["f_win_ppm"]),
+                    c_loss_ppm: fixtures::u32(&op["c_loss_ppm"]),
+                    settle_grace_s: fixtures::u32(&op["settle_grace_s"]),
+                    ..live
+                };
+                r.w.set_params(params).unwrap();
+            }
+            "deposit" => {
+                r.w.deposit_lp(&owner, n(&op["amount"])).unwrap();
+                assert_eq!((r.w.pool().e, r.w.pool().e_ref), (n(&op["e"]), n(&op["e_ref"])), "{ctx}");
+            }
+            "withdraw" => {
+                let live: Vec<Pubkey> = r
+                    .expiries
+                    .iter()
+                    .filter(|ts| r.w.expiry(**ts).status == STATUS_OPEN)
+                    .map(|ts| expiry_pda(*ts))
+                    .collect();
+                r.w.withdraw_lp(n(&op["amount"]), &live).unwrap();
+                assert_eq!((r.w.pool().e, r.w.pool().e_ref), (n(&op["e"]), n(&op["e_ref"])), "{ctx}");
+            }
+            "open" => {
+                let side = if op["side"] == "Above" { 0 } else { 1 };
+                let (j, stake) = (n(&op["j"]) as u8, n(&op["stake"]));
+                let e_before = r.w.pool().e;
+                if op["result"] == "ok" {
+                    let res = r.w.open(&owner, ts, side, j, stake, n(&op["net"]));
+                    let meta = res.unwrap_or_else(|e| panic!("{ctx}: {:?}\n{}", e.err, e.meta.pretty_logs()));
+                    note(&mut r, &meta);
+                    let seq = n(&op["seq"]);
+                    let pos = r.w.position(&owner.pubkey(), seq);
+                    assert_eq!((pos.payout, pos.basis, pos.stake), (n(&op["y"]), n(&op["b"]), stake), "{ctx}");
+                    assert_eq!(r.w.expiry(ts).exposure, n(&op["exposure_after"]), "{ctx}");
+                    assert_eq!(r.w.pool().r, n(&op["r"]), "{ctx}");
+                    r.unclaimed.entry(ts).or_default().push(seq);
+                } else {
+                    expect_err(r.w.open(&owner, ts, side, j, stake, 0), op["result"].as_str().unwrap());
+                }
+                assert_eq!(r.w.pool().e, e_before, "I11: open moved e, {ctx}");
+            }
+            "clock" => r.w.set_clock(fixtures::i64(&op["t"])),
+            "record" => {
+                r.w.push_spot(fixtures::i64(&op["price"]), n(&op["conf"]), -8, fixtures::i64(&op["publish_time"]));
+                let res = r.w.record_settle_print(ts);
+                if op["result"] == "ok" {
+                    let meta = res.unwrap_or_else(|e| panic!("{ctx}: {:?}\n{}", e.err, e.meta.pretty_logs()));
+                    note(&mut r, &meta);
+                    let e = r.w.expiry(ts);
+                    let got = (e.record_price, e.record_conf, e.record_publish_time);
+                    let want = (fixtures::i64(&op["price"]), n(&op["conf"]), fixtures::i64(&op["publish_time"]));
+                    assert_eq!(got, want, "{ctx}");
+                } else {
+                    expect_err(res, op["result"].as_str().unwrap());
+                }
+            }
+            "settle" => {
+                if mode == SettleMode::HermesUnique {
+                    let print = World::pyth_unique(
+                        fixtures::i64(&op["price"]),
+                        n(&op["conf"]),
+                        -8,
+                        fixtures::i64(&op["publish_time"]),
+                        fixtures::i64(&op["prev_publish_time"]),
+                    );
+                    r.w.install_pyth(HERMES_KEY, print, RECEIVER);
+                    r.w.price_key = HERMES_KEY;
+                }
+                let res = r.w.settle_expiry(ts);
+                r.w.price_key = push_pda();
+                let meta = res.unwrap_or_else(|e| panic!("{ctx}: {:?}\n{}", e.err, e.meta.pretty_logs()));
+                note(&mut r, &meta);
+                let e = r.w.expiry(ts);
+                if op["status"] == "Settled" {
+                    assert_eq!(e.status, STATUS_SETTLED, "{ctx}");
+                    let i = n(&op["i_star"]) as usize;
+                    assert_eq!(e.i_star as usize, i, "{ctx}");
+                    assert_eq!((e.liab[i], e.win_stake[i]), (n(&op["W"]), n(&op["WS"])), "{ctx}");
+                    assert_eq!((e.fee_win, e.carve), (n(&op["fee_win"]), n(&op["carve"])), "{ctx}");
+                } else {
+                    assert_eq!(e.status, STATUS_VOIDED, "{ctx}");
+                }
+                assert_eq!(e.owed, n(&op["owed"]), "{ctx}");
+                assert_pool(&r.w, &op["pool"], &ctx);
+            }
+            "void" => {
+                let res = r.w.void_expiry(ts);
+                let meta = res.unwrap_or_else(|e| panic!("{ctx}: {:?}\n{}", e.err, e.meta.pretty_logs()));
+                note(&mut r, &meta);
+                let e = r.w.expiry(ts);
+                assert_eq!((e.status, e.owed), (STATUS_VOIDED, n(&op["owed"])), "{ctx}");
+                assert_pool(&r.w, &op["pool"], &ctx);
+            }
+            "claim" => {
+                let seq = n(&op["seq"]);
+                let amount = n(&op["amount"]);
+                let (balance, e_before) = (r.w.usdc_balance(&owner.pubkey()), r.w.pool().e);
+                let res = if op["outcome"] == "Lost" {
+                    let ix = r.w.claim_ix(house.pubkey(), &owner.pubkey(), seq, None);
+                    r.w.send(ix, &[&house])
+                } else {
+                    r.w.claim(&house, &owner.pubkey(), seq)
+                };
+                let meta = res.unwrap_or_else(|e| panic!("{ctx}: {:?}\n{}", e.err, e.meta.pretty_logs()));
+                note(&mut r, &meta);
+                assert_eq!(r.w.usdc_balance(&owner.pubkey()), balance + amount, "{ctx}");
+                assert_eq!(r.w.expiry(ts).owed, n(&op["owed"]), "{ctx}");
+                assert_eq!(r.w.pool().unclaimed, n(&op["unclaimed"]), "{ctx}");
+                assert_eq!(r.w.pool().e, e_before, "I11: claim moved e, {ctx}");
+                assert!(r.w.svm.get_account(&position_pda(&owner.pubkey(), seq)).is_none(), "{ctx}: Position open");
+                let code = match op["outcome"].as_str().unwrap() {
+                    "Won" => OUTCOME_WON,
+                    "Lost" => OUTCOME_LOST,
+                    _ => OUTCOME_VOID,
+                };
+                let ev = claimed_event(&meta);
+                assert_eq!((ev.owner, ev.expiry, ev.seq), (owner.pubkey(), expiry_pda(ts), seq), "{ctx}");
+                assert_eq!((ev.outcome, ev.amount, ev.mint), (code, amount, 0), "{ctx}");
+                assert_eq!(ev.position, position_pda(&owner.pubkey(), seq), "{ctx}");
+                r.unclaimed.get_mut(&ts).unwrap().retain(|s| *s != seq);
+            }
+            "close" => {
+                let e_before = r.w.pool().e;
+                let res = r.w.close_expiry(ts);
+                let meta = res.unwrap_or_else(|e| panic!("{ctx}: {:?}\n{}", e.err, e.meta.pretty_logs()));
+                note(&mut r, &meta);
+                assert_eq!(r.w.pool().e, e_before + n(&op["residual"]), "{ctx}");
+                assert_pool(&r.w, &op["pool"], &ctx);
+                assert!(r.w.svm.get_account(&expiry_pda(ts)).is_none(), "{ctx}: Expiry open");
+                r.expiries.retain(|t| *t != ts);
+                r.unclaimed.remove(&ts);
+            }
+            other => panic!("unknown op {other}"),
+        }
+        after(&r);
+    }
+
+    let f = &flow["final"];
+    let pool = r.w.pool();
+    let got = [pool.e, pool.r, pool.e_ref, pool.premiums_open, pool.unclaimed, pool.staker_pool, pool.staker_carry];
+    let keys = ["e", "r", "e_ref", "premiums_open", "unclaimed", "staker_pool", "staker_carry"];
+    for (key, got) in keys.iter().zip(got) {
+        assert_eq!(got, n(&f[*key]), "final pool.{key}");
+    }
+    assert_eq!(pool.dev_accrued, n(&f["dev_accrued"]), "final pool.dev_accrued");
+    assert_eq!((pool.n_open_expiries as u64, pool.n_live_expiries as u64), (n(&f["n_open"]), n(&f["n_live"])));
+    assert_eq!(r.w.vault_amount(), n(&f["vault"]), "final vault");
+    assert_eq!(r.w.usdc_balance(&owner.pubkey()), n(&f["owner_usdc"]), "final owner_usdc");
+    r
 }

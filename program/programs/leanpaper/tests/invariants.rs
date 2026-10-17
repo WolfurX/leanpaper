@@ -1,12 +1,18 @@
-//! Property tests of SPEC 5.3 that hold without settlement (I1, I2, I3, I5) and the open gates (I6), fed by the Python
-//! vectors. Every expected value comes from vectors/*.json.
+//! Property tests of SPEC 5.3 fed by the Python vectors: I1, I2, I3 and I5, the open gates (I6, with `net + 1` pinning
+//! `net` on the first admitted ticket of each curve), I7, I11 and I13 through the 1,000-op flow of settle.json, I12
+//! and the fee lines of fees.json on chain. Every expected value comes from vectors/*.json.
 mod fixtures;
 mod world;
 
 use fixtures::Ticket;
+use leanpaper::{Expiry, SettleMode, STATUS_OPEN};
+use serde_json::Value;
 use solana_signer::Signer;
 use std::collections::BTreeMap;
-use world::{expect_err, scenario_params, World, TS_23OCT26 as TS, USDC};
+use world::{
+    default_params, expect_err, market_pda, pool_pda, scenario_params, vault_pda, World, HERMES_KEY, RECEIVER,
+    TS_23OCT26 as TS, USDC,
+};
 
 /// The first ticket the program must admit, whose mid sits clear of the envelope edges so a shift of a minute or two in
 /// the clock cannot flip it.
@@ -23,7 +29,12 @@ fn pricing_tickets_open_with_the_python_quote_or_refuse_with_the_python_reason()
         let mut w = World::scenario(curve, TS);
         let owner = w.owner.insecure_clone();
         let mut seq = 0;
+        let mut pinned = false;
         for (k, t) in tickets.iter().enumerate().filter(|(_, t)| t.curve == n) {
+            if t.result == "ok" && !pinned {
+                expect_err(w.open(&owner, TS, t.side, t.j, t.stake, t.net + 1), "PayoutBelowMin");
+                pinned = true;
+            }
             let res = w.open(&owner, TS, t.side, t.j, t.stake, t.net);
             if t.result == "ok" {
                 if let Err(e) = &res {
@@ -193,4 +204,116 @@ fn invariants_hold_through_deposit_lp_and_withdraw_lp_around_l_star() {
     assert_eq!((w.pool().e, w.pool().e_ref, w.vault_amount()), (105_000 * USDC, 105_000 * USDC, 105_000 * USDC));
     assert_eq!(w.token_amount(&treasury), 5_000 * USDC);
     w.check_invariants(&[]);
+}
+
+/// A replay with I1 to I3 and I13 checked after every op, owed against the unclaimed positions of every final expiry.
+fn replay_checked(flow: &Value) -> world::Replay {
+    world::replay(flow, |r| {
+        r.w.check_invariants(&r.expiries);
+        for (ts, seqs) in &r.unclaimed {
+            r.w.check_owed(*ts, &r.w.owner.pubkey(), seqs);
+        }
+    })
+}
+
+#[test]
+fn i12_random_usdc_flow_of_1000_ops_matches_the_python_ledger_with_i1_to_i3_and_i13_after_every_op() {
+    let v = fixtures::load("settle.json");
+    let ops = v["i12"]["ops"].as_array().unwrap();
+    assert_eq!(ops.len(), 1000);
+    // Deposit above l_star, withdraw, opens to every cap and a settle: the I7 sequence, r <= e after every op.
+    assert_eq!((ops[0]["op"].as_str(), ops[1]["op"].as_str()), (Some("deposit"), Some("withdraw")));
+    for refusal in ["TicketCap", "BucketFull", "ExpiryCapReached", "PoolCap"] {
+        assert!(ops.iter().any(|o| o["op"] == "open" && o["result"] == refusal), "no {refusal} in the flow");
+    }
+    let r = replay_checked(&v["i12"]);
+    println!("i12: {} expiries left, vault {}", r.expiries.len(), r.w.vault_amount());
+    assert!(r.expiries.is_empty() && r.unclaimed.is_empty());
+}
+
+#[test]
+fn i13_owed_covers_every_claim_of_2_to_30_winners_and_the_residual_is_the_ceil_floor_gap() {
+    let v = fixtures::load("settle.json");
+    let flows = v["i13"].as_array().unwrap();
+    assert_eq!(flows.len(), 12);
+    let mut floor_sums_over_owed = 0;
+    for flow in flows {
+        let f = fixtures::curves()[fixtures::u64(&flow["curve"]) as usize].f_win_ppm as u128;
+        let ops = flow["ops"].as_array().unwrap();
+        let winners = fixtures::u64(&flow["winners"]);
+        let gains: Vec<u128> = ops
+            .iter()
+            .filter(|o| o["op"] == "open" && o["result"] == "ok" && o["side"] == "Above")
+            .map(|o| (fixtures::u64(&o["y"]) - fixtures::u64(&o["stake"])) as u128)
+            .collect();
+        assert_eq!(gains.len() as u64, winners);
+
+        let r = replay_checked(flow);
+        let residual = ops.iter().find(|o| o["op"] == "close").map(|o| fixtures::u64(&o["residual"])).unwrap();
+        let ceil_sum: u128 = gains.iter().map(|g| (f * g).div_ceil(1_000_000)).sum();
+        let floor_all = f * gains.iter().sum::<u128>() / 1_000_000;
+        assert_eq!(residual as u128, ceil_sum - floor_all, "the residual is the ceil floor gap");
+        assert!(residual <= winners, "at most a micro-USDC per winner");
+        assert_eq!(r.w.pool().unclaimed, 0);
+        floor_sums_over_owed += fixtures::b(&flow["floor_sum_exceeds_owed"]) as usize;
+    }
+    // The 5.4 last-claim case: per-position floors would have paid more than owed, and every claim still paid.
+    assert!(floor_sums_over_owed >= 1);
+}
+
+/// Every case of fees.json settled on chain: the expiry is forged with the case's W, WS, premiums and snapshots, the
+/// pool with the equity that makes `e_after == premiums`, and a HermesUnique print at `base` puts `i_star` on 1.
+#[test]
+fn settle_fee_lines_match_fees_json() {
+    let v = fixtures::load("fees.json");
+    let cases = v["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 1000);
+    let mut w = World::with_mode(100_000 * USDC, default_params(), SettleMode::HermesUnique);
+    let (base, step) = (65_000 * 100_000_000u64, 500 * 100_000_000u64);
+    for (n, c) in cases.iter().enumerate() {
+        let ts = TS + n as i64;
+        let (premiums, big_w, ws) = (fixtures::u64(&c["premiums"]), fixtures::u64(&c["W"]), fixtures::u64(&c["WS"]));
+        let (f, cl) = (fixtures::u32(&c["f_win_ppm"]), fixtures::u32(&c["c_loss_ppm"]));
+        let carve = fixtures::u64(&c["carve"]);
+        let mut e: Expiry = bytemuck::Zeroable::zeroed();
+        e.ts = ts;
+        e.base = base;
+        e.step = step;
+        e.market = market_pda();
+        e.status = STATUS_OPEN;
+        e.settle_grace_s = 604_800;
+        e.f_win_ppm = f;
+        e.c_loss_ppm = cl;
+        e.premiums = premiums;
+        e.liab[1] = big_w;
+        e.win_stake[1] = ws;
+        let carve_i = (cl as u128 * (premiums - ws) as u128).div_ceil(1_000_000);
+        e.exposure = (big_w as u128 + carve_i).saturating_sub(premiums as u128) as u64;
+        w.write_expiry(ts, &e);
+
+        let mut pool = w.pool();
+        pool.e = big_w + carve;
+        pool.r = e.exposure;
+        pool.premiums_open = premiums;
+        pool.unclaimed = 0;
+        pool.staker_pool = 0;
+        pool.dev_accrued = 0;
+        pool.n_open_expiries = 1;
+        pool.n_live_expiries = 1;
+        w.write_pool(&pool);
+        w.write_token_account(vault_pda(), w.usdc_mint, pool_pda(), pool.e + premiums);
+        w.install_pyth(HERMES_KEY, World::pyth_unique(base as i64, 0, -8, ts, ts - 1), RECEIVER);
+        w.price_key = HERMES_KEY;
+        w.set_clock(ts);
+        w.settle_expiry(ts).unwrap_or_else(|err| panic!("case {n}: {:?}\n{}", err.err, err.meta.pretty_logs()));
+
+        let settled = w.expiry(ts);
+        let owed = big_w - fixtures::u64(&c["fee_win"]);
+        assert_eq!(settled.i_star, 1, "case {n}");
+        let fee_win = fixtures::u64(&c["fee_win"]);
+        assert_eq!((settled.fee_win, settled.carve, settled.owed), (fee_win, carve, owed), "case {n}");
+        assert_eq!(w.pool().unclaimed, owed, "case {n}");
+        w.check_invariants(&[ts]);
+    }
+    println!("fees.json: {} cases settled on chain", cases.len());
 }

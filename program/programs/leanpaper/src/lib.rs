@@ -101,4 +101,25 @@ pub mod leanpaper {
     ) -> Result<()> {
         instructions::open::handle_open_position(ctx, side, strike_idx, stake, min_payout)
     }
+
+    #[cfg(feature = "test-money")]
+    pub fn record_settle_print(ctx: Context<RecordSettlePrint>) -> Result<()> {
+        instructions::settle::handle_record_settle_print(ctx)
+    }
+
+    pub fn settle_expiry(ctx: Context<SettleExpiry>) -> Result<()> {
+        instructions::settle::handle_settle_expiry(ctx)
+    }
+
+    pub fn void_expiry(ctx: Context<VoidExpiry>) -> Result<()> {
+        instructions::settle::handle_void_expiry(ctx)
+    }
+
+    pub fn claim(ctx: Context<Claim>) -> Result<()> {
+        instructions::claim::handle_claim(ctx)
+    }
+
+    pub fn close_expiry(ctx: Context<CloseExpiry>) -> Result<()> {
+        instructions::claim::handle_close_expiry(ctx)
+    }
 }
