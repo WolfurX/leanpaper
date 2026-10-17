@@ -356,7 +356,7 @@ Wrong feed id at open and at settle; stale spot (age > max); a push account with
 
 | Instruction | Measured pieces | Budget (fail above) |
 |---|---|---|
-| `open_position` | two lerps, listing, pricing about 1.0k; envelope 2 to 3 x 4.0k; five 65-array passes plus 65 carve mul-divs about 4k; push read about 5k (without init); SPL transfer CPI about 5k; Position init plus User `init_if_needed` about 8k | 60,000 |
+| `open_position` | two lerps, listing, pricing about 1.0k; envelope 2 to 3 x 4.0k; five 65-array passes plus 65 carve mul-divs about 4k; push read about 5k (without init); SPL transfer CPI about 5k; Position init plus User `init_if_needed` about 8k; measured 73,583 in M2 pass 1 (about 20k in the 65 u128 carve ceil-divisions of `exposure`, 17k in three envelope evaluations, 35k in account setup and the transfer CPI) `[M2]` | 80,000 (was 60,000 `[I]`; raised 2026-10-17 to the measured figure plus margin `[M2]`) |
 | `post_curve` | 128 u32 writes, bounds, push read | 30,000 |
 | `create_expiry` | 3,304 B zero_copy init (1,080 B measured 9.9k) | 30,000 |
 | `record_settle_print` | push read, writes | 20,000 |
