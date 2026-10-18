@@ -532,7 +532,9 @@ Heading `You think BTC will be above $84,000 at 3:00 pm Fri, Oct 23.` Big line b
 Rows: `Put in $10.00`, `Opened Oct 17, 11:04 am`, `Open tx`, `Price at open $81,470 (Pyth)`, `Fee 2% of the profit ($0.52)`, `Position 7Hk..2q` (middle-truncated, copy on tap). Read-only chart with the goal line and an `Ends` marker.
 
 ### 7.6 Positions (`/positions`)
-Top `2 open · $20 in · up to $70.74 back` and `LEAN 124` (every LEAN figure in 7.2 to 7.10 is at `r0` 100 `[v6 1]`). Groups `Open` / `Ended (30 days)` (Open and settled-unclaimed from accounts, Ended from the KV claim records); each group shows 50 rows (parameter, the page size the worst-case fixture tests at 50 and 51 `[v3 minor 13]`) and a `Show 50 more` button. Row `BTC above $84,000 · Fri, Oct 23` left, `$10 -> $35.37` right, sub `31% now` / `Won $35.37` / `Won $35.37 · sending` / `Lost $10 · +110 LEAN` / `Lost $10 · LEAN on the way` / `Refunded $10` / `Settling`. Empty `No positions yet. Make one from the sentence.` with `Make one`. No wallet: `Connect a wallet to see your positions.` with `Connect`.
+
+Row amounts: the stake whole-dollar when whole, the payout with cents, joined by the arrow character U+2192 (an arrow, never a dash; the ASCII `->` of revision 6 was raw on screen) `[M5]`.
+Top `2 open · $20 in · up to $70.74 back` and `LEAN 124` (every LEAN figure in 7.2 to 7.10 is at `r0` 100 `[v6 1]`). Groups `Open` / `Ended (30 days)` (Open and settled-unclaimed from accounts, Ended from the KV claim records); each group shows 50 rows (parameter, the page size the worst-case fixture tests at 50 and 51 `[v3 minor 13]`) and a `Show 50 more` button. Row `BTC above $84,000 · Fri, Oct 23` left, `$10 → $35.37` right, sub `31% now` / `Won $35.37` / `Won $35.37 · sending` / `Lost $10 · +110 LEAN` / `Lost $10 · LEAN on the way` / `Refunded $10` / `Settling`. Empty `No positions yet. Make one from the sentence.` with `Make one`. No wallet: `Connect a wallet to see your positions.` with `Connect`.
 
 ### 7.7 Wallet sheet (tap the address)
 `4xQ..9f` (copy) / `USDC $46.20` / `LEAN 124 · 100 staked` / `Dividends $0.42 · Take` / `Get 100 test USDC` (devnet) / `Disconnect`.

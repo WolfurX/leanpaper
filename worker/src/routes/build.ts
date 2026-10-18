@@ -16,6 +16,7 @@ import {
   decodePosition,
   decodeStake,
   decodeUser,
+  errorName,
   faucet,
   keypair,
   legacyTx,
@@ -162,7 +163,7 @@ build.post("/api/build", async (c) => {
     ...(positionKey === null ? {} : { accounts: { addresses: [positionKey.toBase58()], encoding: "base64" as const } }),
   });
   if (sim.value.err !== null) {
-    return reply({ refusal: "Simulation", detail: sim.value.err, logs: sim.value.logs?.slice(-6) }, 400);
+    return reply({ refusal: "Simulation", detail: sim.value.err, error: errorName(sim.value.err, sim.value.logs ?? []), logs: sim.value.logs?.slice(-6) }, 400);
   }
   const used = BigInt(sim.value.unitsConsumed ?? 0);
   // 1.1x, not the allow-list's 1.2x: the send-time simulation can consume a few units fewer than this one (the
@@ -185,6 +186,7 @@ build.post("/api/build", async (c) => {
     q,
     Y: y,
     net,
+    position: positionKey?.toBase58() ?? null,
     cu,
     turnstileToken: body.turnstileToken ?? null,
   });

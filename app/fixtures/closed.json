@@ -1,0 +1,31 @@
+{
+ "base": "live",
+ "quotes": {
+  "2139897600": {
+   "listed": false,
+   "reason": "EntryClosed",
+   "p_mid": "253600",
+   "w": "25000",
+   "q": "278600",
+   "y": "35890791",
+   "fee_win": "517816",
+   "net": "35372975",
+   "b": "1098106",
+   "band_edge": "898096",
+   "carve_if_lost": "200010",
+   "mint_if_lost": "110000000",
+   "max_stake": "0",
+   "min_payout": "35010000",
+   "curve_age_s": "12",
+   "spot": {
+    "price": "8147000000000",
+    "conf": "4103250000",
+    "expo": -8,
+    "publish_time": "2139404448",
+    "age_s": 172,
+    "source": "Pyth push account",
+    "slot": 512345678
+   }
+  }
+ }
+}

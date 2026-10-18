@@ -452,6 +452,20 @@ export function kindOf(data: Uint8Array): string | null {
   return null;
 }
 
+// ---- error names ----
+/**
+ * The name behind a failed simulation or confirmation: a Custom code of 6000 and up from the IDL, and Custom 1 as
+ * InsufficientFunds only when a log line says so (the token program's transfer error; the system program's stays null).
+ */
+export function errorName(err: unknown, logs: string[] = []): string | null {
+  const failed = (err as { InstructionError?: [number, unknown] } | null)?.InstructionError;
+  const code = (failed?.[1] as { Custom?: number } | undefined)?.Custom;
+  if (typeof code !== "number") return null;
+  if (code >= 6000) return idl.errors.find((e) => e.code === code)?.name ?? null;
+  if (code === 1 && logs.some((l) => /insufficient funds/i.test(l))) return "InsufficientFunds";
+  return null;
+}
+
 // ---- events, upgrade authority, confirmation ----
 export type ClaimedEvent = {
   owner: PublicKey; position: PublicKey; expiry: PublicKey; seq: bigint; outcome: bigint; amount: bigint;

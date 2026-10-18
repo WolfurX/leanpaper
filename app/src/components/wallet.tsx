@@ -1,0 +1,218 @@
+// Wallet plumbing (SPEC 7.7): the owner (a fixture's pretend owner in dev), /api/positions polled while connected,
+// one build -> sign -> send path for every action, the header button and the Wallet sheet.
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { VersionedMessage, VersionedTransaction } from "@solana/web3.js";
+import { build, fixtureNow, positions, send, usePoll } from "../lib/api.ts";
+import type { BuildBody, PositionsResponse } from "../lib/api.ts";
+import { lean, trunc, usd, usdWhole } from "../lib/format.ts";
+import { Link } from "../main.tsx";
+import { Sheet, WalletListSheet } from "./sheets.tsx";
+
+const SITEKEY = "0x4AAAAAAFZd41H61bAfAIpf";
+
+declare global {
+  interface Window {
+    turnstile?: { render: (el: HTMLElement, o: { sitekey: string; callback: (token: string) => void }) => string; remove: (id: string) => void };
+  }
+}
+
+type Ctx = {
+  owner: string | null;
+  data: PositionsResponse | null;
+  refresh: () => void;
+  openList: () => void;
+  openWallet: () => void;
+};
+const WalletCtx = createContext<Ctx>({ owner: null, data: null, refresh: () => {}, openList: () => {}, openWallet: () => {} });
+export const useWalletData = () => useContext(WalletCtx);
+
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+
+/** The base64 message of /api/build, signed by the wallet, as the base64 transaction /api/send takes. */
+export function useSign(): (message: string) => Promise<string> {
+  const { signTransaction } = useWallet();
+  return useCallback(
+    async (message: string) => {
+      if (signTransaction === undefined) throw new Error("no wallet");
+      const signed = await signTransaction(new VersionedTransaction(VersionedMessage.deserialize(unb64(message))));
+      return b64(signed.serialize());
+    },
+    [signTransaction],
+  );
+}
+
+/** ok, or the name that keys the failure lines: a program error, WalletRejected, Unconfirmed or Other. */
+export type ActResult = { ok: true; signature: string; position: string | null } | { ok: false; error: string };
+export type Step = "build" | "sign" | "send";
+
+export function useAct(): (body: BuildBody, onStep?: (s: Step) => void, turnstileToken?: string) => Promise<ActResult> {
+  const sign = useSign();
+  return useCallback(
+    async (body: BuildBody, onStep: (s: Step) => void = () => {}, turnstileToken?: string): Promise<ActResult> => {
+      try {
+        onStep("build");
+        const built = await build(body);
+        if (!("message" in built)) return { ok: false, error: built.error ?? "Other" };
+        onStep("sign");
+        let signed: string;
+        try {
+          signed = await sign(built.message);
+        } catch (e) {
+          const err = e as { name?: string; message?: string } | null;
+          const rejected = err?.name === "WalletSignTransactionError" || /reject|denied|cancel/i.test(String(err?.message));
+          return { ok: false, error: rejected ? "WalletRejected" : "Other" };
+        }
+        onStep("send");
+        const sent = await send(signed, turnstileToken);
+        if (!("signature" in sent)) return { ok: false, error: sent.error ?? "Other" };
+        if (!sent.confirmed) return { ok: false, error: sent.error ?? (sent.err === undefined ? "Unconfirmed" : "Other") };
+        return { ok: true, signature: sent.signature, position: built.position };
+      } catch {
+        return { ok: false, error: "Other" };
+      }
+    },
+    [sign],
+  );
+}
+
+export function WalletData({ children }: { children: ReactNode }) {
+  const { publicKey } = useWallet();
+  const fx = fixtureNow();
+  const owner = fx !== null ? (fx.wallet?.owner ?? null) : (publicKey?.toBase58() ?? null);
+  const [n, setN] = useState(0);
+  const polled = usePoll(owner === null ? null : `${owner}:${n}`, () => positions(owner!), 15_000);
+  const [list, setList] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const value: Ctx = {
+    owner,
+    data: owner !== null && polled.data?.owner === owner ? polled.data : null,
+    refresh: () => setN((x) => x + 1),
+    openList: () => setList(true),
+    openWallet: () => setSheet(true),
+  };
+  return (
+    <WalletCtx.Provider value={value}>
+      {children}
+      <WalletListSheet open={list && owner === null} onClose={() => setList(false)} />
+      <WalletSheet open={sheet && owner !== null} onClose={() => setSheet(false)} />
+    </WalletCtx.Provider>
+  );
+}
+
+/** A middle-truncated identifier in two spans: `4xQ..9f`. */
+export function Trunc({ s }: { s: string }) {
+  const [head, tail] = trunc(s);
+  return (
+    <span className="trunc">
+      <span>{tail === "" ? head : `${head}..`}</span>
+      <span>{tail}</span>
+    </span>
+  );
+}
+
+export function HeaderWallet() {
+  const { owner, data, openList, openWallet } = useWalletData();
+  if (owner === null) {
+    return (
+      <button type="button" className="link" onClick={openList}>
+        Connect
+      </button>
+    );
+  }
+  const usdc = data === null ? null : BigInt(data.token.usdc);
+  return (
+    <button type="button" className="link" onClick={openWallet} aria-label="Wallet">
+      <Trunc s={owner} />
+      {usdc !== null && <span>&nbsp;{usdWhole(usdc - (usdc % 1_000_000n))}</span>}
+    </button>
+  );
+}
+
+function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { owner, data, refresh } = useWalletData();
+  const { disconnect } = useWallet();
+  const act = useAct();
+  const box = useRef<HTMLDivElement>(null);
+  const [round, setRound] = useState(0);
+  const [token, setToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<"take" | "faucet" | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
+  useEffect(() => {
+    if (!open || box.current === null || window.turnstile === undefined) return;
+    const id = window.turnstile.render(box.current, { sitekey: SITEKEY, callback: setToken });
+    return () => {
+      window.turnstile?.remove(id);
+      setToken(null);
+    };
+  }, [open, round]);
+
+  if (owner === null) return null;
+  const run = async (kind: "take" | "faucet") => {
+    setBusy(true);
+    setFailed(null);
+    const r =
+      kind === "take"
+        ? await act({ kind: "claim_rewards", owner, feePayer: "house" })
+        : await act({ kind: "faucet", owner, feePayer: "house", turnstileToken: token ?? undefined }, undefined, token ?? undefined);
+    setBusy(false);
+    if (kind === "faucet") setRound((x) => x + 1);
+    if (r.ok) refresh();
+    else setFailed(kind);
+  };
+  const copy = () => navigator.clipboard.writeText(owner).then(() => setCopied(true), () => setCopied(false));
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Wallet">
+      <div className="row">
+        <span className="id">{owner}</span>
+        <button type="button" className="link" onClick={copy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <div className="row">
+        <span>USDC</span>
+        <span>{data === null ? <span className="ph">$00.00</span> : usd(data.token.usdc)}</span>
+      </div>
+      <div className="row">
+        <span>LEAN {data === null ? "" : `${lean(data.token.lean)} · ${lean(data.token.staked)} staked`}</span>
+        <Link href="/stake" className="link" onClick={onClose}>
+          Stake
+        </Link>
+      </div>
+      <div className="row">
+        <span>Dividends {data === null ? "" : usd(data.token.pending)}</span>
+        <button type="button" className="link" disabled={busy || data === null || BigInt(data.token.pending) === 0n} onClick={() => run("take")}>
+          Take
+        </button>
+      </div>
+      <div ref={box} />
+      <button type="button" className="btn" disabled={busy || token === null} onClick={() => run("faucet")}>
+        Get 100 test USDC
+      </button>
+      {failed !== null && (
+        <p>
+          {failed === "take" ? "Couldn't take the dividends. Nothing was sent." : "Couldn't get test USDC. Nothing was sent."}{" "}
+          <button type="button" className="link" onClick={() => (failed === "take" ? run("take") : setFailed(null))}>
+            Try again
+          </button>
+        </p>
+      )}
+      <button
+        type="button"
+        className="btn-plain"
+        onClick={() => {
+          onClose();
+          disconnect().catch(() => {});
+        }}
+      >
+        Disconnect
+      </button>
+    </Sheet>
+  );
+}

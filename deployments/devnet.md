@@ -86,6 +86,7 @@ Vault: 100030 mock USDC
 - The six secrets are put (`FEE_PAYER_KEY`, `CRANK_KEY`, `VOL_AUTHORITY_KEY`, `HELIUS_API_KEY`, `TURNSTILE_SECRET`, `PYTH_API_KEY`; `wrangler secret list` shows exactly these). Published 2026-10-18 after Rook created the account's workers.dev subdomain `leanpaper` through the API (`PUT /accounts/{id}/workers/subdomain`): URL `https://leanpaper-api.leanpaper.workers.dev`, version `962d5fff-6bc0-47b8-848b-0f236259c6b6` (after the review fixes; the first published version was ca1726cd), the three crons registered (`0-14 8 * * *`, `15 8 * * *`, `*/5 * * * *`). The first M4 run on 2026-10-17 had stopped after the upload because the subdomain did not exist.
 - Every route and the scheduled handler ran from a local Node harness of the same `app` and `scheduled` code against real devnet, the real Helius RPC and the real KV namespace (not workerd, not the edge). The rows below say so where it matters.
 - Workers Free allows 10 ms CPU, so the Worker's own fit cannot run there; `send-checks.mjs` and `open-position.mjs` post the curve with the vol authority key through the same worker libs and refresh it under 30 s so the Worker's 45 s lazy fit never fires.
+- 2026-10-18, version `b3f93c8c-d386-4846-9099-6283d98e61e8` for M5: `/api/market` adds per-expiry `p_mid` (64 entries, null outside the band), `f_win_ppm` and `c_loss_ppm` and a top-level `params` (cutoff, curve and spot max ages, min stake, settle window); `/api/positions/:owner` and `/api/position/:id` add `net`, `p_side_ppm`, `spot_open`, `f_win_ppm`, `settle_price` and `settle_publish_time` on final expiries, `print` on every non-open row, `token.usdc`, `open_tx` on a live Position and `print` beside an ended record; `/api/build` returns `position` and an `error` name on a Simulation refusal; `/api/send` now returns an `error` name beside `detail` on a Simulation refusal and beside `err` on a failed confirm, a money-path response change for the M7 reviewer to see. Checked live the same day: `params.cutoff_s` 21600, `settle_window_s` 900, `f_win_ppm` 20000 on every expiry, `p_mid[36]` 236839 on 1792742400 equal to `/api/quote` j 36 while `listed` was empty (CurveStale), `token.usdc` 60000000 for the test wallet, `open_tx` on its seq 7 Position, and after a post_curve (3dsZ1p6vFsws1f2mcEij58ZXqhdiTy9azxY631NtXwubTwr1VzTHodrVhi5kLWQppV1HkhpsBQWxuKT5WP7iUD4Z) a build with `min_payout` 999999999 refused `Simulation` with `error` PayoutBelowMin and one with 0 returned `message`, `net` 3673157 and `position`.
 
 ## ! for Rizki
 
@@ -142,3 +143,54 @@ Vault: 100030 mock USDC
 
 - `DAYS=0 node scripts/open-position.mjs`: create_expiry 2026-10-18T08:00Z `4vbVHn9gBm11ZUXNhxH4drzHRJsNdzCGhdN99jpp6XM3` (signature 4anEVH1CeTpWCvezw1HnUzC5GhYXm9w7pVTSD71pr6Lo7ySXtUYtcdPMkc4kT2URNm7HWZjsaFmQYL9tHSZKb8nj), then the smile fit refused the 10-hour tenor (weighted rmse 2.79 vp against the 1.5 bound, SPEC 3.5 as designed): no curve, no positions; the 08:00 crank should record and settle an empty expiry.
 - `DAYS=1 node scripts/open-position.mjs`: the 2026-10-19T08:00Z expiry created, curve posted, one $10 position opened (q, Y, net equal pricing.ts; 44 quote samples, 0 mismatches). First settlement with a position at stake: 2026-10-19 08:00 UTC.
+
+## Pages
+
+- 2026-10-18, project `leanpaper` on the personal account, production branch `main`, URL https://leanpaper.pages.dev (first deployment `https://d0110aff.leanpaper.pages.dev`, 4 files: index.html, the JS and CSS bundles, favicon.svg). `wrangler@4 pages project create` (4.151.1) now delegates to the Workers-based Pages and failed with nothing created; the project was created on Cloudflare Pages with `--force`, as wrangler's own notice says, which assigned leanpaper.pages.dev (the Worker's APP_ORIGIN and the Turnstile hostname). Deploys are `cd app && npm run build && bin/cf personal npx wrangler@4 pages deploy dist --project-name leanpaper --branch main --commit-dirty=true`, no `--force`.
+- No `_redirects`: with no 404.html in the build, Pages serves index.html for unknown paths (`/positions` and `/p/:id` answer 200 text/html).
+- 2026-10-18, after the M5 review fixes: Worker version `0737b796-34cd-487a-907a-4c61e80824b8` (positions `net` once, `refuse` with an error slot), Pages production deployment `69568b86` on branch `main` (the repo branch is `master`, so `pages deploy` needs `--branch main` or it lands as a preview alias; `af8c5453` was such a preview), bundle `index-B1zKhRWt.js`. Fixes: selectable addresses on How, `worst50.json` (an Ended group of exactly 50), the copy gate no longer skips `bet.tsx`, `open()` returns while the quote is not fresh and the fix buttons disable, the position rows join stake and payout with the arrow character.
+
+## M5 checks
+
+`got | expected | status`. The app's numbers come from `/api/quote` and `/api/build` only; `scripts/quote-checks.mjs` compares them with the program's simulation, `scripts/shot.sh` takes the screenshots and runs the brave-eval and grep gates.
+
+| check | got | expected | status |
+|---|---|---|---|
+| (A) 50 random sentences: screen net (`usd(quote.net)`) and micro-USDC net against `/api/build`'s simulated Position | 50 of 50 equal (27 on 1792396800, 23 on 1792742400, stakes 2.18 to 59.83 USDC, tolerance 0.5, 1 or 2%) | equal | ok |
+| (A) the shown min_payout floor sent to `/api/build` | 50 of 50 built a message; every floor a cent multiple at or under net | accepted | ok |
+| (B) 20 random (date, side, strike) triples: integer max_stake | 20 of 20 passed the caps and stopped only at the token transfer (InsufficientFunds: the test wallet holds 60 USDC, max_stake 116.57 to 932.35 USDC; open.rs runs the caps before the transfer) | admitted by the caps | ok |
+| (B) max_stake + 1 micro-USDC | 20 of 20 refused with TicketCap (6014) | a cap error 6014 to 6017 | ok |
+| (B) the 1,900 USDC bucket variant of SPEC 8 M5 | not run: no devnet wallet can hold it (faucet 100 USDC a day) | C2 binds | carried to M7: cover the `[C 19]` figure with a litesvm simulation against a pre-filled bucket |
+| (C) every listed strike at min_stake | 0 failing of 58 (12 Above and 12 Below on 1792396800, 17 and 17 on 1792742400) | 0 | ok |
+| race guard (push publish_time and curve_ts read before and after each item) | 2 retries (the Worker answered from a spot one push older), 0 raced | 0 raced | ok |
+| computed font-size of input, textarea, select at 360 x 780 | 16 px minimum over 4 fields with the strike, date, amount and confirm sheets open; 16 px on /stake | >= 16 | ok |
+| worst fixture at 320 x 780 and 390 x 844 on /, /positions, /p/<worst id>, /stake, /how | scrollWidth - clientWidth 0, largest rect right equal to the width, 0 clipped overflow:hidden boxes at root 32 px | 0, at most the width, 0 | ok |
+| tap targets at 390 on /, /positions, /p/<open id>, /stake, /how | 0 buttons or links under 44 x 44 | 0 | ok |
+| computed contrast on the ground | muted text 4.85, input border 3.33, primary button 6.16 | >= 4.5, >= 3, >= 4.5 | ok |
+| SPEC 7.11 pre-flight greps and the copy greps over app/src, app/index.html, app/public | 0 for dashes, maximum-scale or user-scalable, 100vh, userAgent or ontouchstart or maxTouchPoints, the worst fixture param, outline none, word-break break-all, transition all, bet or trade or odds, guaranteed or safe | 0 | ok |
+| screenshots at 390, 1280, 320 | 98 PNGs: the 12 Bet states (live, spot stale, stale, keeper, paused, closed, off band, over max, no wallet, loading, empty, the live API), the 10 Position states of live.json and the worst one, Positions, Stake and How in live, empty and worst, and the 7 sheets; viewed | every 7.2 and 7.5 state | ok |
+| `npm run typecheck`, `npm test`, `npm run build` in app | pass, 4 format tests, one 631 kB bundle with no fixture in it | pass | ok |
+| `npm run typecheck`, `npm test` in worker | pass, 78 tests (4 new for errorName) | pass | ok |
+| Pages deploy | https://leanpaper.pages.dev serves the app; `/favicon.svg` 200 image/svg+xml; `/positions` 200 text/html; the Worker's CORS answers that origin | serves | ok |
+| the deployed app on the live API | chance-paused line with a strike in the sentence while the curve is stale, `BTC $81,144.23 · Pyth · 191 s ago` | 7.2 stale state | ok |
+| How numbers against `/api/house` in the same minute | vault $100,040.00 and 100040000000; fee payer 5.969726 SOL and 5969726400 lamports | equal | ok |
+| Turnstile faucet in a browser | headless browsers fail the widget | a human solve on leanpaper.pages.dev | pending a human Turnstile solve |
+| won, lost, refunded from KV claim records | fixture records only (no settlement yet) | real records | pending the first settlement (M6) |
+| motion and touch | verified from code only | a phone recording | pending Rizki's phone |
+
+### Run 2026-10-17T23:34Z (by hand)
+
+- `node scripts/quote-checks.mjs`, a sending run: it posts the curve from the vol authority (like `open-position.mjs`) so `/api/build` never needs the Worker's own fit on Workers Free. CLAUDE.md lists it as the fourth sending script (Rook, 2026-10-18). Expiry 1792310400 skipped (curve not postable: weighted rmse 3.30 vp > 1.5). 15 post_curve sends from the vol authority, 75,000 lamports: 38wSoLkKF1Ng4Y6en8rwfwA7xrP1Bp3RjQZtPyMUYujr79TPfs9YVjbNjuJ4xA8jnKVQWrm7LY4AoBy72a4uofMP, T2YiFgcshf3Rep85RCm5SYohgBcEagpRMNR1AMbyichUVw13N1z5V8FGjYh2mNN5SvazGveGBuX8pNGnyMwTDug, 236YuLjhKDTZNkVXJrtxkdAEKgt42V1mfdVss8R5kD637S6eWmErZjHNPWLRdPH8dqkBuS4HZYc1WrhaJqNYuP2C, 4ofjWijDZf55hwxyru6uM7uzGaqsX26zSWXHetUb2jL9nPN8FNPRt5XgHW66jqJAwLXvtPyYhRSFQ9FJpcKkRZCP, 4fQpdk9CjchoCgMJ6XTJv5k4oS33MzrSeh9u5TLv5F1LGayi9pjUKunkQ1esxQsrz7nT4XhnrQho22hUQ5Cntavw, 35mzawx7nM2rorELG19NzSbXN9bce6pM9GmHygfz5yMV8WiczW35R4LqBvT3eNpLf9g6p4y8BbwQZwcMpYnXnLcf, CvaJxC1WtyeVCiGXRbreVYm5N563BGnF2xrVUuDhvECVz9PCWAsAYSqNnhHRhVNDm1WYdp4R5tBpYR9icCJzVXn, 4Xiw7bQ324kHDqSF7W3m6hJH3uSyyXrYENcefe7tg8JN9dLNNY2bEP4yWV13fJHfFCHU5kaLbz7Y2JrqNjUpKSyn, 3xZfVT5yUunAReJ3diPhUKyT64f3J5LsoDnApMQWXCnzfe6w2EprJF8xpRnQRGsQPqKLQeHxtLvgJwGgzBDfQAi6, DayBugQhTJ5XmrLyc57P2MXns2ftNGuZHCA3qSXUuxfetQ43oCKf2uKk5qC5poyRogKRLZ8DmjzGq5tS214aZ7N, mnfEgyCvjF1KfrFuE6udncEV1bqpFxjijGi3dL78epv3j54h4bsD3jgr1mJeF9PjozYkYgwsK4exerCm4FLKJhU, 2bb1grUf1zmxNUhMgSdZvswkRAL67gyS4sG51QXhje42CJQ7nj6eo4HG17xd2kERGmoLeTDy8T92J1bdDSCbm3Gu, PvAQQmamPizSNV8NVupk8wecrCGkKeQMSANixJwscrkrhSsLdp4D3Nk1BhpxiEsWq4uWJNMmdQY8iBjhjDG1nfp, 5XqgtyWro1SqGL8N8zAVy1XsSgU9DBTgV4UVmwQJrXbgn6c3wrExGjqJ8m9mpkLcPSEhS5oSPyfH1fzFM4172Gaf, 3tNyWvpR1gAKyt88zPSRXsABGXFet6FX2E8Vfa2aG4rnA7oFWrgFPUMvcbWbdrAZNq6oyavJxNJg3wgy6nyiQzKA. No open_position was sent: every open was a `/api/build` or `simulateTransaction` simulation. Exit 0, 244 ok rows, 0 mismatches.
+
+## M6 soak plan (written 2026-10-18 by Rook; one row per calendar day, filled as it happens)
+
+The crons run on the Free plan: the record, settle, void, claim, close and sweep passes need no fit, so they run; only the `*/5` fit fails (10 ms CPU) until Workers Paid. Each day's check: `print:*` recorded inside [08:00, 08:15] UTC, `settle_expiry` landed by 08:15:33 or the next `*/5` pass, every claim cranked, `node scripts/check-invariants.mjs` true at a sampled block, Positions shows the result states, crank balance above the reserve, no low line.
+
+| day (UTC) | expiry | positions | what is tested | result |
+|---|---|---|---|---|
+| 2026-10-18 | 1792310400 (created, no curve: the 10 h fit was refused) | 0 | the record and settle passes on an empty expiry, close_expiry rent return | |
+| 2026-10-19 | 1792396800 | 1 ($10 Above 81,750) | the first real settlement, a Won or Lost claim with LEAN, the claim indexer, I1 to I3 and I13 | |
+| 2026-10-20 | to open | | the `0-14 8` trigger removed before 07:40 UTC, a visitor's `POST /api/crank` at about 08:07 records, the 08:15:33 settle | |
+| 2026-10-21 | to open | | `CRANK_RECORD_PAUSED=1` from before 08:00: the 08:15:33 void, every position Refunded | |
+| 2026-10-22 | to open | | `CRANK_CLAIM_PAUSED=1`: one position left unclaimed shows `Sending to your wallet` and the owner's claim through `/api/send` lands | |
+| 2026-10-23 | 1792742400 | 21 | the five-claim batches, Claimed events equal the records | |

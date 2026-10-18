@@ -61,6 +61,10 @@ function row(key: PublicKey, p: Position, e: Expiry, core: Core, print: unknown)
     stake: p.stake,
     payout: p.payout,
     q_ppm: p.qPpm,
+    p_side_ppm: p.pSidePpm,
+    spot_open: p.spotOpen,
+    f_win_ppm: e.fWinPpm,
+    net: p.payout - feeWinI(e.fWinPpm, p.payout, p.stake),
     opened_ts: p.openedTs,
   };
   if (e.status === STATUS_OPEN) {
@@ -68,11 +72,12 @@ function row(key: PublicKey, p: Position, e: Expiry, core: Core, print: unknown)
     const settling = BigInt(Math.floor(Date.now() / 1000)) >= e.ts;
     return { ...base, state: settling ? "settling" : "open", print: settling ? print : undefined, p_mid: typeof t === "string" ? null : lerp(e.mid, t) };
   }
-  if (e.status === STATUS_VOIDED) return { ...base, state: "refunded", amount: p.stake };
+  const final = { ...base, print, settle_price: e.settlePrice, settle_publish_time: e.settlePublishTime };
+  if (e.status === STATUS_VOIDED) return { ...final, state: "refunded", amount: p.stake };
   const won = p.side === 0n ? e.iStar > p.strikeIdx : e.iStar <= p.strikeIdx;
   return won
-    ? { ...base, state: "won", net: p.payout - feeWinI(e.fWinPpm, p.payout, p.stake) }
-    : { ...base, state: "lost", mint: mintI(e.rateE, p.basis) };
+    ? { ...final, state: "won" }
+    : { ...final, state: "lost", mint: mintI(e.rateE, p.basis) };
 }
 
 positions.get("/api/positions/:owner", async (c) => {
@@ -85,11 +90,11 @@ positions.get("/api/positions/:owner", async (c) => {
   const conn = rpc(c.env);
   const program = programFor(conn);
   const lean = ata(owner, pda.lean(), TOKEN_2022);
-  const [core, mine, ended, [userInfo, stakeInfo, leanInfo]] = await Promise.all([
+  const [core, mine, ended, [userInfo, stakeInfo, leanInfo, usdcInfo]] = await Promise.all([
     loadCore(conn),
     listAccounts(conn, program, "position", decodePosition, [{ memcmp: { offset: 8, bytes: owner.toBase58() } }]),
     listClaims(c.env.LOG, owner.toBase58()),
-    conn.getMultipleAccountsInfo([pda.user(owner), pda.stake(owner), lean]),
+    conn.getMultipleAccountsInfo([pda.user(owner), pda.stake(owner), lean, ata(owner, pda.musdc())]),
   ]);
   const expiryKeys = [...new Set(mine.map((m) => m.account.expiry.toBase58()))].map((k) => new PublicKey(k));
   const infos = expiryKeys.length === 0 ? [] : await conn.getMultipleAccountsInfo(expiryKeys);
@@ -121,6 +126,7 @@ positions.get("/api/positions/:owner", async (c) => {
       lean: leanBalance,
       staked: stake?.amount ?? 0n,
       pending: stake === null ? 0n : sync(stake.amount, core.pool.accRewardPerToken, stake.accSnapshot, stake.pending)[0],
+      usdc: usdcInfo === null ? 0n : usdcInfo.data.readBigUInt64LE(64),
     },
   });
 });
@@ -142,11 +148,13 @@ positions.get("/api/position/:id", async (c) => {
     } catch {
       return reply({ error: "no such position" }, 404);
     }
-    const [core, ex] = await Promise.all([loadCore(conn), conn.getAccountInfo(p.expiry)]);
+    const [core, ex, sigs] = await Promise.all([loadCore(conn), conn.getAccountInfo(p.expiry), conn.getSignaturesForAddress(key, { limit: 10 })]);
     if (ex === null) return reply({ error: "no such position" }, 404);
     const e = decodeExpiry(program, ex.data);
-    return reply({ position: row(key, p, e, core, await getPrint(c.env.LOG, Number(e.ts))) });
+    const openTx = sigs.length === 0 ? null : sigs[sigs.length - 1].signature;
+    return reply({ position: { ...row(key, p, e, core, await getPrint(c.env.LOG, Number(e.ts))), open_tx: openTx } });
   }
   const record = (await getClaim(c.env.LOG, key.toBase58())) ?? (await backfill(c.env, conn, key));
-  return record === null ? reply({ error: "no such position" }, 404) : reply({ ended: record });
+  if (record === null) return reply({ error: "no such position" }, 404);
+  return reply({ ended: record, print: record.expiry_ts === null ? null : await getPrint(c.env.LOG, Number(record.expiry_ts)) });
 });

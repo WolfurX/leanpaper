@@ -11,3 +11,4 @@ test-ledger/
 spike/lazer/crate/
 spike/**/dist*/
 spike/anchor/probe18/*.so
+app/shots/

@@ -1,0 +1,396 @@
+// The Bet screen (SPEC 7.2 to 7.4): the sentence over /api/market and /api/quote, the state table of 7.2 in priority
+// order, the confirm flow through /api/build and /api/send, and one failure line per program error.
+import { useEffect, useRef, useState } from "react";
+import { fixtureNow, history as getHistory, market as getMarket, quote as getQuote, useNow, usePoll } from "../lib/api.ts";
+import type { ExpiryRow, History, Market, Side } from "../lib/api.ts";
+import { age, dateShort, multiple, old, pct, price, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
+import { Chart } from "../components/chart.tsx";
+import { Sentence } from "../components/sentence.tsx";
+import { AmountSheet, ConfirmSheet, DateSheet, InfoSheet, StrikeSheet } from "../components/sheets.tsx";
+import type { ConfirmStep, DateRowView, Failure } from "../components/sheets.tsx";
+import { useAct, useWalletData } from "../components/wallet.tsx";
+import { navigate } from "../main.tsx";
+
+const PPM = 1_000_000n;
+const TOLS = [5_000, 10_000, 20_000];
+const DAY = 86_400;
+
+/** Listed strikes for the side, else every j the market prices: a stale curve lists nothing but still prices. */
+function candidates(e: ExpiryRow, side: Side): number[] {
+  if (e.listed[side].length > 0) return e.listed[side];
+  return e.p_mid.flatMap((p, j) => (p === null ? [] : [j]));
+}
+const pSideOf = (pMid: string, side: Side) => (side === "Above" ? BigInt(pMid) : PPM - BigInt(pMid));
+const strikeOf = (e: ExpiryRow, j: number) => BigInt(e.base) + BigInt(j) * BigInt(e.step);
+const dist = (a: bigint, b: bigint) => (a > b ? a - b : b - a);
+
+function closest(list: number[], score: (j: number) => bigint): number | null {
+  let best: number | null = null;
+  for (const j of list) if (best === null || score(j) < score(best)) best = j;
+  return best;
+}
+/** The candidate whose chance on this side is nearest 25%. */
+const defaultJ = (e: ExpiryRow, side: Side) => closest(candidates(e, side), (j) => dist(pSideOf(e.p_mid[j]!, side), 250_000n));
+/** The candidate on this ladder nearest the strike k. */
+const jFor = (e: ExpiryRow, side: Side, k: bigint) => closest(candidates(e, side), (j) => dist(strikeOf(e, j), k));
+
+function savedStake(): bigint {
+  try {
+    const v = localStorage.getItem("stake");
+    if (v !== null && /^\d+$/.test(v) && BigInt(v) > 0n) return BigInt(v);
+  } catch {
+    // storage blocked: the default stands
+  }
+  return 10_000_000n;
+}
+
+function useDebounced<T>(v: T, ms: number): T {
+  const [d, setD] = useState(v);
+  useEffect(() => {
+    const id = setTimeout(() => setD(v), ms);
+    return () => clearTimeout(id);
+  }, [v, ms]);
+  return d;
+}
+
+type View = { line: string | null; label: string; disabled: boolean; dim: boolean; onClick?: () => void };
+
+export function Bet() {
+  const fx = fixtureNow();
+  const { owner, data: mine, refresh, openList, openWallet } = useWalletData();
+  const act = useAct();
+  const now = useNow();
+  const [mkt, setMkt] = useState<{ m: Market; at: number } | null>(null);
+  const [hist, setHist] = useState<History | null>(null);
+  const [dateTs, setDateTs] = useState<string | null>(null);
+  const [side, setSide] = useState<Side>("Above");
+  const [j, setJ] = useState<number | null>(null);
+  const [stake, setStake] = useState<bigint>(() => (fx?.stake !== undefined ? BigInt(fx.stake) : savedStake()));
+  const [tol, setTol] = useState(10_000);
+  const [nonce, setNonce] = useState(0);
+  const [flash, setFlash] = useState(false);
+  const [sheet, setSheet] = useState<null | "strike" | "date" | "amount" | "confirm" | "info">(null);
+  const [step, setStep] = useState<ConfirmStep>("idle");
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [dateQuotes, setDateQuotes] = useState<Record<string, Awaited<ReturnType<typeof getQuote>>>>({});
+  const dateRef = useRef(dateTs);
+  dateRef.current = dateTs;
+
+  // The first read never fits (it works without Workers Paid); every 30 s after it asks for the chosen date.
+  useEffect(() => {
+    let live = true;
+    const run = (expiry?: string) => getMarket(expiry).then((m) => live && setMkt({ m, at: Date.now() }), () => {});
+    run();
+    const id = setInterval(() => run(dateRef.current ?? undefined), 30_000);
+    getHistory().then((h) => live && setHist(h), () => {});
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, []);
+  useEffect(() => {
+    if (fx !== null) return;
+    try {
+      localStorage.setItem("stake", String(stake));
+    } catch {
+      // storage blocked: the amount is not remembered
+    }
+  }, [stake]);
+
+  const m = mkt?.m ?? null;
+  const exp = m?.expiries.find((e) => e.ts === dateTs) ?? null;
+  const cands = exp === null ? [] : candidates(exp, side);
+  const K = exp !== null && j !== null ? strikeOf(exp, j) : null;
+
+  // Defaults: the first date at least 5 days out that prices anything, the strike nearest 25% on that side.
+  useEffect(() => {
+    if (m === null || dateTs !== null) return;
+    const nowS = Date.now() / 1000;
+    const priced = m.expiries.filter((e) => candidates(e, "Above").length > 0);
+    const e = priced.find((x) => Number(x.ts) - nowS >= 5 * DAY) ?? priced[priced.length - 1] ?? m.expiries[0];
+    if (e === undefined) return;
+    setDateTs(e.ts);
+    setJ(fx?.j ?? defaultJ(e, "Above"));
+  }, [m, dateTs]);
+
+  // A strike that leaves the listed set snaps to the nearest listed one and the control flashes once.
+  useEffect(() => {
+    if (exp === null) return;
+    if (j === null) {
+      const d = defaultJ(exp, side);
+      if (d !== null) setJ(d);
+      return;
+    }
+    if (cands.length === 0 || cands.includes(j)) return;
+    setJ(closest(cands, (c) => BigInt(Math.abs(c - j))));
+    if (exp.listed[side].length > 0) setFlash(true);
+  }, [exp, side, j]);
+  useEffect(() => {
+    if (!flash) return;
+    const id = setTimeout(() => setFlash(false), 1200);
+    return () => clearTimeout(id);
+  }, [flash]);
+
+  const qKey = dateTs !== null && j !== null ? `${dateTs}|${side}|${j}|${stake}|${tol}|${nonce}` : null;
+  const dKey = useDebounced(qKey, 250);
+  const polled = usePoll(
+    dKey,
+    () => {
+      const [expiry, s, jj, st, t] = dKey!.split("|");
+      return getQuote({ expiry, side: s as Side, j: Number(jj), stake: st, tolPpm: Number(t) });
+    },
+    5_000,
+  );
+  const q = polled.data;
+  const fresh = q !== null && polled.key === qKey;
+
+  const pickDate = (ts: string) => {
+    const e = m?.expiries.find((x) => x.ts === ts);
+    if (e === undefined) return;
+    setDateTs(ts);
+    setJ(K === null ? defaultJ(e, side) : jFor(e, side, K));
+  };
+  // A date inside its cutoff moves the sentence to the next open date.
+  useEffect(() => {
+    if (!fresh || q.reason !== "EntryClosed" || m === null || dateTs === null) return;
+    const next = m.expiries.find((e) => Number(e.ts) > Number(dateTs) && candidates(e, side).length > 0);
+    if (next !== undefined) pickDate(next.ts);
+  }, [fresh, q]);
+
+  // One quote per date at the current strike while the date sheet is open.
+  useEffect(() => {
+    if (sheet !== "date" || m === null) return;
+    let live = true;
+    setDateQuotes({});
+    for (const e of m.expiries.slice(0, 5)) {
+      const jj = K === null ? defaultJ(e, side) : jFor(e, side, K);
+      if (jj === null) continue;
+      getQuote({ expiry: e.ts, side, j: jj, stake: String(stake), tolPpm: tol }).then((x) => live && setDateQuotes((d) => ({ ...d, [e.ts]: x })), () => {});
+    }
+    return () => {
+      live = false;
+    };
+  }, [sheet, m, side, K, stake]);
+
+  const P = m?.params ?? null;
+  const elapsed = (at: number) => Math.max(0, now - at) / 1000;
+  const sp = q !== null ? { s: q.spot, at: polled.fetchedAt } : mkt !== null ? { s: mkt.m.spot, at: mkt.at } : null;
+  const spotAge = sp === null ? null : sp.s.age_s + elapsed(sp.at);
+  const curveAge =
+    q !== null && fresh ? (q.curve_age_s === null ? null : Number(q.curve_age_s) + elapsed(polled.fetchedAt))
+    : exp !== null && exp.curve_age_s !== null && mkt !== null ? Number(exp.curve_age_s) + elapsed(mkt.at)
+    : null;
+  const maxStake = q?.max_stake === undefined ? null : BigInt(q.max_stake);
+  const minStake = P === null ? 1_000_000n : BigInt(P.min_stake);
+
+  const confirm = () => {
+    setFailure(null);
+    setStep("idle");
+    setSheet("confirm");
+  };
+  const fail = (error: string): Failure => {
+    const to = (s: typeof sheet) => () => {
+      setFailure(null);
+      setSheet(s);
+    };
+    const retry = { label: "Try again", run: () => void open() };
+    switch (error) {
+      case "PayoutBelowMin":
+        return { line: "The price moved past your limit. Nothing was opened.", fix: { label: "See the new payout", run: () => (setFailure(null), setNonce((n) => n + 1)) } };
+      case "ExpiryCapReached":
+      case "PoolCap":
+        return { line: "This date is full on this side right now. Try a smaller amount or another date.", fix: { label: "Change amount", run: to("amount") } };
+      case "BucketFull":
+        return { line: "This price is full on this side right now. Try the next strike.", fix: { label: "Change price", run: to("strike") } };
+      case "TicketCap": {
+        const cap = ((maxStake ?? 0n) / 10_000n) * 10_000n;
+        return { line: `Max ${usdFloor(cap)} for this one right now.`, fix: { label: `Use ${usdFloor(cap)}`, run: () => (setFailure(null), setStake(cap)) } };
+      }
+      case "CurveStale":
+      case "OddsPaused":
+        return { line: "Chance is paused. Nothing was opened.", fix: retry };
+      case "SpotStale":
+      case "SpotConfWide":
+        return { line: "The BTC price was too old. Nothing was opened.", fix: retry };
+      case "EntryClosed":
+        return {
+          line: `This date closed for new positions at ${dateTs === null || P === null ? "" : timeLocal(Number(dateTs) - Number(P.cutoff_s))}.`,
+          fix: { label: "Pick another date", run: to("date") },
+        };
+      case "OutsideBand":
+      case "OutsideLadder":
+      case "EnvelopeFail":
+        return { line: "This price is not offered right now.", fix: { label: "Change price", run: to("strike") } };
+      case "StakeTooSmall":
+        return { line: `Minimum ${usdWhole(minStake)}.`, fix: { label: `Use ${usdWhole(minStake)}`, run: () => (setFailure(null), setStake(minStake)) } };
+      case "InsufficientFunds":
+        return { line: "Not enough USDC in your wallet.", fix: { label: "Get test USDC", run: () => (setFailure(null), setSheet(null), openWallet()) } };
+      case "Paused":
+        return { line: "Opening is paused. Your open positions still settle.", fix: null };
+      case "WalletRejected":
+        return { line: "You cancelled in your wallet. Nothing was opened.", fix: retry };
+      case "Unconfirmed":
+        return { line: "Couldn't confirm the transaction. Check Positions before trying again.", fix: { label: "Open Positions", run: () => navigate("/positions") } };
+      default:
+        return { line: "Couldn't open this position. Nothing was opened.", fix: retry };
+    }
+  };
+  async function open() {
+    if (!fresh) return;
+    if (owner === null || dateTs === null || j === null || q?.min_payout === undefined) return;
+    setFailure(null);
+    const r = await act(
+      { kind: "open", owner, feePayer: "house", args: { expiry: dateTs, side, strike_idx: j, stake: String(stake), min_payout: q.min_payout } },
+      setStep,
+    );
+    if (!r.ok) {
+      setStep("idle");
+      setFailure(fail(r.error));
+      return;
+    }
+    setStep("done");
+    refresh();
+    setTimeout(() => navigate(`/p/${r.position}`), 600);
+  }
+
+  // The 7.2 state table, first match wins.
+  const putIn = `Sign and put in ${usdWhole(stake)}`;
+  const oddsPaused = q?.reason === "OddsPaused" || exp?.odds_paused === true;
+  let v: View;
+  if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false };
+  else if (q?.reason === "Paused") v = { line: "Opening is paused. Open positions still settle.", label: putIn, disabled: true, dim: false };
+  else if (spotAge !== null && P.spot_max_age_s !== null && spotAge > Number(P.spot_max_age_s)) {
+    v = { line: `BTC price is ${old(spotAge)}. Waiting for a fresh one.`, label: "Waiting for a fresh price", disabled: true, dim: true };
+  } else if (j === null || oddsPaused || q?.reason === "CurveStale" || curveAge === null || curveAge > Number(P.curve_max_age_s)) {
+    const line = oddsPaused
+      ? "Chance paused by the keeper."
+      : curveAge === null
+        ? "Chance paused: no options feed for this date yet."
+        : `Chance paused: the options feed is ${old(curveAge)}.`;
+    v = { line, label: putIn, disabled: true, dim: true };
+  } else if (q?.reason === "EntryClosed") v = { line: null, label: putIn, disabled: true, dim: false };
+  else if (owner === null) v = { line: null, label: putIn, disabled: false, dim: false, onClick: openList };
+  else if (mine !== null && BigInt(mine.token.usdc) === 0n) v = { line: null, label: "Get 100 test USDC", disabled: false, dim: false, onClick: openWallet };
+  else if ((maxStake !== null && stake > maxStake) || q?.reason === "TicketCap") {
+    v = { line: `Max ${usdFloor(maxStake ?? 0n)} for this one right now.`, label: putIn, disabled: true, dim: false };
+  } else if (q !== null && !q.listed) v = { line: fail(q.reason ?? "").line, label: putIn, disabled: true, dim: false };
+  else v = { line: null, label: putIn, disabled: !fresh, dim: false, onClick: confirm };
+
+  const dateRows: DateRowView[] = (m?.expiries.slice(0, 5) ?? []).map((e) => {
+    const jj = K === null ? defaultJ(e, side) : jFor(e, side, K);
+    const dq = dateQuotes[e.ts];
+    const here = jj === null ? null : strikeOf(e, jj);
+    const closed = dq?.reason === "EntryClosed";
+    return {
+      ts: e.ts,
+      label: `${dateShort(e.ts)} · ${timeLocal(e.ts)}`,
+      chance: dq?.p_mid === undefined ? null : pct(pSideOf(dq.p_mid, side)),
+      mult: dq?.net === undefined ? null : multiple(dq.net, stake),
+      from: here !== null && K !== null && here !== K ? `from ${price(here)}` : null,
+      closed,
+      disabled: jj === null || closed,
+    };
+  });
+
+  return (
+    <>
+      <main className="bet">
+        <Sentence
+          side={side}
+          strike={K}
+          dateTs={dateTs}
+          stake={stake}
+          quote={q}
+          loading={!fresh}
+          fWinPpm={exp?.f_win_ppm ?? null}
+          flash={flash}
+          dim={v.dim}
+          onSide={() => {
+            const next: Side = side === "Above" ? "Below" : "Above";
+            setSide(next);
+            setJ(exp === null ? null : defaultJ(exp, next));
+          }}
+          onStrike={() => setSheet("strike")}
+          onDate={() => setSheet("date")}
+          onAmount={() => setSheet("amount")}
+          onInfo={() => setSheet("info")}
+        />
+        {v.line !== null && <p>{v.line}</p>}
+        <Chart
+          history={hist}
+          strike={K}
+          endTs={dateTs}
+          side={side}
+          pays={q?.net === undefined ? null : `Pays ${usd(q.net)}`}
+          lose={`Lose ${usdWhole(stake)}`}
+        />
+      </main>
+      <div className="bottom">
+        <p className="muted">
+          {sp === null || spotAge === null ? <span className="ph">BTC $00,000 · Pyth · 000 s ago</span> : `BTC ${price(sp.s.price)} · Pyth · ${age(spotAge)}`}
+        </p>
+        <button type="button" className="btn" disabled={v.disabled} onClick={v.onClick}>
+          {v.label}
+        </button>
+      </div>
+      <StrikeSheet
+        open={sheet === "strike"}
+        onClose={() => setSheet(null)}
+        spot={sp?.s.price ?? null}
+        candidates={cands}
+        j={j}
+        strikeOf={(jj) => (exp === null ? 0n : strikeOf(exp, jj))}
+        chanceOf={(jj) => {
+          const pm = exp?.p_mid[jj];
+          return pm === undefined || pm === null ? null : String(pSideOf(pm, side));
+        }}
+        multiple={fresh && q.net !== undefined ? multiple(q.net, stake) : null}
+        step={exp?.step ?? null}
+        onPick={setJ}
+      />
+      <DateSheet open={sheet === "date"} onClose={() => setSheet(null)} rows={dateRows} current={dateTs} cutoffS={P?.cutoff_s ?? null} onPick={pickDate} />
+      <AmountSheet
+        open={sheet === "amount"}
+        onClose={() => setSheet(null)}
+        stake={stake}
+        onStake={setStake}
+        maxStake={q?.max_stake ?? null}
+        usdc={mine?.token.usdc ?? null}
+        minStake={P?.min_stake ?? null}
+      />
+      {exp !== null && K !== null && P !== null && (
+        <>
+          <ConfirmSheet
+            open={sheet === "confirm"}
+            onClose={() => setSheet(null)}
+            side={side}
+            strike={K}
+            ts={exp.ts}
+            stake={stake}
+            quote={fresh ? q : null}
+            fWinPpm={exp.f_win_ppm}
+            settleWindowS={P.settle_window_s}
+            tol={tol}
+            tols={TOLS}
+            onTol={setTol}
+            step={step}
+            onSign={() => void open()}
+            failure={failure}
+          />
+          <InfoSheet
+            open={sheet === "info"}
+            onClose={() => setSheet(null)}
+            ts={exp.ts}
+            curveAge={curveAge}
+            pSide={q?.p_mid === undefined ? null : pSideOf(q.p_mid, side)}
+            q={q?.q ?? null}
+            spotMaxAgeS={P.spot_max_age_s}
+            fWinPpm={exp.f_win_ppm}
+            cLossPpm={exp.c_loss_ppm}
+            mintIfLost={q?.mint_if_lost ?? null}
+          />
+        </>
+      )}
+    </>
+  );
+}

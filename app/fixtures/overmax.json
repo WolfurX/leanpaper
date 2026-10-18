@@ -1,0 +1,17 @@
+{
+ "base": "live",
+ "stake": "300000000",
+ "quote": {
+  "listed": false,
+  "reason": "TicketCap",
+  "max_stake": "278623000",
+  "y": "1076812634",
+  "fee_win": "15536253",
+  "net": "1061276381",
+  "band_edge": "26920317",
+  "carve_if_lost": "6000300",
+  "b": "32920617",
+  "mint_if_lost": "3292061700",
+  "min_payout": "1050660000"
+ }
+}

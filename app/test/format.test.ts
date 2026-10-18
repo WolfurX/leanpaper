@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { age, countdown, hourUtc, lean, multiple, pct, price, signedPct, timeUtc, trunc, usd, usdFloor, usdWhole } from "../src/lib/format.ts";
+
+// Expected strings are the SPEC 7.2 and 7.3 figures ([C 4], [C 19]), not re-runs of the code.
+test("amounts round to the cent where shown and floor where they bound", () => {
+  assert.equal(usd(35372975n), "$35.37");
+  assert.equal(usd(517816n), "$0.52");
+  assert.equal(usd(35890791n), "$35.89");
+  assert.equal(usd(35019245n), "$35.02");
+  assert.equal(usdFloor(35019245n), "$35.01");
+  assert.equal(usdFloor(35010000n), "$35.01");
+  assert.equal(usdFloor(278623000n), "$278.62");
+  assert.equal(usdWhole(10000000n), "$10");
+});
+
+test("chances, prices, moves and multiples read as in the sentence", () => {
+  assert.equal(pct(253600, 1), "25.4%");
+  assert.equal(pct(278600), "28%");
+  assert.equal(price(8147000000000n), "$81,470");
+  assert.equal(price(8451233000000n), "$84,512.33");
+  assert.equal(signedPct(8400000000000n, 8147000000000n), "+3.1%");
+  assert.equal(multiple(35372975n, 10000000n), "3.54x");
+  assert.equal(lean(110000000n), "110");
+});
+
+test("ages, countdowns and UTC times", () => {
+  assert.equal(age(172), "172 s ago");
+  assert.equal(countdown(5 * 86400 + 22 * 3600 + 9), "5 d 22 h left");
+  assert.equal(timeUtc(2139897821), "08:03:41 UTC");
+  assert.equal(hourUtc(2139898500), "08:15");
+});
+
+test("a hash splits into a head of three and a tail of two", () => {
+  assert.deepEqual(trunc("4xQabcdefghijklmnopqrstuvwxyz9f"), ["4xQ", "9f"]);
+});

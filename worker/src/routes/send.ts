@@ -5,14 +5,14 @@ import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { checkMessage, cuLimitOk } from "../lib/allowlist.ts";
 import { admitSend, charge, day, ipHash, readCounters, recordSend, sendKeys } from "../lib/limits.ts";
 import { claimRecord, putClaim, reply } from "../lib/log.ts";
-import { PROGRAM_ID, claimedEvents, confirm, decodeExpiry, decodePosition, keypair, programFor, rpc } from "../lib/program.ts";
+import { PROGRAM_ID, claimedEvents, confirm, decodeExpiry, decodePosition, errorName, keypair, programFor, rpc } from "../lib/program.ts";
 import type { App } from "./market.ts";
 
 export const send = new Hono<App>();
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-const refuse = (refusal: string, detail: unknown, status = 400) => reply({ refusal, detail }, status);
+const refuse = (refusal: string, detail: unknown, status = 400, error?: string | null) => reply({ refusal, detail, error }, status);
 
 send.post("/api/send", async (c) => {
   const body = await c.req.json<{ tx: string; turnstileToken?: string }>();
@@ -57,7 +57,7 @@ send.post("/api/send", async (c) => {
     conn.getFeeForMessage(tx.message, "processed"),
     conn.getBalance(house.publicKey, "processed"),
   ]);
-  if (sim.value.err !== null) return refuse("Simulation", sim.value.err);
+  if (sim.value.err !== null) return refuse("Simulation", sim.value.err, 400, errorName(sim.value.err, sim.value.logs ?? []));
   if (checked.cuUnits !== null && !cuLimitOk(BigInt(checked.cuUnits), BigInt(sim.value.unitsConsumed ?? 0), BigInt(c.env.CU_LIMIT_MAX))) {
     return refuse("CuLimit", null);
   }
@@ -87,6 +87,6 @@ send.post("/api/send", async (c) => {
     signature,
     charge: owed,
     confirmed: status === "confirmed",
-    ...(typeof status === "object" ? { err: status.err } : {}),
+    ...(typeof status === "object" ? { err: status.err, error: errorName(status.err) } : {}),
   });
 });

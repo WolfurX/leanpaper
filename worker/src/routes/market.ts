@@ -368,8 +368,9 @@ market.get("/api/market", (c) =>
       .sort((a, b) => Number(a.account.ts - b.account.ts))
       .map(({ pubkey, account: e }) => {
         const ctx: Ctx = { config: core.config, pool: core.pool, expiry: e, market: core.market, spot: core.spot, now };
-        const listed = (side: Side) =>
-          [...Array(NSTRIKE).keys()].filter((j) => evaluate(ctx, side, j, core.config.params.minStake).listed);
+        const evalsAbove = [...Array(NSTRIKE).keys()].map((j) => evaluate(ctx, "Above", j, core.config.params.minStake));
+        const evalsBelow = [...Array(NSTRIKE).keys()].map((j) => evaluate(ctx, "Below", j, core.config.params.minStake));
+        const listed = (evals: Eval[]) => [...Array(NSTRIKE).keys()].filter((j) => evals[j].listed);
         return {
           ts: e.ts,
           key: pubkey.toBase58(),
@@ -382,7 +383,10 @@ market.get("/api/market", (c) =>
           odds_paused: e.oddsPaused !== 0n,
           base: e.base,
           step: e.step,
-          listed: { Above: listed("Above"), Below: listed("Below") },
+          listed: { Above: listed(evalsAbove), Below: listed(evalsBelow) },
+          p_mid: evalsAbove.map((v) => v.pMid ?? null),
+          f_win_ppm: e.fWinPpm,
+          c_loss_ppm: e.cLossPpm,
           exposure: e.exposure,
           utilisation_ppm: cp.cap3 === 0n ? 0n : (e.exposure * PPM) / cp.cap3,
         };
@@ -391,6 +395,13 @@ market.get("/api/market", (c) =>
       spot: specSpot(core.spot, Number(now)),
       pool: { e: core.pool.e, r: core.pool.r, free: core.pool.e - core.pool.r, e_ref: core.pool.eRef, l_star: core.config.params.lStar },
       caps: cp,
+      params: {
+        cutoff_s: core.config.params.cutoffS,
+        curve_max_age_s: core.config.params.curveMaxAgeS,
+        min_stake: core.config.params.minStake,
+        spot_max_age_s: core.market.spotSource.pushAccount?.maxAgeS ?? null,
+        settle_window_s: core.market.settleWindowS,
+      },
       lazy_post: lazy,
       expiries,
     });

@@ -1,0 +1,19 @@
+{
+ "base": "live",
+ "spot": {
+  "age_s": 412,
+  "publish_time": "2139404208"
+ },
+ "quote": {
+  "spot": {
+   "age_s": 412,
+   "publish_time": "2139404208"
+  }
+ },
+ "market": {
+  "spot": {
+   "age_s": 409,
+   "publish_time": "2139404208"
+  }
+ }
+}
