@@ -194,3 +194,4 @@ The crons run on the Free plan: the record, settle, void, claim, close and sweep
 | 2026-10-21 | to open | | `CRANK_RECORD_PAUSED=1` from before 08:00: the 08:15:33 void, every position Refunded | |
 | 2026-10-22 | to open | | `CRANK_CLAIM_PAUSED=1`: one position left unclaimed shows `Sending to your wallet` and the owner's claim through `/api/send` lands | |
 | 2026-10-23 | 1792742400 | 21 | the five-claim batches, Claimed events equal the records | |
+- 2026-10-20, Pages production deployment `d92a49ef`: `app/functions/_middleware.ts` gates every path behind a password cookie (`lp_gate` = sha256 of the Pages secret `GATE_KEY`, 90 days; POST `/__gate`; 401 with a form otherwise, `noindex` on every response). Key at `~/.config/leanpaper/gate.key`. The Worker API is not gated (CORS to the app origin only). Public again: delete the file, redeploy, `wrangler pages secret delete GATE_KEY`.
