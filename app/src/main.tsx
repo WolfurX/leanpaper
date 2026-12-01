@@ -17,8 +17,9 @@ import "./styles.css";
 // ---- router ----
 const NAV = "lp:navigate";
 
-export function navigate(path: string): void {
-  history.pushState(null, "", path);
+/** `state` rides the history entry: the Bet screen passes `{ feed: true }` so a just-signed receipt feeds out once. */
+export function navigate(path: string, state: { feed: true } | null = null): void {
+  history.pushState(state, "", path);
   window.dispatchEvent(new Event(NAV));
 }
 
@@ -54,19 +55,20 @@ export function Link({ href, className, children, onClick }: { href: string; cla
 function Header() {
   const { owner, data } = useWalletData();
   return (
-    <header className="top">
-      <span>
-        <Link href="/" className="link display">
-          lean paper
+    <header className="lp-topbar">
+      <div className="lp-topbar__in">
+        <Link href="/" className="lp-brand lp-topbar__brand">
+          <img className="lp-brand__mark" src="/favicon.svg" alt="" width="24" height="24" />
+          <span className="lp-brand__word display">lean paper</span>
         </Link>
-        <span className="muted">test money</span>
-      </span>
-      <nav>
-        <Link href="/positions" className="link">
-          {owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
-        </Link>
+        <span className="lp-topbar__rest">
+          <span className="lp-topbar__money text">test money</span>
+          <Link href="/positions" className="lp-topbar__positions text">
+            {owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
+          </Link>
+        </span>
         <HeaderWallet />
-      </nav>
+      </div>
     </header>
   );
 }

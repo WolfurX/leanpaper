@@ -7,6 +7,7 @@ import { WalletReadyState } from "@solana/wallet-adapter-base";
 import type { Quote, Side } from "../lib/api.ts";
 import { age, count, dateShort, hourUtc, lean, monthDay, pct, price, signedPct, timeLocal, timeUtc, usd, usdFloor, usdWhole, zoneName } from "../lib/format.ts";
 import { Link } from "../main.tsx";
+import { btn } from "./paper.tsx";
 
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -29,7 +30,9 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
     >
       {open && (
         <div className="sheet-in">
-          <h2 id={id}>{title}</h2>
+          <h2 id={id} className="sentence">
+            {title}
+          </h2>
           <div className="sheet-body">{children}</div>
           {footer}
         </div>
@@ -92,11 +95,13 @@ export function StrikeSheet(p: {
   const chance = p.j === null ? null : p.chanceOf(p.j);
   return (
     <Sheet open={p.open} onClose={p.onClose} title={`At what price? BTC is ${p.spot === null ? "" : price(p.spot)} now`}>
-      <p className="big display">
+      <p className="display">
         {K === null ? <span className="ph">$00,000</span> : price(K)}{" "}
-        <span className="muted">{K !== null && p.spot !== null ? signedPct(K, p.spot) : ""}</span>
+        <span className="muted sentence">{K !== null && p.spot !== null ? signedPct(K, p.spot) : ""}</span>
       </p>
-      <label htmlFor="strike-range">Price</label>
+      <label htmlFor="strike-range" className="label">
+        Price
+      </label>
       <input
         id="strike-range"
         ref={range}
@@ -124,47 +129,64 @@ export function StrikeSheet(p: {
         </div>
       )}
       <p>
-        {chance === null ? <span className="ph">00%</span> : pct(chance)} chance · pays{" "}
+        {chance === null ? <span className="ph">00%</span> : pct(chance)} chance, pays{" "}
         {p.multiple === null ? <span className="ph">0.00x</span> : p.multiple}
       </p>
-      <label htmlFor="strike-type">Type a price</label>
-      <input
-        id="strike-type"
-        type="text"
-        inputMode="decimal"
-        enterKeyHint="done"
-        autoComplete="off"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const u = typed(e.target.value);
-          const hit = u === null ? undefined : p.candidates.find((c) => p.strikeOf(c) === u);
-          if (hit !== undefined) p.onPick(hit);
-        }}
-        onBlur={() => {
-          const u = typed(text);
-          if (u !== null) p.onPick(nearest(u));
-          setText("");
-        }}
-      />
-      {p.step !== null && <p className="muted">Prices move in {price(p.step)} steps for this date.</p>}
+      <div className="lp-field">
+        <label htmlFor="strike-type" className="label">
+          Type a price
+        </label>
+        <span className="lp-field__box">
+          <span className="lp-field__prefix" aria-hidden="true">
+            $
+          </span>
+          <input
+            id="strike-type"
+            className="lp-field__input"
+            type="text"
+            inputMode="decimal"
+            enterKeyHint="done"
+            autoComplete="off"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              const u = typed(e.target.value);
+              const hit = u === null ? undefined : p.candidates.find((c) => p.strikeOf(c) === u);
+              if (hit !== undefined) p.onPick(hit);
+            }}
+            onBlur={() => {
+              const u = typed(text);
+              if (u !== null) p.onPick(nearest(u));
+              setText("");
+            }}
+          />
+        </span>
+      </div>
+      {p.step !== null && <p className="sub">Prices move in {price(p.step)} steps for this date.</p>}
     </Sheet>
   );
 }
 
 // ---- date ----
-export type DateRowView = { ts: string; label: string; chance: string | null; mult: string | null; from: string | null; closed: boolean; disabled: boolean };
+export type DateRowView = { ts: string; day: string; time: string; chance: string | null; mult: string | null; from: string | null; closed: boolean; disabled: boolean };
 
 export function DateSheet(p: { open: boolean; onClose: () => void; rows: DateRowView[]; current: string | null; cutoffS: string | null; onPick: (ts: string) => void }) {
   const ts = p.rows[0]?.ts ?? null;
   return (
     <Sheet open={p.open} onClose={p.onClose} title="On which date?">
-      <div>
+      <div className="lp-ladder" role="radiogroup" aria-label="On which date?">
+        <div className="lp-ladder__head label" aria-hidden="true">
+          <span>Date</span>
+          <span>Chance</span>
+          <span>Pays</span>
+        </div>
         {p.rows.map((r) => (
           <button
             key={r.ts}
             type="button"
-            className={`date-row${r.ts === p.current ? " on" : ""}`}
+            role="radio"
+            aria-checked={r.ts === p.current}
+            className="lp-ladder__row text"
             disabled={r.disabled}
             onClick={() => {
               p.onPick(r.ts);
@@ -172,11 +194,11 @@ export function DateSheet(p: { open: boolean; onClose: () => void; rows: DateRow
             }}
           >
             <span>
-              {r.label}
-              {r.from !== null && !r.closed && <span className="sub"> {r.from}</span>}
+              <span className="nw">{r.day},</span> <span className="nw">{r.time}</span>
+              {r.from !== null && !r.closed && <span className="sub nw"> {r.from}</span>}
             </span>
             {r.closed ? (
-              <span>closed</span>
+              <span className="lp-ladder__wide">closed</span>
             ) : (
               <>
                 <span>{r.chance ?? ""}</span>
@@ -221,28 +243,37 @@ export function AmountSheet(p: {
           e.preventDefault();
           p.onClose();
         }}
+        className="lp-field"
       >
-        <label htmlFor="amount">Amount in USDC</label>
-        <input
-          id="amount"
-          type="text"
-          inputMode="decimal"
-          enterKeyHint="done"
-          autoComplete="off"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            const v = parseAmount(e.target.value, 6);
-            if (v !== null && v > 0n) p.onStake(v);
-          }}
-        />
+        <label htmlFor="amount" className="label">
+          Amount in USDC
+        </label>
+        <span className="lp-field__box">
+          <span className="lp-field__prefix" aria-hidden="true">
+            $
+          </span>
+          <input
+            id="amount"
+            className="lp-field__input"
+            type="text"
+            inputMode="decimal"
+            enterKeyHint="done"
+            autoComplete="off"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              const v = parseAmount(e.target.value, 6);
+              if (v !== null && v > 0n) p.onStake(v);
+            }}
+          />
+        </span>
       </form>
       <div className="presets">
         {[5, 10, 25, 50, 100].map((d) => (
           <button
             key={d}
             type="button"
-            className="btn-plain"
+            className={btn("quiet")}
             onClick={() => {
               p.onStake(BigInt(d) * 1_000_000n);
               p.onClose();
@@ -252,10 +283,9 @@ export function AmountSheet(p: {
           </button>
         ))}
       </div>
-      <p className="muted">
-        {p.maxStake === null ? "" : `Max ${usdFloor(p.maxStake)} for this one`}
-        {p.maxStake !== null && p.usdc !== null ? " · " : ""}
-        {p.usdc === null ? "" : `Wallet ${usd(p.usdc)} USDC`}
+      <p className="pair sub">
+        {p.maxStake !== null && <span>Max {usdFloor(p.maxStake)} for this one</span>}
+        {p.usdc !== null && <span>Wallet {usd(p.usdc)} USDC</span>}
       </p>
       {errors.map((e) => (
         <p key={e}>{e}</p>
@@ -305,13 +335,13 @@ export function ConfirmSheet(p: {
             <>
               <p>{p.failure.line}</p>
               {p.failure.fix !== null && (
-                <button type="button" className="btn-plain" disabled={q === null} onClick={p.failure.fix.run}>
+                <button type="button" className={btn("quiet", true)} disabled={q === null} onClick={p.failure.fix.run}>
                   {p.failure.fix.label}
                 </button>
               )}
             </>
           )}
-          <button type="button" className="btn" disabled={p.step !== "idle" || q === null || !q.listed} onClick={p.onSign}>
+          <button type="button" className={btn()} disabled={p.step !== "idle" || q === null || !q.listed} onClick={p.onSign}>
             {p.step === "idle" ? `Sign and put in ${usdWhole(p.stake)}` : LADDER[p.step]}
           </button>
           <p className="sub">One wallet signature per position. No SOL needed, we pay the network fee.</p>
@@ -335,7 +365,9 @@ export function ConfirmSheet(p: {
           <span>{ph(q?.net, usd, "$00.00")}</span>
         </div>
         <div className="row">
-          <label htmlFor="tol">Tolerance</label>
+          <label htmlFor="tol" className="text">
+            Tolerance
+          </label>
           <select id="tol" value={p.tol} onChange={(e) => p.onTol(Number(e.target.value))}>
             {p.tols.map((t) => (
               <option key={t} value={t}>
@@ -351,7 +383,7 @@ export function ConfirmSheet(p: {
         <div className="row wide">
           <span>Chance</span>
           <span>
-            {pSide === null ? <span className="ph">00.0%</span> : pct(pSide, 1)} options market · priced at {ph(q?.q, (x) => pct(x, 1), "00.0%")}
+            {pSide === null ? <span className="ph">00.0%</span> : pct(pSide, 1)} options market, priced at {ph(q?.q, (x) => pct(x, 1), "00.0%")}
           </span>
         </div>
         <div className="row wide">
@@ -425,7 +457,7 @@ export function WalletListSheet({ open, onClose }: { open: boolean; onClose: () 
           <button
             key={w.adapter.name}
             type="button"
-            className="btn-plain"
+            className={btn("quiet", true)}
             onClick={() => {
               select(w.adapter.name);
               onClose();

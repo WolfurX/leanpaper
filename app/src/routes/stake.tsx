@@ -3,6 +3,7 @@ import { useState } from "react";
 import { market, usePoll } from "../lib/api.ts";
 import type { BuildBody } from "../lib/api.ts";
 import { lean, usd, usdWhole } from "../lib/format.ts";
+import { btn, Items } from "../components/paper.tsx";
 import { parseAmount } from "../components/sheets.tsx";
 import { useAct, useWalletData } from "../components/wallet.tsx";
 
@@ -25,7 +26,7 @@ export function Stake() {
       <main>
         {line}
         <p>Connect a wallet to stake LEAN.</p>
-        <button type="button" className="btn" onClick={openList}>
+        <button type="button" className={btn()} onClick={openList}>
           Connect
         </button>
       </main>
@@ -56,32 +57,27 @@ export function Stake() {
         <p>No LEAN yet. Lost positions mint it.</p>
       ) : (
         <>
-          <div>
-            <div className="row">
-              <span>LEAN in wallet</span>
-              <span>{t === null ? <span className="ph">00</span> : lean(t.lean)}</span>
-            </div>
-            <div className="row">
-              <span>Staked</span>
-              <span>{t === null ? <span className="ph">00</span> : lean(t.staked)}</span>
-            </div>
-            <div className="row">
-              <span>Dividends to take</span>
-              <span>{t === null ? <span className="ph">$0.00</span> : usd(t.pending)}</span>
-            </div>
-          </div>
-          <div>
-            <label htmlFor="lean-amount">Amount of LEAN</label>
-            <div className="presets">
-              <input id="lean-amount" type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} style={{ flex: "1 1 8rem", width: "auto" }} />
-              <button type="button" className="btn-plain" onClick={() => setText(`${wallet / 1_000_000n}.${String(wallet % 1_000_000n).padStart(6, "0")}`)}>
+          <Items
+            items={[
+              { label: "LEAN in wallet", value: t === null ? <span className="ph">00</span> : lean(t.lean) },
+              { label: "Staked", value: t === null ? <span className="ph">00</span> : lean(t.staked) },
+              { label: "Dividends to take", value: t === null ? <span className="ph">$0.00</span> : usd(t.pending) },
+            ]}
+          />
+          <div className="lp-field">
+            <label htmlFor="lean-amount" className="label">
+              Amount of LEAN
+            </label>
+            <div className="lp-field__row">
+              <input id="lean-amount" className="lp-field__input" type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+              <button type="button" className={btn("quiet")} onClick={() => setText(`${wallet / 1_000_000n}.${String(wallet % 1_000_000n).padStart(6, "0")}`)}>
                 All
               </button>
             </div>
           </div>
           <button
             type="button"
-            className="btn"
+            className={btn()}
             disabled={busy || stakeAmt === 0n || stakeAmt > wallet}
             onClick={() => void run({ kind: "stake", owner, feePayer: "house", args: { amount: String(stakeAmt) } }, "stake")}
           >
@@ -89,13 +85,13 @@ export function Stake() {
           </button>
           <button
             type="button"
-            className="btn-plain"
+            className={btn("quiet", true)}
             disabled={busy || unstakeAmt === 0n || unstakeAmt > staked}
             onClick={() => void run({ kind: "unstake", owner, feePayer: "house", args: { amount: String(unstakeAmt) } }, "unstake")}
           >
             Unstake {lean(unstakeAmt)} LEAN
           </button>
-          <button type="button" className="btn-plain" disabled={busy || pending === 0n} onClick={() => void run({ kind: "claim_rewards", owner, feePayer: "house" }, "take")}>
+          <button type="button" className={btn("quiet", true)} disabled={busy || pending === 0n} onClick={() => void run({ kind: "claim_rewards", owner, feePayer: "house" }, "take")}>
             Take {usd(pending)}
           </button>
           {failed !== null && <p>Couldn't {failed === "take" ? "take the dividends" : `${failed} LEAN`}. Nothing was sent.</p>}

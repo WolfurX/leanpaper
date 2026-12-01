@@ -1,17 +1,23 @@
-// Read-only chart from /api/history (SPEC 7.10): Deribit's hourly closes for a week, the goal line at the strike and
-// the two zones to the expiry, labelled in text so the zones are never colour-only. Deribit's own last tick time is
-// the age shown; there is no client clock in it.
+// Read-only chart from /api/history (SPEC 7.10), drawn as the system's PriceChart: Deribit's hourly closes for a
+// week, the dashed goal line at the strike and the two zones to the expiry, hatched where it pays and dotted where it
+// loses, each labelled in text so the zones are never colour-only. Deribit's own last tick time is the age shown;
+// there is no client clock in it.
+import { useId } from "react";
 import type { History, Side } from "../lib/api.ts";
-import { price, timeLocal } from "../lib/format.ts";
+import { dateShort, monthDay, price, timeLocal } from "../lib/format.ts";
+import { SourceLine } from "./paper.tsx";
 
 export function Chart(p: { history: History | null; strike: bigint | null; endTs: string | null; side: Side; pays: string | null; lose: string; ends?: boolean }) {
+  const id = `chart${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const h = p.history;
   if (h === null || h.ticks.length < 2 || p.strike === null) {
     return (
-      <div>
-        <div className="chart" aria-hidden="true" />
-        <p className="sub ph">Deribit BTC-PERPETUAL, hourly closes</p>
-      </div>
+      <figure className="lp-chart">
+        <div className="lp-chart__plot" aria-hidden="true" />
+        <figcaption>
+          <SourceLine className="ph" source="Deribit BTC-PERPETUAL, hourly closes" />
+        </figcaption>
+      </figure>
     );
   }
   const t0 = h.ticks[0];
@@ -20,57 +26,76 @@ export function Chart(p: { history: History | null; strike: bigint | null; endTs
   const k = Number(p.strike) / 1e8;
   const lo0 = Math.min(k, ...h.close);
   const hi0 = Math.max(k, ...h.close);
-  const pad = (hi0 - lo0) * 0.12 || 1;
+  const pad = (hi0 - lo0) * 0.18 || 1;
   const [lo, hi] = [lo0 - pad, hi0 + pad];
   const x = (t: number) => ((t - t0) / (tEnd - t0)) * 100;
   const y = (v: number) => (1 - (v - lo) / (hi - lo)) * 100;
   const path = h.ticks.map((t, i) => `${i === 0 ? "M" : "L"}${x(t).toFixed(2)} ${y(h.close[i]).toFixed(2)}`).join(" ");
   const yk = y(k);
   const zx = x(tLast);
-  const up = p.side === "Above" ? p.pays : p.lose;
-  const down = p.side === "Above" ? p.lose : p.pays;
-  const hatch = "repeating-linear-gradient(45deg, var(--hair) 0 2px, transparent 2px 7px)";
-  const tint = "rgba(143, 83, 6, .08)";
-  const zone = { left: `${zx}%`, width: `${100 - zx}%` };
+  const above = p.side === "Above";
+  const up = above ? p.pays : p.lose;
+  const down = above ? p.lose : p.pays;
+  const paysFill = `url(#${id}-pays)`;
+  const loseFill = `url(#${id}-lose)`;
   const ex = p.endTs === null ? null : x(Number(p.endTs) * 1000);
+  const edge = tEnd / 1000;
   return (
-    <div>
-      <div className="chart" role="img" aria-label={`BTC over one week with the goal at ${price(p.strike)}`}>
+    <figure className="lp-chart">
+      <div className="lp-chart__plot" role="img" aria-label={`BTC over one week with the goal at ${price(p.strike)}`}>
         {zx < 100 && (
           <>
-            <div style={{ position: "absolute", top: 0, height: `${yk}%`, ...zone, background: p.side === "Above" ? tint : hatch }} />
-            <div style={{ position: "absolute", top: `${yk}%`, bottom: 0, ...zone, background: p.side === "Above" ? hatch : tint }} />
-            {up !== null && (
-              <span className="lbl" style={{ right: 4, bottom: `calc(${100 - yk}% + 4px)` }}>
-                {up}
-              </span>
-            )}
-            {down !== null && (
-              <span className="lbl" style={{ right: 4, top: `calc(${yk}% + 4px)` }}>
-                {down}
-              </span>
-            )}
+            <svg className="lp-chart__layer" aria-hidden="true">
+              <defs>
+                <pattern id={`${id}-pays`} width="8" height="8" patternUnits="userSpaceOnUse">
+                  <path className="lp-chart__hatch" d="M-2 2 L2 -2 M0 8 L8 0 M6 10 L10 6" />
+                </pattern>
+                <pattern id={`${id}-lose`} width="8" height="8" patternUnits="userSpaceOnUse">
+                  <rect className="lp-chart__dot" x="3" y="3" width="2" height="2" />
+                </pattern>
+              </defs>
+              <rect x={`${zx}%`} y="0" width={`${100 - zx}%`} height={`${yk}%`} fill={above ? paysFill : loseFill} />
+              <rect x={`${zx}%`} y={`${yk}%`} width={`${100 - zx}%`} height={`${100 - yk}%`} fill={above ? loseFill : paysFill} />
+            </svg>
+            <div className="lp-chart__now" style={{ left: `${zx}%` }} />
           </>
         )}
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path d={path} fill="none" stroke="var(--ink)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <svg className="lp-chart__layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path className="lp-chart__line" d={path} vectorEffect="non-scaling-stroke" />
         </svg>
-        <div style={{ position: "absolute", left: 0, right: 0, top: `${yk}%`, borderTop: "2px dashed var(--accent)" }} />
-        <span className="lbl" style={{ left: 0, bottom: `calc(${100 - yk}% + 4px)`, color: "var(--accent)" }}>
+        <div className="lp-chart__last" style={{ left: `${zx}%`, top: `${y(h.close[h.close.length - 1])}%` }} />
+        <div className="lp-chart__strike" style={{ top: `${yk}%` }} />
+        <span className="lp-chart__tag lp-chart__tag--strike label" style={{ left: 0, bottom: `calc(${100 - yk}% + 5px)` }}>
           {price(p.strike)}
         </span>
+        {zx < 100 && up !== null && (
+          <span className={`lp-chart__tag label lp-chart__tag--${above ? "pays" : "lose"}`} style={{ right: 8, bottom: `calc(${100 - yk}% + 5px)` }}>
+            {up}
+          </span>
+        )}
+        {zx < 100 && down !== null && (
+          <span className={`lp-chart__tag label lp-chart__tag--${above ? "lose" : "pays"}`} style={{ right: 8, top: `calc(${yk}% + 6px)` }}>
+            {down}
+          </span>
+        )}
         {p.ends && ex !== null && ex >= 0 && ex <= 100 && (
           <>
-            <div style={{ position: "absolute", top: 0, bottom: 0, left: `${ex}%`, borderLeft: "1px solid var(--line)" }} />
-            <span className="lbl" style={{ right: `calc(${100 - ex}% + 4px)`, bottom: 0 }}>
+            <div className="lp-chart__end" style={{ left: `${ex}%` }} />
+            <span className="lp-chart__tag lp-chart__tag--lose label" style={{ right: `calc(${100 - ex}% + 4px)`, [yk > 50 ? "top" : "bottom"]: 0 }}>
               Ends
             </span>
           </>
         )}
       </div>
-      <p className="sub">
-        {h.source}, hourly closes to {timeLocal(tLast / 1000)}
-      </p>
-    </div>
+      <div className="lp-chart__axis label" aria-hidden="true">
+        <span>{monthDay(t0 / 1000)}</span>
+        <span>
+          {dateShort(edge)}, {timeLocal(edge)}
+        </span>
+      </div>
+      <figcaption>
+        <SourceLine source={h.source} age={`hourly closes to ${timeLocal(tLast / 1000)}`} />
+      </figcaption>
+    </figure>
   );
 }

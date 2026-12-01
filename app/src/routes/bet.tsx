@@ -1,10 +1,12 @@
-// The Bet screen (SPEC 7.2 to 7.4): the sentence over /api/market and /api/quote, the state table of 7.2 in priority
-// order, the confirm flow through /api/build and /api/send, and one failure line per program error.
+// The Bet screen (SPEC 7.2 to 7.4): the sentence on its slip over /api/market and /api/quote, the state table of 7.2
+// in priority order, the confirm flow through /api/build and /api/send, and one failure line per program error. A
+// signed position routes to /p/:id with `feed` in the router state, where its receipt feeds out once.
 import { useEffect, useRef, useState } from "react";
 import { fixtureNow, history as getHistory, market as getMarket, quote as getQuote, useNow, usePoll } from "../lib/api.ts";
 import type { ExpiryRow, History, Market, Side } from "../lib/api.ts";
 import { age, dateShort, multiple, old, pct, price, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
+import { btn, SourceLine } from "../components/paper.tsx";
 import { Sentence } from "../components/sentence.tsx";
 import { AmountSheet, ConfirmSheet, DateSheet, InfoSheet, StrikeSheet } from "../components/sheets.tsx";
 import type { ConfirmStep, DateRowView, Failure } from "../components/sheets.tsx";
@@ -250,7 +252,7 @@ export function Bet() {
     }
     setStep("done");
     refresh();
-    setTimeout(() => navigate(`/p/${r.position}`), 600);
+    setTimeout(() => navigate(`/p/${r.position}`, { feed: true }), 600);
   }
 
   // The 7.2 state table, first match wins.
@@ -283,7 +285,8 @@ export function Bet() {
     const closed = dq?.reason === "EntryClosed";
     return {
       ts: e.ts,
-      label: `${dateShort(e.ts)} · ${timeLocal(e.ts)}`,
+      day: dateShort(e.ts),
+      time: timeLocal(e.ts),
       chance: dq?.p_mid === undefined ? null : pct(pSideOf(dq.p_mid, side)),
       mult: dq?.net === undefined ? null : multiple(dq.net, stake),
       from: here !== null && K !== null && here !== K ? `from ${price(here)}` : null,
@@ -326,10 +329,12 @@ export function Bet() {
         />
       </main>
       <div className="bottom">
-        <p className="muted">
-          {sp === null || spotAge === null ? <span className="ph">BTC $00,000 · Pyth · 000 s ago</span> : `BTC ${price(sp.s.price)} · Pyth · ${age(spotAge)}`}
-        </p>
-        <button type="button" className="btn" disabled={v.disabled} onClick={v.onClick}>
+        {sp === null || spotAge === null ? (
+          <SourceLine className="ph" value="BTC $00,000" source="Pyth" age="000 s ago" />
+        ) : (
+          <SourceLine value={`BTC ${price(sp.s.price)}`} source="Pyth" age={age(spotAge)} />
+        )}
+        <button type="button" className={btn()} disabled={v.disabled} onClick={v.onClick}>
           {v.label}
         </button>
       </div>

@@ -1,11 +1,15 @@
-// The Position page (SPEC 7.5): a live Position from the chain or an ended one from its claim record, the big line by
-// state, the rows of where each number came from, and the claim button through /api/build and /api/send.
+// The Position page (SPEC 7.5): the position is a receipt. A live Position from the chain or an ended one from its
+// claim record, printed in its state: the head (when it was opened, Open or the stamp), the sentence, the big line, the
+// lines of where each number came from, the claim button on the paper and the transaction at the foot. The chart sits
+// on the desk under it. A receipt reached from a just-signed position (router state `feed`) feeds out once.
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { crank, history as getHistory, market, position, useNow, usePoll } from "../lib/api.ts";
 import type { ClaimRecord, History, Print, Row, Side } from "../lib/api.ts";
 import { countdown, dateShort, dateTime, explorerTx, hourUtc, lean, pct, price, signedPct, timeLocal, timeUtc, usd, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
+import { btn, Items, Stamp } from "../components/paper.tsx";
+import type { Item, StampKind } from "../components/paper.tsx";
 import { Trunc, useAct, useWalletData } from "../components/wallet.tsx";
 
 const CRON_SPACING_S = 300;
@@ -18,11 +22,14 @@ function Tx({ sig, children }: { sig: string; children: ReactNode }) {
   );
 }
 
-const printed = (p: Print | null | undefined, priceU?: string, at?: string) =>
+const txItem = (label: string, sig: string): Item => ({ label, value: <Tx sig={sig}><Trunc s={sig} /></Tx> });
+
+/** `BTC was $84,512.33 (Pyth, published 08:03:41 UTC).` as a line: the price, with its source and time under it. */
+const printed = (p: Print | null | undefined, priceU?: string, at?: string): Item | null =>
   priceU !== undefined && at !== undefined && priceU !== "0"
-    ? `BTC was ${price(priceU)} (Pyth, published ${timeUtc(at)}).`
+    ? { label: "BTC was", value: price(priceU), note: `Pyth, published ${timeUtc(at)}` }
     : p?.price !== undefined && p.publish_time !== undefined
-      ? `BTC was ${price(p.price)} (Pyth, published ${timeUtc(p.publish_time)}).`
+      ? { label: "BTC was", value: price(p.price), note: `Pyth, published ${timeUtc(p.publish_time)}` }
       : null;
 
 export function Position({ id }: { id: string }) {
@@ -37,6 +44,12 @@ export function Position({ id }: { id: string }) {
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const cranked = useRef(false);
+  // The feed belongs to the arrival, not to the address: the flag leaves the history entry once it is read, so a
+  // reload or a walk back and forward shows the receipt at rest.
+  const [feed] = useState(() => (history.state as { feed?: boolean } | null)?.feed === true);
+  useEffect(() => {
+    if (feed) history.replaceState(null, "", location.href);
+  }, [feed]);
   useEffect(() => {
     getHistory().then(setHist, () => {});
   }, []);
@@ -55,9 +68,21 @@ export function Position({ id }: { id: string }) {
   }, [row?.state]);
 
   if (res === null) {
+    if (polled.error !== null) {
+      return (
+        <main>
+          <h1 className="display-sm">No position with this id.</h1>
+        </main>
+      );
+    }
+    // A just-signed receipt has nothing to show before it prints; any other arrival holds the paper's place.
     return (
       <main>
-        <h1 className="display">{polled.error === null ? <span className="ph">You think BTC will be above $00,000.</span> : "No position with this id."}</h1>
+        {!feed && (
+          <div className="lp-slip">
+            <h1 className="lp-receipt__sentence sentence ph">You think BTC will be above $00,000.</h1>
+          </div>
+        )}
       </main>
     );
   }
@@ -69,21 +94,43 @@ export function Position({ id }: { id: string }) {
   const nowS = now / 1000;
 
   let big: ReactNode = null;
-  const subs: ReactNode[] = [];
+  let tone: "won" | "lost" | null = null;
+  let corner: ReactNode = null;
+  let stamp: StampKind | null = null;
+  const subs: string[] = [];
+  const facts: (Item | null)[] = [];
+  let minted: string | null = null;
   let claim: string | null = null;
+  let foot: { label: string; sig: string } | null = null;
   if (row !== null) {
     const settled = printed(null, row.settle_price, row.settle_publish_time);
-    const settleTx = print?.settled_sig === undefined ? null : <Tx sig={print.settled_sig}>Settlement tx</Tx>;
+    const settleTx = print?.settled_sig === undefined ? null : txItem("Settlement tx", print.settled_sig);
+    if (row.open_tx !== undefined && row.open_tx !== null) foot = { label: "Open tx", sig: row.open_tx };
     if (row.state === "open") {
       const spot = mk.data?.spot.price ?? null;
-      big = `${usd(row.net)} if right`;
-      subs.push(`Open · ${countdown(Number(row.expiry_ts) - nowS)}`);
-      subs.push(
-        row.p_mid === null || row.p_mid === undefined
-          ? `Chance when you opened ${pct(row.p_side_ppm)}`
-          : `Chance now ${pct(row.side === "Above" ? BigInt(row.p_mid) : 1_000_000n - BigInt(row.p_mid))} · when you opened ${pct(row.p_side_ppm)}`,
+      big = (
+        <>
+          <span className="lp-mark">{usd(row.net)}</span>
+          <span className="lp-receipt__if sentence">if right</span>
+        </>
       );
-      if (spot !== null) subs.push(`BTC now ${price(spot)} · needs ${signedPct(row.strike, spot)}`);
+      corner = (
+        <>
+          Open
+          <br />
+          {countdown(Number(row.expiry_ts) - nowS)}
+        </>
+      );
+      facts.push(
+        row.p_mid === null || row.p_mid === undefined
+          ? { label: "Chance when you opened", value: pct(row.p_side_ppm) }
+          : {
+              label: "Chance now",
+              value: pct(row.side === "Above" ? BigInt(row.p_mid) : 1_000_000n - BigInt(row.p_mid)),
+              note: `when you opened ${pct(row.p_side_ppm)}`,
+            },
+      );
+      if (spot !== null) facts.push({ label: "BTC now", value: price(spot), note: `needs ${signedPct(row.strike, spot)}` });
     } else if (row.state === "settling") {
       big = "Settling";
       const t = Number(row.expiry_ts);
@@ -98,36 +145,46 @@ export function Position({ id }: { id: string }) {
         }
       }
     } else if (row.state === "won") {
-      big = <span className="good">Won {usd(row.net)}</span>;
-      subs.push("Sending to your wallet.", settled, settleTx);
+      big = `Won ${usd(row.net)}`;
+      tone = "won";
+      subs.push("Sending to your wallet.");
+      facts.push(settled, settleTx);
       claim = `Claim ${usd(row.net)}`;
     } else if (row.state === "lost") {
-      big = <span className="bad">Lost {usdWhole(row.stake)}</span>;
-      subs.push(settled, `${lean(row.mint ?? "0")} LEAN on the way.`);
+      big = `Lost ${usdWhole(row.stake)}`;
+      tone = "lost";
+      stamp = "lost";
+      subs.push(`${lean(row.mint ?? "0")} LEAN on the way.`);
+      facts.push(settled);
       claim = `Claim ${lean(row.mint ?? "0")} LEAN`;
     } else {
       big = `Refunded ${usdWhole(row.stake)}`;
+      stamp = "void";
       subs.push("No valid price for this date, so every position on it gets its stake back.", "Refund on the way.");
       claim = `Claim ${usdWhole(row.stake)}`;
     }
   } else if (rec !== null) {
     const settled = printed(print);
-    const settleTx = print?.settled_sig === undefined ? null : <Tx sig={print.settled_sig}>Settlement tx</Tx>;
+    const settleTx = print?.settled_sig === undefined ? null : txItem("Settlement tx", print.settled_sig);
     if (rec.outcome === "0") {
-      big = <span className="good">Won {usd(rec.amount)}</span>;
-      subs.push(
-        "Sent to your wallet.",
-        settled,
-        <>
-          {settleTx} <Tx sig={rec.sig}>Payout tx</Tx>
-        </>,
-      );
+      big = `Won ${usd(rec.amount)}`;
+      tone = "won";
+      stamp = "paid";
+      subs.push("Sent to your wallet.");
+      facts.push(settled, settleTx);
+      foot = { label: "Payout tx", sig: rec.sig };
     } else if (rec.outcome === "1") {
-      big = <span className="bad">Lost {usdWhole(rec.stake)}</span>;
-      subs.push(settled, `+${lean(rec.mint)} LEAN`, <Tx sig={rec.sig}>Claim tx</Tx>);
+      big = `Lost ${usdWhole(rec.stake)}`;
+      tone = "lost";
+      stamp = "lost";
+      facts.push(settled);
+      minted = lean(rec.mint);
+      foot = { label: "Claim tx", sig: rec.sig };
     } else {
       big = `Refunded ${usdWhole(rec.amount)}`;
-      subs.push("No valid price for this date, so every position on it got its stake back.", <Tx sig={rec.sig}>Refund tx</Tx>);
+      stamp = "void";
+      subs.push("No valid price for this date, so every position on it got its stake back.");
+      foot = { label: "Refund tx", sig: rec.sig };
     }
   }
 
@@ -143,87 +200,97 @@ export function Position({ id }: { id: string }) {
   const net = row?.net ?? (rec?.outcome === "0" ? rec.amount : null);
   const fee = row !== null ? BigInt(row.payout) - BigInt(row.net) : rec?.outcome === "0" ? BigInt(rec.payout) - BigInt(rec.amount) : null;
 
-  return (
-    <>
-      <main>
-        <h1 className="display">
-          {side !== null && strike !== null && ts !== null ? (
-            `You think BTC will be ${side === "Above" ? "above" : "below"} ${price(strike)} at ${timeLocal(ts)} ${dateShort(ts)}.`
-          ) : (
-            <>
-              Position <Trunc s={id} />
-            </>
-          )}
-        </h1>
-        <div>
-          <p className="big display">{big}</p>
-          {subs
-            .filter((s) => s !== null)
-            .map((s, i) => (
-              <p key={i} className="muted">
-                {s}
-              </p>
-            ))}
+  const receipt = (
+    <article className="lp-receipt lp-slip">
+      <header className="lp-receipt__head">
+        <div className="lp-receipt__id">
+          <span className="lp-receipt__brand sentence-sm">lean paper</span>
+          {row !== null && <span className="lp-receipt__opened label">Opened {dateTime(row.opened_ts)}</span>}
         </div>
-        <div>
-          <div className="row">
-            <span>Put in</span>
-            <span>{usd(stake)}</span>
-          </div>
-          {row !== null && (
-            <div className="row">
-              <span>Opened</span>
-              <span>{dateTime(row.opened_ts)}</span>
-            </div>
-          )}
-          {row?.open_tx !== undefined && row.open_tx !== null && (
-            <div className="row">
-              <span>Open tx</span>
-              <Tx sig={row.open_tx}>
-                <Trunc s={row.open_tx} />
-              </Tx>
-            </div>
-          )}
-          {row !== null && (
-            <div className="row">
-              <span>Price at open</span>
-              <span>{price(row.spot_open)} (Pyth)</span>
-            </div>
-          )}
-          {fee !== null && (
-            <div className="row">
-              <span>Fee</span>
-              <span>{row !== null ? `${pct(row.f_win_ppm)} of the profit (${usd(fee)})` : usd(fee)}</span>
-            </div>
-          )}
-          <div className="row">
-            <span>
-              Position <Trunc s={id} />
-            </span>
-            <button type="button" className="link" onClick={() => navigator.clipboard.writeText(id).then(() => setCopied(true), () => setCopied(false))}>
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        </div>
-        {strike !== null && side !== null && (
-          <Chart history={hist} strike={BigInt(strike)} endTs={ts} side={side} pays={net === null ? null : `Pays ${usd(net)}`} lose={`Lose ${usdWhole(stake)}`} ends />
+        {stamp !== null ? <Stamp kind={stamp} /> : corner !== null && <span className="lp-receipt__open label">{corner}</span>}
+      </header>
+      <h1 className="lp-receipt__sentence sentence">
+        {side !== null && strike !== null && ts !== null ? (
+          `You think BTC will be ${side === "Above" ? "above" : "below"} ${price(strike)} at ${timeLocal(ts)} ${dateShort(ts)}.`
+        ) : (
+          <>
+            Position <Trunc s={id} />
+          </>
         )}
-      </main>
+      </h1>
+      <div className="lp-receipt__state">
+        <p className={`lp-receipt__figure display${tone === null ? "" : ` lp-receipt__figure--${tone}`}`}>{big}</p>
+        {subs.map((s) => (
+          <p key={s} className="text">
+            {s}
+          </p>
+        ))}
+      </div>
+      <hr className="lp-receipt__rule" />
+      <Items
+        items={[
+          ...facts,
+          { label: "Put in", value: usd(stake) },
+          row === null ? null : { label: "Price at open", value: `${price(row.spot_open)} (Pyth)` },
+          fee === null ? null : { label: "Fee", value: row !== null ? `${pct(row.f_win_ppm)} of the profit (${usd(fee)})` : usd(fee) },
+          {
+            label: (
+              <>
+                Position <Trunc s={id} />
+              </>
+            ),
+            value: (
+              <button type="button" className="link" onClick={() => navigator.clipboard.writeText(id).then(() => setCopied(true), () => setCopied(false))}>
+                {copied ? "Copied" : "Copy"}
+              </button>
+            ),
+          },
+        ]}
+      />
+      {minted !== null && (
+        <>
+          <hr className="lp-receipt__rule" />
+          <div className="lp-receipt__lean">
+            <span className="lp-receipt__lean-label text">LEAN minted</span>
+            <span className="display-sm">+{minted}</span>
+          </div>
+        </>
+      )}
       {claim !== null && (
-        <div className="bottom">
+        <div className="lp-receipt__act">
           {failed && (
-            <p>
+            <p className="text">
               Couldn't claim this position. Nothing was sent.{" "}
               <button type="button" className="link" onClick={() => void runClaim()}>
                 Try again
               </button>
             </p>
           )}
-          <button type="button" className="btn" disabled={busy} onClick={() => void runClaim()}>
+          <button type="button" className={btn("ink", true)} disabled={busy} onClick={() => void runClaim()}>
             {claim}
           </button>
         </div>
       )}
-    </>
+      {foot !== null && (
+        <>
+          <hr className="lp-receipt__rule" />
+          <footer className="lp-receipt__sig">
+            <span className="label">{foot.label}</span>
+            <a className="lp-receipt__sig-value text-sm id" href={explorerTx(foot.sig)} target="_blank" rel="noreferrer">
+              {foot.sig}
+            </a>
+          </footer>
+        </>
+      )}
+    </article>
+  );
+
+  return (
+    <main>
+      {feed ? <div className="lp-feed">{receipt}</div> : receipt}
+      {strike !== null && side !== null && (
+        <Chart history={hist} strike={BigInt(strike)} endTs={ts} side={side} pays={net === null ? null : `Pays ${usd(net)}`} lose={`Lose ${usdWhole(stake)}`} ends />
+      )}
+    </main>
   );
 }

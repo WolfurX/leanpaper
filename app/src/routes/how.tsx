@@ -41,7 +41,7 @@ export function How() {
   const window = m === null ? null : Number(m.params.settle_window_s) / 60;
   return (
     <main>
-      <h1 className="display">How it works</h1>
+      <h1 className="display-sm">How it works</h1>
       <ol className="how">
         <li>Every position is against the house, one pool run by this program, not against other people. There is no order book.</li>
         <li>
@@ -78,8 +78,8 @@ export function How() {
       <p className="muted">{H === null ? <span className="ph">Read 00 s ago</span> : `Read ${age((now - h.fetchedAt) / 1000)} from the chain through /api/house`}</p>
       {H !== null && (
         <>
-          <section>
-            <h2>Pool</h2>
+          <section className="rows">
+            <h2 className="label muted">Pool</h2>
             <Line k="Pool">{usd(H.pool.e)}</Line>
             <Line k="Reserved">{usd(H.pool.r)}</Line>
             <Line k="Free">{usd(BigInt(H.pool.e) - BigInt(H.pool.r))}</Line>
@@ -91,8 +91,8 @@ export function How() {
               </Line>
             ))}
           </section>
-          <section>
-            <h2>Last {H.settlements.length} settlements</h2>
+          <section className="rows">
+            <h2 className="label muted">Last {H.settlements.length} settlements</h2>
             {H.settlements.length === 0 && <p className="muted">None yet.</p>}
             {H.settlements.map((s) => (
               <div key={s.ts} className="row">
@@ -114,13 +114,13 @@ export function How() {
               </div>
             ))}
           </section>
-          <section>
-            <h2>House edge, 30 days</h2>
+          <section className="rows">
+            <h2 className="label muted">House edge, 30 days</h2>
             <Line k="Realised">{signedUsd(H.edge_30d.realised)}</Line>
             <Line k="Model">{signedUsd(H.edge_30d.model)}</Line>
           </section>
-          <section>
-            <h2>Keys that pay</h2>
+          <section className="rows">
+            <h2 className="label muted">Keys that pay</h2>
             {(
               [
                 ["Fee payer", H.balances.fee_payer],
@@ -141,8 +141,8 @@ export function How() {
               {H.send_budget_today.sends_left}, {sol(H.send_budget_today.lamports_left)}
             </Line>
           </section>
-          <section>
-            <h2>Program</h2>
+          <section className="rows">
+            <h2 className="label muted">Program</h2>
             <Key k="Program id" v={H.program.id} />
             <Key k="Upgrade authority" v={H.program.upgrade_authority} />
             <Key k="Vault" v={H.program.vault.key} />
@@ -151,8 +151,8 @@ export function How() {
               <Key key={k} k={k.replace(/_/g, " ")} v={v} />
             ))}
           </section>
-          <section>
-            <h2>LEAN</h2>
+          <section className="rows">
+            <h2 className="label muted">LEAN</h2>
             <Line k="Supply">{lean(H.token.supply)}</Line>
             <Line k="Staked">{lean(H.token.staked)}</Line>
             <Line k="Cap">{lean(H.token.cap)}</Line>

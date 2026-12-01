@@ -8,13 +8,14 @@ import { build, fixtureNow, positions, send, usePoll } from "../lib/api.ts";
 import type { BuildBody, PositionsResponse } from "../lib/api.ts";
 import { lean, trunc, usd, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
+import { btn } from "./paper.tsx";
 import { Sheet, WalletListSheet } from "./sheets.tsx";
 
 const SITEKEY = "0x4AAAAAAFZd41H61bAfAIpf";
 
 declare global {
   interface Window {
-    turnstile?: { render: (el: HTMLElement, o: { sitekey: string; callback: (token: string) => void }) => string; remove: (id: string) => void };
+    turnstile?: { render: (el: HTMLElement, o: { sitekey: string; theme: "dark"; callback: (token: string) => void }) => string; remove: (id: string) => void };
   }
 }
 
@@ -117,14 +118,14 @@ export function HeaderWallet() {
   const { owner, data, openList, openWallet } = useWalletData();
   if (owner === null) {
     return (
-      <button type="button" className="link" onClick={openList}>
+      <button type="button" className={`${btn("quiet")} lp-btn--sm lp-topbar__wallet`} onClick={openList}>
         Connect
       </button>
     );
   }
   const usdc = data === null ? null : BigInt(data.token.usdc);
   return (
-    <button type="button" className="link" onClick={openWallet} aria-label="Wallet">
+    <button type="button" className={`${btn("quiet")} lp-btn--sm lp-topbar__wallet`} onClick={openWallet} aria-label="Wallet">
       <Trunc s={owner} />
       {usdc !== null && <span>&nbsp;{usdWhole(usdc - (usdc % 1_000_000n))}</span>}
     </button>
@@ -145,7 +146,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
   useEffect(() => {
     if (!open || box.current === null || window.turnstile === undefined) return;
-    const id = window.turnstile.render(box.current, { sitekey: SITEKEY, callback: setToken });
+    const id = window.turnstile.render(box.current, { sitekey: SITEKEY, theme: "dark", callback: setToken });
     return () => {
       window.turnstile?.remove(id);
       setToken(null);
@@ -180,7 +181,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         <span>{data === null ? <span className="ph">$00.00</span> : usd(data.token.usdc)}</span>
       </div>
       <div className="row">
-        <span>LEAN {data === null ? "" : `${lean(data.token.lean)} · ${lean(data.token.staked)} staked`}</span>
+        <span>LEAN {data === null ? "" : `${lean(data.token.lean)}, ${lean(data.token.staked)} staked`}</span>
         <Link href="/stake" className="link" onClick={onClose}>
           Stake
         </Link>
@@ -191,8 +192,8 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
           Take
         </button>
       </div>
-      <div ref={box} />
-      <button type="button" className="btn" disabled={busy || token === null} onClick={() => run("faucet")}>
+      <div ref={box} className="turnstile" />
+      <button type="button" className={btn()} disabled={busy || token === null} onClick={() => run("faucet")}>
         Get 100 test USDC
       </button>
       {failed !== null && (
@@ -205,7 +206,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       )}
       <button
         type="button"
-        className="btn-plain"
+        className={btn("quiet", true)}
         onClick={() => {
           onClose();
           disconnect().catch(() => {});
