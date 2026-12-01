@@ -1,0 +1,39 @@
+<!-- @dsCard group="Desk" width=720 height=434 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ladder</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.cols { grid-template-columns: minmax(0, 1fr) 264px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+var ROWS = [
+  { strike: '$60,500', chance: '44.2%', pays: '2.12x' },
+  { strike: '$61,000', chance: '38.1%', pays: '2.45x' },
+  { strike: '$61,500', chance: '32.3%', pays: '2.87x' },
+  { strike: '$62,000', chance: '27.5%', pays: '3.36x' },
+  { strike: '$62,500', chance: '23.1%', pays: '3.97x' },
+  { strike: '$63,000', chance: '18.5%', pays: '4.90x' },
+  { strike: '$63,500', chance: '14.7%', pays: '6.09x' }
+];
+function Demo(p) {
+  var s = React.useState('$62,000');
+  return h(LP.Ladder, { rows: p.rows, selected: s[0], onSelect: s[1], caption: 'BTC above, Fri, Dec 4',
+    source: h(LP.SourceLine, { source: 'Chance from the options market', age: '12 s ago' }) });
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h(Demo, { rows: ROWS }),
+  h(Demo, { rows: ROWS.slice(2, 5) })));
+</script>
+</body>
+</html>

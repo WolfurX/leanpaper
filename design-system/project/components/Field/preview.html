@@ -1,0 +1,27 @@
+<!-- @dsCard group="Desk" width=720 height=268 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h('div', { className: 'demo', style: { padding: 0 } },
+    h(LP.Field, { label: 'Amount', defaultValue: '10', hint: 'You have $46.20 test USDC.' }),
+    h(LP.Field, { label: 'Amount', defaultValue: '300', error: 'Max $278.62 for this one right now.' })),
+  h(LP.Slip, null,
+    h(LP.Field, { label: 'Amount', defaultValue: '10', hint: 'Minimum $1.' }))));
+</script>
+</body>
+</html>

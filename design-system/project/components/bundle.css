@@ -1,0 +1,349 @@
+/* lean paper: component styles.
+   Every colour, gap, corner and font family is a token from tokens.json, read as a CSS variable.
+   Type sizes come from the type-style classes of tokens.css (display, sentence, text, label ...),
+   which the components put on their own elements; this file adds only the width axis, which a
+   type style cannot carry. No colour literal anywhere in this file. The keyword transparent
+   appears in the three --lp-mask-* lines and nowhere else: there it is mask alpha, not a colour. */
+
+/* ---- grounds: the desk is the default, a slip re-binds the same names to paper ---- */
+:root {
+  --lp-fg: var(--slip);
+  --lp-muted: var(--desk-muted);
+  --lp-line: var(--desk-line);
+  --lp-edge: var(--desk-edge);
+  --lp-won: var(--won-desk);
+  --lp-lost: var(--lost-desk);
+  --lp-focus: var(--canary);
+  --lp-feed: 420ms;
+  --lp-depth: calc(var(--tooth) / 2);
+  --lp-mask-up: conic-gradient(from 134deg at 50% 0, transparent 0deg, var(--ink) 2deg 90deg, transparent 92deg);
+  --lp-mask-down: conic-gradient(from -46deg at 50% 100%, transparent 0deg, var(--ink) 2deg 90deg, transparent 92deg);
+  --lp-mask-body: linear-gradient(var(--ink), var(--ink));
+}
+
+body {
+  margin: 0;
+  color: var(--lp-fg);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 22px;
+  font-variation-settings: "wdth" 85;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The Design System page makes html and body transparent inside a preview and paints a ground
+   of its own, so the desk is painted on a fixed layer behind the page instead. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--desk); }
+
+[class^="lp-"], [class*=" lp-"] { box-sizing: border-box; }
+
+/* ---- the width axis of the four roles ---- */
+.display, .display-sm, .sentence, .sentence-sm { font-variation-settings: "wdth" 75; }
+.text, .text-sm { font-variation-settings: "wdth" 85; }
+.label { font-variation-settings: "wdth" 100; }
+
+/* ---- Slip: the paper surface. The one implementation of the serrated edge. ---- */
+.lp-slip {
+  --lp-fg: var(--ink);
+  --lp-muted: var(--slip-muted);
+  --lp-line: var(--slip-line);
+  --lp-edge: var(--slip-edge);
+  --lp-won: var(--won);
+  --lp-lost: var(--lost);
+  --lp-focus: var(--ink);
+  display: block;
+  position: relative;
+  width: 100%;
+  max-width: var(--slip-max);
+  padding: calc(var(--space-5) + var(--lp-depth)) var(--space-5);
+  background: var(--slip);
+  color: var(--ink);
+  border-radius: 0;
+  -webkit-mask-image: var(--lp-mask-up), var(--lp-mask-down), var(--lp-mask-body);
+  mask-image: var(--lp-mask-up), var(--lp-mask-down), var(--lp-mask-body);
+  -webkit-mask-size: var(--tooth) var(--lp-depth), var(--tooth) var(--lp-depth), 100% calc(100% - 2 * var(--lp-depth) + 1px);
+  mask-size: var(--tooth) var(--lp-depth), var(--tooth) var(--lp-depth), 100% calc(100% - 2 * var(--lp-depth) + 1px);
+  -webkit-mask-position: 50% 0, 50% 100%, 0 calc(var(--lp-depth) - 0.5px);
+  mask-position: 50% 0, 50% 100%, 0 calc(var(--lp-depth) - 0.5px);
+  -webkit-mask-repeat: repeat-x, repeat-x, no-repeat;
+  mask-repeat: repeat-x, repeat-x, no-repeat;
+}
+
+/* ---- BrandMark ---- */
+.lp-brand {
+  --lp-h: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--lp-h) * 0.3);
+  color: var(--lp-fg);
+  text-decoration: none;
+  vertical-align: middle;
+}
+.lp-brand__mark { display: block; width: var(--lp-h); height: var(--lp-h); flex: 0 0 auto; }
+.lp-brand__word { font-size: calc(var(--lp-h) * 0.75); line-height: 1; white-space: nowrap; }
+a.lp-brand:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 4px; }
+
+/* ---- Sentence: the form. A blank is a button with a dashed underline. ---- */
+.lp-sentence { margin: 0; text-wrap: pretty; }
+.lp-blank {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  text-decoration: underline dashed;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp-blank:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 2px; }
+.lp-mark { color: var(--canary); white-space: nowrap; }
+.lp-slip .lp-mark {
+  background: var(--canary);
+  color: var(--ink);
+  padding: 0 0.14em;
+  margin: 0 -0.14em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.lp-sentence--pending .lp-mark, .lp-slip .lp-sentence--pending .lp-mark { background: none; color: var(--lp-muted); }
+
+/* ---- LineItems: label left, value right ---- */
+.lp-items { display: grid; gap: var(--space-2); margin: 0; }
+.lp-items__row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
+.lp-items__label { flex: 0 0 auto; color: var(--lp-muted); }
+.lp-items__value { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.lp-items__note { display: block; color: var(--lp-muted); text-wrap: balance; }
+
+/* ---- Stamp ---- */
+.lp-stamp {
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 3px 8px 2px;
+  border: 3px double;
+  color: var(--lp-muted);
+  font-family: var(--font-mono);
+  font-variation-settings: "wdth" 100;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 22px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  transform: rotate(-7deg);
+}
+.lp-stamp--sm { padding: 1px 5px 0; font-size: 11px; line-height: 16px; transform: rotate(-4deg); }
+.lp-stamp--paid { color: var(--lp-won); }
+.lp-stamp--lost { color: var(--lp-lost); }
+
+/* ---- Receipt: the slip after signing ---- */
+.lp-receipt { display: grid; gap: var(--space-5); }
+.lp-receipt__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); min-height: 40px; }
+.lp-receipt__id { display: grid; gap: var(--space-1); }
+.lp-receipt__brand { line-height: 16px; }
+.lp-receipt__opened, .lp-receipt__open { color: var(--lp-muted); }
+.lp-receipt__sentence { margin: 0; text-wrap: pretty; }
+.lp-receipt__figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin: 0; }
+.lp-receipt__if { white-space: nowrap; }
+.lp-receipt__figure--won { color: var(--lp-won); }
+.lp-receipt__figure--lost { color: var(--lp-lost); }
+.lp-receipt__rule { height: 0; margin: 0; border: 0; border-top: 1px dashed var(--lp-edge); }
+.lp-receipt__lean { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-4); }
+.lp-receipt__lean-label { color: var(--lp-muted); }
+.lp-receipt__lean-note { grid-column: 1 / -1; margin: 0; color: var(--lp-muted); }
+.lp-receipt__sig { display: grid; gap: var(--space-1); color: var(--lp-muted); }
+.lp-receipt__sig-value { overflow-wrap: anywhere; }
+
+/* the one motion: a new receipt feeds out of the desk */
+.lp-feed { overflow: hidden; width: 100%; max-width: var(--slip-max); }
+@media (prefers-reduced-motion: no-preference) {
+  .lp-feed > .lp-receipt { animation: lp-feed var(--lp-feed) cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-feed > .lp-receipt { animation: lp-fade 200ms linear both; }
+}
+@keyframes lp-feed { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+@keyframes lp-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- PositionStub: a receipt in a list ---- */
+.lp-stub {
+  display: grid;
+  gap: var(--space-1);
+  padding: calc(var(--space-3) + var(--lp-depth)) var(--space-4);
+  text-decoration: none;
+}
+.lp-stub__row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.lp-stub__amount { flex: 0 0 auto; text-align: right; white-space: nowrap; }
+.lp-stub__sub { color: var(--lp-muted); }
+.lp-stub__lean { color: var(--lp-fg); font-weight: 700; }
+.lp-stub__state { flex: 0 0 auto; }
+.lp-stub__open { color: var(--lp-muted); }
+a.lp-stub:focus-visible, button.lp-stub:focus-visible { outline: 2px solid var(--canary); outline-offset: -6px; }
+@media (hover: hover) and (pointer: fine) {
+  a.lp-stub:hover .lp-stub__amount, button.lp-stub:hover .lp-stub__amount { background: var(--canary); }
+}
+button.lp-stub { border: 0; font: inherit; font-variation-settings: inherit; text-align: left; cursor: pointer; }
+.lp-stub__what, .lp-stub__sub { min-width: 0; }
+
+/* ---- Button ---- */
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-12);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--canary);
+  border-radius: var(--radius);
+  background: var(--canary);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp-btn--block { display: flex; width: 100%; }
+.lp-btn--sm { min-height: 36px; padding: var(--space-2) var(--space-3); }
+.lp-btn--quiet { border-color: var(--desk-edge); background: none; color: var(--slip); }
+.lp-btn--ink { border-color: var(--ink); background: var(--ink); color: var(--slip); }
+.lp-btn:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn:hover { border-color: var(--canary-hover); background: var(--canary-hover); }
+  .lp-btn--quiet:hover { border-color: var(--desk-edge); background: var(--desk-raised); }
+  .lp-btn--ink:hover { border-color: var(--ink-hover); background: var(--ink-hover); }
+}
+.lp-btn:disabled, .lp-btn[aria-disabled="true"] { border-color: var(--desk-raised); background: var(--desk-raised); color: var(--desk-muted); cursor: default; }
+.lp-btn--quiet:disabled, .lp-btn--quiet[aria-disabled="true"] { border-color: var(--desk-line); background: none; color: var(--desk-muted); }
+.lp-btn--ink:disabled, .lp-btn--ink[aria-disabled="true"] { border-color: var(--slip-edge); background: none; color: var(--slip-muted); }
+
+/* ---- Field: the amount input ---- */
+.lp-field { display: grid; gap: var(--space-2); max-width: var(--slip-max); }
+.lp-field__label { color: var(--lp-muted); }
+.lp-field__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-12);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--lp-edge);
+  border-radius: var(--radius);
+}
+.lp-field__box:focus-within { outline: 2px solid var(--lp-focus); outline-offset: 2px; }
+.lp-field__prefix { color: var(--lp-muted); font-size: 16px; }
+.lp-field__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--lp-fg);
+  font-family: var(--font-mono);
+  font-variation-settings: "wdth" 85;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: right;
+}
+.lp-field__input::placeholder { color: var(--lp-muted); opacity: 1; }
+.lp-field__hint { margin: 0; color: var(--lp-muted); }
+.lp-field--error .lp-field__box { border-color: var(--lp-lost); }
+.lp-field--error .lp-field__hint { color: var(--lp-lost); }
+
+/* ---- Ladder: strike, chance, pays ---- */
+.lp-ladder { display: grid; max-width: var(--slip-max); }
+.lp-ladder__caption { margin: 0 0 var(--space-2); color: var(--lp-muted); }
+.lp-ladder__head, .lp-ladder__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8ch 8ch;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-3);
+}
+.lp-ladder__head { padding-bottom: var(--space-2); color: var(--lp-muted); }
+.lp-ladder__head > :not(:first-child), .lp-ladder__row > :not(:first-child) { text-align: right; }
+.lp-ladder__row {
+  position: relative;
+  min-height: 44px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--lp-line);
+  border-radius: 0;
+  background: none;
+  color: var(--lp-fg);
+  font-family: var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp-ladder__row:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 2px; z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .lp-ladder__row:hover { background: var(--desk-raised); }
+}
+.lp-ladder__row[aria-checked="true"], .lp-ladder__row[aria-checked="true"]:hover {
+  border-top-color: var(--canary);
+  background: var(--canary);
+  color: var(--ink);
+  font-weight: 700;
+}
+.lp-ladder__row[aria-checked="true"] + .lp-ladder__row { border-top-color: var(--canary); }
+.lp-ladder__source { margin-top: var(--space-3); }
+
+/* ---- PriceChart ---- */
+.lp-chart { --lp-chart-h: 220px; display: grid; gap: var(--space-2); margin: 0; }
+.lp-chart__plot { position: relative; height: var(--lp-chart-h); border-top: 1px solid var(--lp-line); border-bottom: 1px solid var(--lp-line); overflow: hidden; }
+.lp-chart__layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.lp-chart__hatch { fill: none; stroke: var(--canary); stroke-width: 1; }
+.lp-chart__dot { fill: var(--desk-edge); }
+.lp-chart__line { fill: none; stroke: var(--slip); stroke-width: 2; stroke-linejoin: round; }
+.lp-chart__strike { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--canary); }
+.lp-chart__now { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--lp-line); }
+.lp-chart__last { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--slip); }
+.lp-chart__tag { position: absolute; padding: 0 var(--space-1); background: var(--desk); white-space: nowrap; }
+.lp-chart__tag--strike, .lp-chart__tag--pays { color: var(--canary); }
+.lp-chart__tag--lose { color: var(--lp-muted); }
+.lp-chart__axis { display: flex; justify-content: space-between; gap: var(--space-4); color: var(--lp-muted); }
+.lp-chart__axis > :last-child { text-align: right; }
+
+/* ---- SourceLine ---- */
+.lp-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin: 0; color: var(--lp-muted); }
+.lp-source__value { color: var(--lp-fg); }
+.lp-source__age { white-space: nowrap; }
+.lp-source--stale .lp-source__from { color: var(--lp-lost); }
+
+/* ---- TopBar ---- */
+.lp-topbar { container-type: inline-size; border-bottom: 1px solid var(--lp-line); }
+.lp-topbar__in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "brand money positions wallet";
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+}
+.lp-topbar__brand { grid-area: brand; justify-self: start; }
+.lp-topbar__money { grid-area: money; white-space: nowrap; }
+.lp-topbar__unit { color: var(--lp-muted); }
+.lp-topbar__positions { grid-area: positions; color: var(--lp-fg); text-decoration: underline; text-underline-offset: 0.22em; white-space: nowrap; }
+.lp-topbar__positions:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 4px; }
+button.lp-topbar__positions { margin: 0; padding: 0; border: 0; background: none; font: inherit; font-variation-settings: inherit; cursor: pointer; }
+.lp-topbar__wallet { grid-area: wallet; }
+@media (hover: hover) and (pointer: fine) {
+  .lp-topbar__positions:hover { color: var(--canary); }
+}
+@container (max-width: 479px) {
+  .lp-topbar__in { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand wallet" "money positions"; }
+  .lp-topbar__wide { display: none; }
+}

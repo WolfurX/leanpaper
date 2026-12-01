@@ -1,0 +1,29 @@
+<!-- @dsCard group="Desk" width=720 height=132 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SourceLine</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.paper { display: grid; gap: var(--space-2); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h('div', { className: 'stack' },
+    h(LP.SourceLine, { value: 'BTC $59,707', source: 'Pyth', age: '12 s ago' }),
+    h(LP.SourceLine, { value: 'Chance 27.5%', source: 'options market', age: '12 s ago' }),
+    h(LP.SourceLine, { value: 'BTC $59,707', source: 'Pyth', age: '412 s old', stale: true })),
+  h(LP.Slip, { className: 'paper' },
+    h(LP.SourceLine, { value: 'BTC was $84,512.33', source: 'Pyth', age: 'published 08:03:41 UTC' }))));
+</script>
+</body>
+</html>

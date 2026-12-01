@@ -1,0 +1,51 @@
+{
+ "v": 3,
+ "layout": "files",
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-01T07:12:50Z"
+ },
+ "title": "Lean paper",
+ "namespace": "LeanPaper",
+ "libraries": [
+  {
+   "name": "react",
+   "version": "18"
+  },
+  {
+   "name": "react-dom",
+   "version": "18"
+  }
+ ],
+ "sections": {},
+ "groups": [
+  "Logo"
+ ],
+ "assetGroups": {
+  "Logo": {
+   "name": "Logo",
+   "tile": "l",
+   "order": [
+    "mark.svg"
+   ],
+   "files": {
+    "mark.svg": {
+     "name": "mark.svg",
+     "blob": "dfe4d226e303a38e4d1649d4d02e861e",
+     "size": 343,
+     "type": "image/svg+xml"
+    }
+   }
+  }
+ },
+ "blobs": {},
+ "docs": {
+  "sections": []
+ },
+ "lastChange": {
+  "by": "Rizki",
+  "at": "2026-12-01T07:12:50Z",
+  "via": "Claude Code",
+  "note": "First version: Night desk, one typeface, the receipt as the position."
+ }
+}

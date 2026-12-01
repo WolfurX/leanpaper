@@ -1,0 +1,156 @@
+<title>Lean paper type cards</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@400..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Archivo:wdth,wght@62..125,400..800&family=Martian+Mono:wdth,wght@75..112.5,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* layout: three specimen cards side by side, one column on a phone; each card is its own world, the page around them stays quiet */
+:root { --pg: #ECECEA; --pf: #17181A; --pm: #5B5E63; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pg: #0C0D0F; --pf: #F1F1EE; --pm: #A1A4AA; color-scheme: dark } }
+:root[data-theme="dark"] { --pg: #0C0D0F; --pf: #F1F1EE; --pm: #A1A4AA; color-scheme: dark }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
+body { background: var(--pg); color: var(--pf); font: 15px/1.5 system-ui, sans-serif; }
+.wrap { max-width: 1296px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap > header { max-width: 65ch; margin-bottom: 24px; }
+.wrap > header h1 { font: 700 22px/1.2 'Archivo', system-ui, sans-serif; margin: 0 0 6px; text-wrap: balance; }
+.wrap > header p { margin: 0; color: var(--pm); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; align-items: stretch; justify-items: center; }
+.card { container-type: inline-size; width: 100%; max-width: 400px; min-width: 0; background: var(--g); color: var(--t); overflow: hidden; display: flex; flex-direction: column; }
+.ctl { white-space: nowrap; }
+.card p, .card h2, .card h3, .card dl, .card dd, .card ul { margin: 0; padding: 0; }
+.zone-top, .pad { padding-inline: 7.5cqi; }
+.zone-top { padding-top: 7.5cqi; padding-bottom: 5cqi; }
+.pad { flex: 1 0 auto; display: flex; flex-direction: column; gap: 9cqi; padding-top: 6cqi; padding-bottom: 12cqi; }
+.pad section { display: flex; flex-direction: column; gap: 3cqi; min-width: 0; }
+.lab { font: 400 10.5px/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .01em; color: var(--m); }
+.top { display: flex; justify-content: space-between; font: 500 11px/1.4 'IBM Plex Mono', ui-monospace, monospace; margin-bottom: 9cqi; }
+.brand { display: flex; align-items: center; gap: 4.5cqi; margin-bottom: 8cqi; }
+.tile { width: 29cqi; height: 29cqi; flex-shrink: 0; display: block; }
+.bn { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); letter-spacing: var(--dls); font-size: 8.4cqi; line-height: 1.25; }
+.face { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); letter-spacing: var(--dls); font-size: 13.5cqi; line-height: 1; margin-bottom: 3cqi !important; }
+.pair { display: flex; gap: 2.5cqi; }
+.big { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); letter-spacing: var(--dls); font-size: 47cqi; line-height: .95; margin-top: 6cqi; }
+.gl { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); font-size: 5.4cqi; line-height: 1.3; overflow-wrap: anywhere; }
+.hl { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); letter-spacing: var(--dls); font-size: 8cqi; line-height: 1.1; text-wrap: balance; }
+.sent { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); letter-spacing: var(--dls); font-size: 7.1cqi; line-height: 1.24; }
+.body { font-family: var(--bf); font-size: 15px; line-height: 1.5; }
+.rows { display: flex; flex-direction: column; font-family: var(--bf); font-size: 13.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.rows .row { display: flex; gap: 4cqi; padding-block: 5px; }
+.rows dt { flex: 0 0 22%; color: var(--m); }
+.rows dd { min-width: 0; }
+.cred .row { justify-content: space-between; }
+.cred dt { flex: 0 0 auto; font: 400 10.5px/1.9 'IBM Plex Mono', ui-monospace, monospace; }
+.cred dd { text-align: right; font: 500 11px/1.8 'IBM Plex Mono', ui-monospace, monospace; }
+.rule { border-top: 1px solid var(--hair); padding-top: 5cqi; }
+.go { font: inherit; font-family: var(--bf); font-weight: 600; font-size: 15px; line-height: 1; padding: 15px 18px; border: 0; border-radius: 12px;
+  background: var(--acc); color: var(--on); width: 100%; margin-top: 2cqi; touch-action: manipulation; cursor: pointer; }
+.go:active { transform: scale(.97); }
+.go:focus-visible { outline: 2px solid var(--t); outline-offset: 3px; }
+.pal { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.4cqi; }
+.pal li { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sw { display: block; height: 12cqi; border-radius: 2.4cqi; border: 1px solid var(--hair); }
+.pal code { font: 400 10px/1.2 'IBM Plex Mono', ui-monospace, monospace; }
+.pn { font: 400 10px/1.2 'IBM Plex Mono', ui-monospace, monospace; color: var(--m); }
+.chips { flex-direction: row !important; gap: 3cqi !important; }
+.chip { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2.5cqi; padding: 3.6cqi 4cqi; border-radius: 3cqi;
+  font: 500 10.5px/1 'IBM Plex Mono', ui-monospace, monospace; }
+.chip .aa { font-family: var(--df); font-stretch: var(--ds); font-size: 5.6cqi; }
+.chip span:last-child { margin-left: auto; }
+.chip0 { background: #FFFFFF; color: #111315; }
+.chip1 { background: #111315; color: #FFFFFF; }
+.world { font-family: var(--bf); font-size: 13.5px; line-height: 1.45; color: var(--m); }
+.ramp .rr { display: flex; align-items: center; justify-content: space-between; height: 48px; padding-inline: 7.5cqi; }
+.rs { font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace; }
+.rt { font-family: var(--df); font-weight: var(--dw); font-stretch: var(--ds); letter-spacing: var(--dls); line-height: 1; white-space: nowrap; }
+
+/* pink sheet: controls are underlined in blue ink */
+.card-pink .ctl { color: var(--acc); text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .14em; }
+/* highlighter: brand surface is yellow, working surface is paper, controls are marked */
+.card-marker .zone-top { background: #FFEC3D; }
+.card-marker .zone-top .lab { color: #5A5300; }
+.card-marker .ctl { background: linear-gradient(transparent 10%, #FFEC3D 10%, #FFEC3D 92%, transparent 92%); padding: 0 .1em; margin: 0 -.04em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* night desk: the sentence sits on a slip, controls are form blanks */
+.card-desk .slip { background: #FAFAF7; color: #0E0F12; --m: #5F6268; padding: 7cqi 5.5cqi 6cqi; display: flex; flex-direction: column; gap: 3cqi;
+  --r: 5px;
+  -webkit-mask: radial-gradient(var(--r) at 50% 0, #0000 97%, #000) 50% 0 / calc(var(--r) * 3.2) 51% repeat-x, radial-gradient(var(--r) at 50% 100%, #0000 97%, #000) 50% 100% / calc(var(--r) * 3.2) 51% repeat-x;
+  mask: radial-gradient(var(--r) at 50% 0, #0000 97%, #000) 50% 0 / calc(var(--r) * 3.2) 51% repeat-x, radial-gradient(var(--r) at 50% 100%, #0000 97%, #000) 50% 100% / calc(var(--r) * 3.2) 51% repeat-x; }
+.card-desk .ctl { text-decoration: underline dashed; text-decoration-thickness: .05em; text-underline-offset: .2em; }
+.card-desk .sent { font-size: 6.3cqi; }
+.card-desk .body, .card-desk .rows, .card-desk .world { font-stretch: 75%; }
+.card-desk .go { font-stretch: 75%; border-radius: 4px; }
+.card-desk .chip1 { background: #2A2D35; }
+@media (prefers-reduced-motion: no-preference) { .go { transition: transform .12s cubic-bezier(.23,1,.32,1); } }
+</style>
+<div class="wrap">
+  <header>
+    <h1>lean paper, three type directions</h1>
+    <p>One typeface, four colours and two weights each, in the layout of the six cards. Same sentence and figures on all three: the Fri Dec 4 ladder with BTC at $59,707.</p>
+  </header>
+  <div class="cards">
+<article class="card card-pink" style="--g:#F7CDBF;--t:#1B1210;--m:#6A4A41;--hair:rgba(27,18,16,.28);--acc:#1B2D9B;--on:#FFF8F4;--df:'Besley', Georgia, serif;--dw:600;--ds:100%;--dls:-0.01em;--bf:'Instrument Sans', system-ui, sans-serif">
+  <div class="zone-top">
+    <div class="top"><span>Pink sheet</span><span>Serif</span></div>
+    <div class="brand"><svg class="tile" viewBox="0 0 100 100" role="img" aria-label="Placeholder mark, a slip of paper"><rect width="100" height="100" rx="22" fill="#1B2D9B"/><path d="M31 21h27l13 13v45H31z" fill="#F7CDBF"/><path d="M58 21v13h13z" fill="#1B2D9B" opacity=".35"/><rect x="38" y="47" width="26" height="9" fill="#1B2D9B"/></svg><div><div class="bn">lean paper</div><div class="lab">leanpaper.pages.dev</div></div></div>
+    <h2 class="face">Besley</h2>
+    <div class="lab pair"><span>lean paper</span><span>--font-display</span></div>
+    <div class="big" aria-hidden="true">Aa</div>
+  </div>
+  <div class="pad">
+    <section><h3 class="lab">Glyphs</h3>
+      <p class="gl">ABCDEFGHIJKLMNOPQRSTUVWXYZ</p><p class="gl">abcdefghijklmnopqrstuvwxyz</p><p class="gl">0123456789 &amp;@#%?!$</p></section>
+    <section><h3 class="lab">Headline</h3><p class="hl">A prediction market on where BTC will be.</p></section>
+    <section class="app"><h3 class="lab">The sentence</h3><p class="sent">I think BTC will be <span class="ctl">above</span> <span class="ctl">$62,000</span> on <span class="ctl">Fri, Dec 4</span>. If I put <span class="ctl">$10</span> I get $33.56.</p><dl class="rows"><div class="row"><dt>Chance</dt><dd>27.5% options market, priced at 29.4%</dd></div><div class="row"><dt>Pays</dt><dd>3.36x</dd></div><div class="row"><dt>Fee</dt><dd>2% of the profit, $0.48</dd></div></dl><button type="button" class="go">Sign and put in $10</button></section>
+    <section><h3 class="lab">Body, Instrument Sans</h3><p class="body">Every payout is reserved the moment you sign. One Pyth price at 08:00 UTC on the day settles it, and the payout reaches your wallet by about 08:20.</p></section>
+    <section class="rule"><dl class="rows cred"><div class="row"><dt>Designer</dt><dd>Owen Earl</dd></div><div class="row"><dt>Source</dt><dd>Google Fonts</dd></div><div class="row"><dt>Styles</dt><dd>Variable, 400 to 900</dd></div><div class="row"><dt>Licence</dt><dd>OFL 1.1</dd></div></dl></section>
+    <section><h3 class="lab">Palette</h3><ul class="pal"><li><span class="sw" style="background:#F7CDBF"></span><code>#F7CDBF</code><span class="pn">Sheet</span></li><li><span class="sw" style="background:#1B1210"></span><code>#1B1210</code><span class="pn">Ink</span></li><li><span class="sw" style="background:#1B2D9B"></span><code>#1B2D9B</code><span class="pn">Blue</span></li><li><span class="sw" style="background:#FFF8F4"></span><code>#FFF8F4</code><span class="pn">White</span></li></ul></section>
+    <section class="chips"><div class="chip chip0"><span class="aa" style="font-weight:500">Aa</span><b>500</b><span>Medium</span></div><div class="chip chip1"><span class="aa" style="font-weight:700">Aa</span><b>700</b><span>Bold</span></div></section>
+    <p class="lab note">Set in Besley, the real thing. Body in Instrument Sans.</p>
+    <p class="world">Market prices printed on pink paper. The page itself is the sheet.</p>
+  </div>
+  <div class="ramp"><div class="rr" style="background:#FFF8F4;color:#111315"><span class="rs">12</span><span class="rt" style="font-size:12px">above $62,000</span></div><div class="rr" style="background:#FBE2DA;color:#111315"><span class="rs">14</span><span class="rt" style="font-size:14px">above $62,000</span></div><div class="rr" style="background:#F7CDBF;color:#111315"><span class="rs">16</span><span class="rt" style="font-size:16px">above $62,000</span></div><div class="rr" style="background:#EDB4A3;color:#111315"><span class="rs">18</span><span class="rt" style="font-size:18px">above $62,000</span></div><div class="rr" style="background:#E39B87;color:#111315"><span class="rs">20</span><span class="rt" style="font-size:20px">above $62,000</span></div><div class="rr" style="background:#D9826B;color:#111315"><span class="rs">24</span><span class="rt" style="font-size:24px">above $62,000</span></div><div class="rr" style="background:#AA6654;color:#FFFFFF"><span class="rs">28</span><span class="rt" style="font-size:28px">above $62,000</span></div><div class="rr" style="background:#7A4A3E;color:#FFFFFF"><span class="rs">32</span><span class="rt" style="font-size:32px">above $62,000</span></div><div class="rr" style="background:#4A2E27;color:#FFFFFF"><span class="rs">36</span><span class="rt" style="font-size:36px">above $62,000</span></div><div class="rr" style="background:#1B1210;color:#FFFFFF"><span class="rs">40</span><span class="rt" style="font-size:40px">above $62,000</span></div></div>
+</article>
+<article class="card card-marker" style="--g:#FBFAF5;--t:#111315;--m:#63666B;--hair:rgba(17,19,21,.22);--acc:#111315;--on:#FBFAF5;--df:'Archivo', system-ui, sans-serif;--dw:700;--ds:80%;--dls:-0.005em;--bf:'Archivo', system-ui, sans-serif">
+  <div class="zone-top">
+    <div class="top"><span>Highlighter</span><span>Grotesk</span></div>
+    <div class="brand"><svg class="tile" viewBox="0 0 100 100" role="img" aria-label="Placeholder mark, a slip of paper"><rect width="100" height="100" rx="22" fill="#111315"/><path d="M31 21h27l13 13v45H31z" fill="#FBFAF5"/><path d="M58 21v13h13z" fill="#111315" opacity=".35"/><rect x="38" y="47" width="26" height="9" fill="#FFEC3D"/></svg><div><div class="bn">lean paper</div><div class="lab">leanpaper.pages.dev</div></div></div>
+    <h2 class="face">Archivo</h2>
+    <div class="lab pair"><span>lean paper</span><span>--font-display</span></div>
+    <div class="big" aria-hidden="true">Aa</div>
+  </div>
+  <div class="pad">
+    <section><h3 class="lab">Glyphs</h3>
+      <p class="gl">ABCDEFGHIJKLMNOPQRSTUVWXYZ</p><p class="gl">abcdefghijklmnopqrstuvwxyz</p><p class="gl">0123456789 &amp;@#%?!$</p></section>
+    <section><h3 class="lab">Headline</h3><p class="hl">A prediction market on where BTC will be.</p></section>
+    <section class="app"><h3 class="lab">The sentence</h3><p class="sent">I think BTC will be <span class="ctl">above</span> <span class="ctl">$62,000</span> on <span class="ctl">Fri, Dec 4</span>. If I put <span class="ctl">$10</span> I get $33.56.</p><dl class="rows"><div class="row"><dt>Chance</dt><dd>27.5% options market, priced at 29.4%</dd></div><div class="row"><dt>Pays</dt><dd>3.36x</dd></div><div class="row"><dt>Fee</dt><dd>2% of the profit, $0.48</dd></div></dl><button type="button" class="go">Sign and put in $10</button></section>
+    <section><h3 class="lab">Body, Archivo</h3><p class="body">Every payout is reserved the moment you sign. One Pyth price at 08:00 UTC on the day settles it, and the payout reaches your wallet by about 08:20.</p></section>
+    <section class="rule"><dl class="rows cred"><div class="row"><dt>Designer</dt><dd>Omnibus-Type</dd></div><div class="row"><dt>Source</dt><dd>Google Fonts</dd></div><div class="row"><dt>Styles</dt><dd>Variable, 100 to 900, width 62 to 125</dd></div><div class="row"><dt>Licence</dt><dd>OFL 1.1</dd></div></dl></section>
+    <section><h3 class="lab">Palette</h3><ul class="pal"><li><span class="sw" style="background:#FFEC3D"></span><code>#FFEC3D</code><span class="pn">Marker</span></li><li><span class="sw" style="background:#111315"></span><code>#111315</code><span class="pn">Ink</span></li><li><span class="sw" style="background:#FBFAF5"></span><code>#FBFAF5</code><span class="pn">Paper</span></li><li><span class="sw" style="background:#E9E8E2"></span><code>#E9E8E2</code><span class="pn">Grey</span></li></ul></section>
+    <section class="chips"><div class="chip chip0"><span class="aa" style="font-weight:500">Aa</span><b>500</b><span>Medium</span></div><div class="chip chip1"><span class="aa" style="font-weight:700">Aa</span><b>700</b><span>Bold</span></div></section>
+    <p class="lab note">Set in Archivo at width 80, the real thing. Body in Archivo at width 100.</p>
+    <p class="world">A white sheet and a yellow marker. The words you can change are the marked ones.</p>
+  </div>
+  <div class="ramp"><div class="rr" style="background:#FBFAF5;color:#111315"><span class="rs">12</span><span class="rt" style="font-size:12px">above $62,000</span></div><div class="rr" style="background:#FCF5B8;color:#111315"><span class="rs">14</span><span class="rt" style="font-size:14px">above $62,000</span></div><div class="rr" style="background:#FEF17A;color:#111315"><span class="rs">16</span><span class="rt" style="font-size:16px">above $62,000</span></div><div class="rr" style="background:#FFEC3D;color:#111315"><span class="rs">18</span><span class="rt" style="font-size:18px">above $62,000</span></div><div class="rr" style="background:#D7C836;color:#111315"><span class="rs">20</span><span class="rt" style="font-size:20px">above $62,000</span></div><div class="rr" style="background:#B0A430;color:#111315"><span class="rs">24</span><span class="rt" style="font-size:24px">above $62,000</span></div><div class="rr" style="background:#888029;color:#111315"><span class="rs">28</span><span class="rt" style="font-size:28px">above $62,000</span></div><div class="rr" style="background:#605B22;color:#FFFFFF"><span class="rs">32</span><span class="rt" style="font-size:32px">above $62,000</span></div><div class="rr" style="background:#39371C;color:#FFFFFF"><span class="rs">36</span><span class="rt" style="font-size:36px">above $62,000</span></div><div class="rr" style="background:#111315;color:#FFFFFF"><span class="rs">40</span><span class="rt" style="font-size:40px">above $62,000</span></div></div>
+</article>
+<article class="card card-desk" style="--g:#15171C;--t:#FAFAF7;--m:#9A9DA6;--hair:rgba(250,250,247,.24);--acc:#FFE36E;--on:#0E0F12;--df:'Martian Mono', ui-monospace, monospace;--dw:600;--ds:75%;--dls:-0.03em;--bf:'Martian Mono', ui-monospace, monospace">
+  <div class="zone-top">
+    <div class="top"><span>Night desk</span><span>Mono</span></div>
+    <div class="brand"><svg class="tile" viewBox="0 0 100 100" role="img" aria-label="Placeholder mark, a slip of paper"><rect width="100" height="100" rx="22" fill="#FFE36E"/><path d="M31 21h27l13 13v45H31z" fill="#15171C"/><path d="M58 21v13h13z" fill="#FFE36E" opacity=".35"/><rect x="38" y="47" width="26" height="9" fill="#FFE36E"/></svg><div><div class="bn">lean paper</div><div class="lab">leanpaper.pages.dev</div></div></div>
+    <h2 class="face">Martian Mono</h2>
+    <div class="lab pair"><span>lean paper</span><span>--font-display</span></div>
+    <div class="big" aria-hidden="true">Aa</div>
+  </div>
+  <div class="pad">
+    <section><h3 class="lab">Glyphs</h3>
+      <p class="gl">ABCDEFGHIJKLMNOPQRSTUVWXYZ</p><p class="gl">abcdefghijklmnopqrstuvwxyz</p><p class="gl">0123456789 &amp;@#%?!$</p></section>
+    <section><h3 class="lab">Headline</h3><p class="hl">A prediction market on where BTC will be.</p></section>
+    <section class="app"><h3 class="lab">The sentence</h3><div class="slip"><p class="sent">I think BTC will be <span class="ctl">above</span> <span class="ctl">$62,000</span> on <span class="ctl">Fri, Dec 4</span>. If I put <span class="ctl">$10</span> I get $33.56.</p><dl class="rows"><div class="row"><dt>Chance</dt><dd>27.5% options market, priced at 29.4%</dd></div><div class="row"><dt>Pays</dt><dd>3.36x</dd></div><div class="row"><dt>Fee</dt><dd>2% of the profit, $0.48</dd></div></dl></div><button type="button" class="go">Sign and put in $10</button></section>
+    <section><h3 class="lab">Body, Martian Mono</h3><p class="body">Every payout is reserved the moment you sign. One Pyth price at 08:00 UTC on the day settles it, and the payout reaches your wallet by about 08:20.</p></section>
+    <section class="rule"><dl class="rows cred"><div class="row"><dt>Designer</dt><dd>Roman Shamin, Evil Martians</dd></div><div class="row"><dt>Source</dt><dd>Google Fonts</dd></div><div class="row"><dt>Styles</dt><dd>Variable, 100 to 800, width 75 to 112.5</dd></div><div class="row"><dt>Licence</dt><dd>OFL 1.1</dd></div></dl></section>
+    <section><h3 class="lab">Palette</h3><ul class="pal"><li><span class="sw" style="background:#15171C"></span><code>#15171C</code><span class="pn">Desk</span></li><li><span class="sw" style="background:#FAFAF7"></span><code>#FAFAF7</code><span class="pn">Slip</span></li><li><span class="sw" style="background:#FFE36E"></span><code>#FFE36E</code><span class="pn">Canary</span></li><li><span class="sw" style="background:#0E0F12"></span><code>#0E0F12</code><span class="pn">Ink</span></li></ul></section>
+    <section class="chips"><div class="chip chip0"><span class="aa" style="font-weight:400">Aa</span><b>400</b><span>Regular</span></div><div class="chip chip1"><span class="aa" style="font-weight:700">Aa</span><b>700</b><span>Bold</span></div></section>
+    <p class="lab note">Set in Martian Mono at width 75, the real thing, body included.</p>
+    <p class="world">A dark desk and a printed slip. Every position is a piece of paper on it.</p>
+  </div>
+  <div class="ramp"><div class="rr" style="background:#FAFAF7;color:#111315"><span class="rs">12</span><span class="rt" style="font-size:12px">above $62,000</span></div><div class="rr" style="background:#FCEEB2;color:#111315"><span class="rs">14</span><span class="rt" style="font-size:14px">above $62,000</span></div><div class="rr" style="background:#FFE36E;color:#111315"><span class="rs">16</span><span class="rt" style="font-size:16px">above $62,000</span></div><div class="rr" style="background:#DEC662;color:#111315"><span class="rs">18</span><span class="rt" style="font-size:18px">above $62,000</span></div><div class="rr" style="background:#BCA957;color:#111315"><span class="rs">20</span><span class="rt" style="font-size:20px">above $62,000</span></div><div class="rr" style="background:#9B8C4B;color:#111315"><span class="rs">24</span><span class="rt" style="font-size:24px">above $62,000</span></div><div class="rr" style="background:#796E3F;color:#FFFFFF"><span class="rs">28</span><span class="rt" style="font-size:28px">above $62,000</span></div><div class="rr" style="background:#585133;color:#FFFFFF"><span class="rs">32</span><span class="rt" style="font-size:32px">above $62,000</span></div><div class="rr" style="background:#363428;color:#FFFFFF"><span class="rs">36</span><span class="rt" style="font-size:36px">above $62,000</span></div><div class="rr" style="background:#15171C;color:#FFFFFF"><span class="rs">40</span><span class="rt" style="font-size:40px">above $62,000</span></div></div>
+</article></div>
+</div>

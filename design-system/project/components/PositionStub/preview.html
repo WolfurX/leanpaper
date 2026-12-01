@@ -1,0 +1,38 @@
+<!-- @dsCard group="Paper" width=720 height=465 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PositionStub</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.cols { grid-template-columns: minmax(0, 1fr) 264px; }
+.list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+var ROWS = [
+  { state: 'open', side: 'above', strike: '$62,000', date: 'Fri, Dec 4, 08:00 UTC', stake: '$10', figure: '$33.56' },
+  { state: 'open', side: 'below', strike: '$58,000', date: 'Fri, Dec 4, 08:00 UTC', stake: '$40', figure: '$129.24' },
+  { state: 'won', side: 'above', strike: '$84,000', date: 'Fri, Oct 23', stake: '$10', figure: '$35.37' },
+  { state: 'lost', side: 'above', strike: '$85,000', date: 'Fri, Oct 23', stake: '$7', figure: '$0', lean: '110' },
+  { state: 'void', side: 'below', strike: '$81,000', date: 'Thu, Oct 22', stake: '$12', figure: '$12.00' }
+];
+function List(p) {
+  return h('ul', { className: 'list' }, p.rows.map(function (r, i) {
+    return h('li', { key: i }, h(LP.PositionStub, Object.assign({ href: '#' }, r)));
+  }));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h(List, { rows: ROWS }),
+  h(List, { rows: [ROWS[0], ROWS[3]] })));
+</script>
+</body>
+</html>

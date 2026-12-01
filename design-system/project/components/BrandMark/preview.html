@@ -1,0 +1,33 @@
+<!-- @dsCard group="Brand" width=720 height=328 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BrandMark</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.paper { display: flex; align-items: center; gap: var(--space-6); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo' },
+  h('div', { className: 'row' },
+    h(LP.BrandMark, { size: 56 }),
+    h(LP.BrandMark, null),
+    h(LP.BrandMark, { size: 24 })),
+  h('div', { className: 'row' },
+    h(LP.BrandMark, { size: 48, wordmark: false }),
+    h(LP.BrandMark, { size: 32, mark: false })),
+  h(LP.Slip, { className: 'paper' },
+    h(LP.BrandMark, null),
+    h(LP.BrandMark, { size: 24, mark: false }))));
+</script>
+</body>
+</html>

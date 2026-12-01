@@ -1,0 +1,30 @@
+<!-- @dsCard group="Paper" width=720 height=129 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stamp</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.paper { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); max-width: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo' },
+  h(LP.Slip, { className: 'paper' },
+    h(LP.Stamp, { kind: 'paid' }),
+    h(LP.Stamp, { kind: 'lost' }),
+    h(LP.Stamp, { kind: 'void' }),
+    h(LP.Stamp, { kind: 'paid', size: 'sm' }),
+    h(LP.Stamp, { kind: 'lost', size: 'sm' }),
+    h(LP.Stamp, { kind: 'void', size: 'sm' }))));
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!-- @dsCard group="Paper" width=720 height=208 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slip</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.narrow { max-width: 236px; }
+.slip-p { margin: 0; }
+.slip-l { margin: 0 0 var(--space-2); color: var(--slip-muted); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h(LP.Slip, null,
+    h('p', { className: 'slip-l label' }, 'Paper'),
+    h('p', { className: 'slip-p text' }, 'Paper carries what is yours: the sentence you sign, the receipt it becomes, each position in your list.')),
+  h(LP.Slip, { className: 'narrow' },
+    h('p', { className: 'slip-l label' }, 'Edge'),
+    h('p', { className: 'slip-p text' }, 'Square corners. A serrated edge, top and bottom. No shadow.'))));
+</script>
+</body>
+</html>

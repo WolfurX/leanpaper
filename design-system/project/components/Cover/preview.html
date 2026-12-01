@@ -1,0 +1,49 @@
+<!-- @dsCard height=360 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cover</title>
+<style>
+/* Derivation.
+   Blocks: desk-raised 480 x 360 (the right half), slip 336 x 320 on it, canary 336 x 64 across the slip's foot. Ground: desk.
+   Arrangement: one tall slab, the slip, feeding in from the top edge of a raised field that bleeds off the right edge.
+   Pattern: the literal motif, the receipt's serrated edge: 42 teeth at tooth pitch along the slab's lower edge, because the system says the receipt is your position.
+   Steps and radii: tooth 8px, space-4, space-8; no radius, paper is square.
+   By direction this cover is also a type specimen card (the seventh of the reference set): the slip prints the 12 to 40 ramp, so it carries words the type's cover brief would leave out. */
+html, body { margin: 0; }
+.cover { position: relative; width: 960px; height: 360px; overflow: hidden; background: var(--desk); color: var(--slip); }
+.field { position: absolute; left: 480px; top: 0; width: 480px; height: 360px; background: var(--desk-raised); }
+.cover .lp-slip { position: absolute; left: 552px; top: -12px; width: 336px; max-width: none; height: 332px; padding: 36px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.r { display: flex; justify-content: space-between; align-items: baseline; padding: 0 var(--space-4); }
+.r .n { color: var(--slip-muted); }
+.r .s { line-height: 1.15; }
+.r.total { align-items: center; height: 64px; margin-top: auto; padding-bottom: 4px; background: var(--canary); }
+.r.total .n { color: var(--ink); }
+.top { position: absolute; left: var(--space-8); top: 28px; width: 408px; display: flex; justify-content: space-between; align-items: center; color: var(--desk-muted); }
+.top .lp-brand__mark { --lp-h: 32px; }
+.name { position: absolute; left: var(--space-8); bottom: 70px; margin: 0; font-size: 104px; line-height: 0.95; }
+.tag { position: absolute; left: var(--space-8); bottom: 24px; margin: 0; font-size: 13px; line-height: 20px; color: var(--desk-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="field"></div>
+  <div class="lp-slip" aria-hidden="true">
+    <div class="r"><span class="n label">12</span><span class="s display" style="font-size:12px">$33.56</span></div>
+    <div class="r"><span class="n label">14</span><span class="s display" style="font-size:14px">$33.56</span></div>
+    <div class="r"><span class="n label">16</span><span class="s display" style="font-size:16px">$33.56</span></div>
+    <div class="r"><span class="n label">20</span><span class="s display" style="font-size:20px">$33.56</span></div>
+    <div class="r"><span class="n label">24</span><span class="s display" style="font-size:24px">$33.56</span></div>
+    <div class="r"><span class="n label">32</span><span class="s display" style="font-size:32px">$33.56</span></div>
+    <div class="r total"><span class="n label">40</span><span class="s display" style="font-size:40px">$33.56</span></div>
+  </div>
+  <div class="top">
+    <img class="lp-brand__mark" src="/_blob/dfe4d226e303a38e4d1649d4d02e861e" alt="" width="32" height="32">
+    <span class="label">Martian Mono</span>
+  </div>
+  <h1 class="name display">lean<br>paper</h1>
+  <p class="tag text">You sign. The receipt is your position.</p>
+</div>
+</body>
+</html>

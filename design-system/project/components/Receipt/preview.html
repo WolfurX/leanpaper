@@ -1,0 +1,65 @@
+<!-- @dsCard group="Paper" width=720 height=1419 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Receipt</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+var S = { side: 'above', strike: '$62,000', date: 'Fri, Dec 4', amount: '$10', gets: '$33.56' };
+var QUOTE = [
+  { label: 'Chance', value: '27.5% options market', note: 'priced at 29.4%' },
+  { label: 'Pays', value: '3.36x' },
+  { label: 'Fee', value: '2% of the profit, $0.48' }
+];
+
+var NOTE = 'Staked LEAN earns half of every fee the house collects, paid in USDC at each settlement.';
+var PRINT = { label: 'BTC was', value: '$84,512.33', note: 'Pyth, published 08:03:41 UTC' };
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h(LP.Receipt, { state: 'open', feed: true, side: S.side, strike: S.strike, date: S.date, stake: '$10', figure: '$33.56',
+    opened: 'Opened Nov 28, 06:18 UTC',
+    items: [
+      { label: 'Put in', value: '$10.00' },
+      { label: 'Pays', value: '3.36x' },
+      { label: 'Fee', value: '2% of the profit, $0.48' },
+      { label: 'Reserved', value: '$33.56', note: 'and the $0.48 fee, the moment you signed' },
+      { label: 'Settles', value: 'Fri, Dec 4, 08:00 UTC', note: 'one Pyth price, payout by about 08:20 UTC' }
+    ],
+    signature: '3dsZ1p6vFsws1f2mcEij58ZXqhdiTy9azxY631NtXwubTwr1VzTHodrVhi5kLWQppV1HkhpsBQWxuKT5WP7iUD4Z' }),
+  h(LP.Receipt, { state: 'won', side: 'above', strike: '$84,000', date: 'Fri, Oct 23', stake: '$10', figure: '$35.37',
+    items: [
+      { label: 'Put in', value: '$10.00' },
+      { label: 'Fee', value: '2% of the profit, $0.52' },
+      PRINT,
+      { label: 'Paid', value: '$35.37', note: 'sent to your wallet' }
+    ],
+    signatureLabel: 'Payout signature',
+    signature: 'JKdgGDtHRBrA4VdQnBby4eue8CFmmpk5Q3yf4j9qWKmrKRPZcCNWSNbnxdXgUYhHB5ke14TAfpwfUWPyjmSDVjwg' }),
+  h(LP.Receipt, { state: 'lost', side: 'above', strike: '$85,000', date: 'Fri, Oct 23', stake: '$7',
+    items: [
+      { label: 'Put in', value: '$7.00' },
+      PRINT
+    ],
+    lean: '110', leanNote: NOTE,
+    signatureLabel: 'Claim signature',
+    signature: 'B8xP2qCJxLtzN66Y7PEuD9LvNzNbFzVB5jwBo7etuuDVcY5JR8hadDB8cYW2hrKgvnCXvdPnRjHLxsRZ9AGFmyEq' }),
+  h(LP.Receipt, { state: 'void', side: 'below', strike: '$81,000', date: 'Thu, Oct 22', stake: '$12',
+    items: [
+      { label: 'Put in', value: '$12.00' },
+      { label: 'Refunded', value: '$12.00', note: 'No valid price for this date, so every position on it got its stake back.' }
+    ],
+    signatureLabel: 'Refund signature',
+    signature: '4kEUxQiFXyQ9nAnPX1n8eQ9X9NY5Y15UFJgY5N9rDJinDihEo83o2ovbvTecyjMVJ7r8eHJ2d18cLUqEqaQEbvhG' })));
+</script>
+</body>
+</html>

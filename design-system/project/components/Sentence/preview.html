@@ -1,0 +1,44 @@
+<!-- @dsCard group="Paper" width=720 height=410 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sentence</title>
+<style>
+.demo { display: grid; gap: var(--space-6); padding: var(--space-6); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.stack { display: grid; gap: var(--space-2); justify-items: start; }
+.note { margin: 0; color: var(--desk-muted); }
+.form { display: grid; gap: var(--space-4); max-width: var(--slip-max); }
+.form .lp-slip { display: grid; gap: var(--space-5); }
+.cols { grid-template-columns: minmax(0, 1fr) 264px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var LP = window.LeanPaper, h = React.createElement;
+var S = { side: 'above', strike: '$62,000', date: 'Fri, Dec 4', amount: '$10', gets: '$33.56' };
+var QUOTE = [
+  { label: 'Chance', value: '27.5% options market', note: 'priced at 29.4%' },
+  { label: 'Pays', value: '3.36x' },
+  { label: 'Fee', value: '2% of the profit, $0.48' }
+];
+
+function Form(p) {
+  return h('div', { className: 'form' },
+    h(LP.Slip, null,
+      h(LP.Sentence, { side: S.side, strike: S.strike, date: S.date, amount: S.amount, gets: p.pending ? '$00.00' : S.gets, pending: p.pending }),
+      p.pending ? null : h(LP.LineItems, { items: QUOTE })),
+    h(LP.SourceLine, { value: 'BTC $59,707', source: 'Pyth', age: '12 s ago' }),
+    p.pending
+      ? h(LP.Button, { block: true, disabled: true }, 'Loading prices')
+      : h(LP.Button, { block: true }, 'Sign and put in $10'));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'demo cols' },
+  h(Form, null),
+  h(Form, { pending: true })));
+</script>
+</body>
+</html>
