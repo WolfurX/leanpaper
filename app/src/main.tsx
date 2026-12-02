@@ -11,6 +11,7 @@ import { Bet } from "./routes/bet.tsx";
 import { How } from "./routes/how.tsx";
 import { Landing } from "./routes/landing.tsx";
 import { Position } from "./routes/position.tsx";
+import type { Printed } from "./routes/position.tsx";
 import { Positions } from "./routes/positions.tsx";
 import { Stake } from "./routes/stake.tsx";
 import "./styles.css";
@@ -18,8 +19,8 @@ import "./styles.css";
 // ---- router ----
 const NAV = "lp:navigate";
 
-/** `state` rides the history entry: the Bet screen passes `{ feed: true }` so a just-signed receipt feeds out once. */
-export function navigate(path: string, state: { feed: true } | null = null): void {
+/** `state` rides the history entry: the Bet screen hands the Position page the record its printer just printed. */
+export function navigate(path: string, state: { printed: Printed } | null = null): void {
   history.pushState(state, "", path);
   window.dispatchEvent(new Event(NAV));
 }

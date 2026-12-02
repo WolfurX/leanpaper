@@ -1,7 +1,8 @@
 // Read-only chart from /api/history (SPEC 7.10), drawn as the system's PriceChart: Deribit's hourly closes for a
 // week, the dashed goal line at the strike and the two zones to the expiry, hatched where it pays and dotted where it
 // loses, each labelled in text so the zones are never colour-only. Deribit's own last tick time is the age shown;
-// there is no client clock in it.
+// there is no client clock in it. A label keeps to the plot: on a low plot (the Bet screen gives the chart the room that
+// is left) one that would leave it stays at the edge, over its line.
 import { useId } from "react";
 import type { History, Side } from "../lib/api.ts";
 import { dateShort, monthDay, price, timeLocal } from "../lib/format.ts";
@@ -65,16 +66,16 @@ export function Chart(p: { history: History | null; strike: bigint | null; endTs
         </svg>
         <div className="lp-chart__last" style={{ left: `${zx}%`, top: `${y(h.close[h.close.length - 1])}%` }} />
         <div className="lp-chart__strike" style={{ top: `${yk}%` }} />
-        <span className="lp-chart__tag lp-chart__tag--strike label" style={{ left: 0, bottom: `calc(${100 - yk}% + 5px)` }}>
+        <span className="lp-chart__tag lp-chart__tag--strike label" style={{ left: 0, bottom: `min(calc(${100 - yk}% + 5px), calc(100% - 1rem))` }}>
           {price(p.strike)}
         </span>
         {zx < 100 && up !== null && (
-          <span className={`lp-chart__tag label lp-chart__tag--${above ? "pays" : "lose"}`} style={{ right: 8, bottom: `calc(${100 - yk}% + 5px)` }}>
+          <span className={`lp-chart__tag label lp-chart__tag--${above ? "pays" : "lose"}`} style={{ right: 8, bottom: `min(calc(${100 - yk}% + 5px), calc(100% - 1rem))` }}>
             {up}
           </span>
         )}
         {zx < 100 && down !== null && (
-          <span className={`lp-chart__tag label lp-chart__tag--${above ? "lose" : "pays"}`} style={{ right: 8, top: `calc(${yk}% + 6px)` }}>
+          <span className={`lp-chart__tag label lp-chart__tag--${above ? "lose" : "pays"}`} style={{ right: 8, top: `min(calc(${yk}% + 6px), calc(100% - 1rem))` }}>
             {down}
           </span>
         )}

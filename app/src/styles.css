@@ -32,6 +32,19 @@
   --won-desk: #4CC38A;
   --lost-desk: #FF8A80;
   --clear: transparent;
+  /* the materials of the receipt printer (printer.css), named for what they are */
+  --body: #2B2E36;        /* matte graphite polycarbonate, the front face */
+  --body-hi: #484D58;     /* the same plastic facing the light: the top face */
+  --body-shade: #15171B;  /* the same plastic turned away from it */
+  --metal: #8E939C;       /* brushed steel of the tear bar */
+  --metal-hi: #E4E7EC;    /* its lit edge */
+  --metal-shade: #4D525B; /* its underside */
+  --glass: #0B0D10;       /* the display glass */
+  --well: #050608;        /* the floor of a recess: slot, display well, key well */
+  --glow: #DCEBE9;        /* lit text of the display */
+  --light: #FFFFFF;       /* the lamp, for edge highlights */
+  --shadow: #000000;      /* cast and contact shadow */
+  --field: color-mix(in srgb, var(--ink) 7%, var(--clear)); /* a fill-in field as a form prints it: a shade of the ink */
 }
 
 /* ---- the other tokens, and the grounds: the desk is the default, a slip re-binds the same names to paper ---- */
@@ -49,6 +62,7 @@
   --tooth: 8px;
   --slip-max: 420px;
   --ease-sheet: cubic-bezier(.32,.72,0,1);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
 
   --lp-fg: var(--slip);
   --lp-muted: var(--desk-muted);
@@ -58,11 +72,26 @@
   --lp-lost: var(--lost-desk);
   --lp-focus: var(--canary);
   --lp-raise: var(--desk-raised);
-  --lp-feed: 420ms;
   --lp-depth: calc(var(--tooth) / 2);
   --lp-mask-up: conic-gradient(from 134deg at 50% 0, var(--clear) 0deg, var(--ink) 2deg 90deg, var(--clear) 92deg);
   --lp-mask-down: conic-gradient(from -46deg at 50% 100%, var(--clear) 0deg, var(--ink) 2deg 90deg, var(--clear) 92deg);
   --lp-mask-body: linear-gradient(var(--ink), var(--ink));
+
+  /* the one lamp of the physical parts (straight above, a little in front) and the shade it leaves, in steps */
+  --hi-1: color-mix(in srgb, var(--light) 5%, var(--clear));
+  --hi-2: color-mix(in srgb, var(--light) 9%, var(--clear));
+  --hi-3: color-mix(in srgb, var(--light) 16%, var(--clear));
+  --hi-4: color-mix(in srgb, var(--light) 30%, var(--clear));
+  --hi-5: color-mix(in srgb, var(--light) 60%, var(--clear));
+  --sh-1: color-mix(in srgb, var(--shadow) 16%, var(--clear));
+  --sh-2: color-mix(in srgb, var(--shadow) 32%, var(--clear));
+  --sh-3: color-mix(in srgb, var(--shadow) 55%, var(--clear));
+  --sh-4: color-mix(in srgb, var(--shadow) 80%, var(--clear));
+
+  /* grain of the moulded plastic, streak of the brushed steel, fibre of the paper: grey noise, blended in */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.24 0 0 0 .38 .24 0 0 0 .38 .24 0 0 0 .38 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='24'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .95' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.5 0 0 0 .25 .5 0 0 0 .25 .5 0 0 0 .25 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .3' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.06 0 0 0 .94 .06 0 0 0 .94 .06 0 0 0 .94 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -105,11 +134,11 @@ button { font: inherit; font-variation-settings: inherit; }
 .id { overflow-wrap: anywhere; }
 .id, .link.id { user-select: text; -webkit-user-select: text; }
 
-/* ---- shell: the top bar, the page on the desk, the bar that holds the one primary button ---- */
+/* ---- shell: the top bar and the page on the desk ---- */
 #root {
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 main {
   overflow-y: auto;
@@ -120,15 +149,15 @@ main {
   gap: var(--space-4);
 }
 main > * { width: 100%; max-width: var(--slip-max); flex-shrink: 0; }
-main.bet > :first-child { margin-top: auto; }
-.bottom {
-  display: grid;
-  gap: var(--space-2);
-  width: 100%;
-  max-width: calc(var(--slip-max) + 2 * var(--space-4));
-  margin: 0 auto;
-  padding: var(--space-2) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
-}
+/* The Bet screen: the chart on the desk, then the printer (printer.css) as the last thing on the screen, its foot on
+   the bottom inset. The chart is as wide as the paper in the slot (the printer's 8 px margin and the paper's 20 px
+   inset, each side), takes the room that is left, from a floor up to its full height, and sits down against the
+   paper; under the floor the page scrolls. Paper that leaves the printer passes over the chart and is cut by this
+   box's upper edge, the rule under the top bar. */
+main.bet { padding: var(--space-3) 0 0; gap: var(--space-3); }
+main.bet > .lp-chart { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; width: calc(100% - 56px); }
+main.bet > .lp-chart > .lp-chart__plot { flex: 1 1 0; height: auto; min-height: 6rem; max-height: var(--lp-chart-h); }
+main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3) + env(safe-area-inset-bottom)); }
 .group { display: grid; gap: var(--space-2); }
 .group > h2 { color: var(--lp-muted); }
 .rows > h2 { margin-top: var(--space-2); }
@@ -206,8 +235,6 @@ main.bet > :first-child { margin-top: auto; }
   -webkit-mask-repeat: repeat-x, repeat-x, no-repeat;
   mask-repeat: repeat-x, repeat-x, no-repeat;
 }
-.lp-form { display: grid; gap: var(--space-5); }
-
 /* ---- Sentence: the form. A blank is a button with a dashed underline; its padding makes the 44px target and its
         negative margin gives the space back, so the sentence keeps the system's line. ---- */
 .lp-sentence { margin: 0; text-wrap: pretty; }
@@ -295,19 +322,6 @@ main.bet > :first-child { margin-top: auto; }
 @media (max-width: 359px) {
   .lp-receipt__figure.display { font-size: 1.75rem; line-height: 2rem; }
 }
-
-/* the one motion of the system: a new receipt feeds out of the desk; under reduced motion it fades in. The slot is
-   the rule under the top bar: the wrapper reaches up through the page's padding, so the paper starts that much
-   higher and comes out from under the bar. */
-.lp-feed { overflow: hidden; width: 100%; max-width: var(--slip-max); margin-top: calc(-1 * var(--space-4)); padding-top: var(--space-4); }
-@media (prefers-reduced-motion: no-preference) {
-  .lp-feed > .lp-receipt { animation: lp-feed var(--lp-feed) cubic-bezier(.2, .7, .2, 1) both; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lp-feed > .lp-receipt { animation: lp-fade 200ms linear both; }
-}
-@keyframes lp-feed { from { transform: translateY(calc(-100% - var(--space-4))); } to { transform: translateY(0); } }
-@keyframes lp-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---- PositionStub: a receipt in a list ---- */
 .stubs { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -590,7 +604,7 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
   .lp-ladder__row:not(:disabled):not([aria-checked="true"]):hover { background: var(--lp-raise); }
 }
 
-/* ---- the sheet does not travel under reduced motion; the receipt's fade is set with the feed above ---- */
+/* ---- the sheet does not travel under reduced motion ---- */
 @media (prefers-reduced-motion: reduce) {
   dialog.sheet { transition: none; }
 }

@@ -1,14 +1,18 @@
-// The Bet screen (SPEC 7.2 to 7.4): the sentence on its slip over /api/market and /api/quote, the state table of 7.2
-// in priority order, the confirm flow through /api/build and /api/send, and one failure line per program error. A
-// signed position routes to /p/:id with `feed` in the router state, where its receipt feeds out once.
+// The Bet screen (SPEC 7.2 to 7.4): the chart on the desk, then the receipt printer with the sentence on the slip in
+// its slot, over /api/market and /api/quote. The state table of 7.2 in priority order decides what the printer shows:
+// its key is the screen's one button, its glass holds the BTC price and the state line, its light the state. The
+// confirm flow runs through /api/build and /api/send with one failure line per program error. A confirmed position is
+// printed from its own record (/api/position) and then routes to /p/:id, which is handed that record.
 import { useEffect, useRef, useState } from "react";
-import { fixtureNow, history as getHistory, market as getMarket, quote as getQuote, useNow, usePoll } from "../lib/api.ts";
-import type { ExpiryRow, History, Market, Side } from "../lib/api.ts";
+import { fixtureNow, history as getHistory, market as getMarket, position as getPosition, quote as getQuote, useNow, usePoll } from "../lib/api.ts";
+import type { ExpiryRow, History, Market, PositionResponse, Side } from "../lib/api.ts";
 import { age, dateShort, multiple, old, pct, price, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
-import { btn, SourceLine } from "../components/paper.tsx";
+import { Printer } from "../components/printer.tsx";
+import type { Light } from "../components/printer.tsx";
+import { Receipt } from "../components/receipt.tsx";
 import { Sentence } from "../components/sentence.tsx";
-import { AmountSheet, ConfirmSheet, DateSheet, InfoSheet, StrikeSheet } from "../components/sheets.tsx";
+import { AmountSheet, ConfirmSheet, DateSheet, InfoSheet, LADDER, StrikeSheet } from "../components/sheets.tsx";
 import type { ConfirmStep, DateRowView, Failure } from "../components/sheets.tsx";
 import { useAct, useWalletData } from "../components/wallet.tsx";
 import { navigate } from "../main.tsx";
@@ -16,6 +20,18 @@ import { navigate } from "../main.tsx";
 const PPM = 1_000_000n;
 const TOLS = [5_000, 10_000, 20_000];
 const DAY = 86_400;
+// The confirm sheet is off the screen this long after it closes: the print starts once the machine is in view.
+const SHEET_MS = 300;
+// A confirmed position that cannot be read in this time is not printed: the route to it goes ahead.
+const READ_MS = 4_000;
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The record of a position that was just confirmed, tried twice; null when it cannot be read in time. */
+const justOpened = (id: string): Promise<PositionResponse | null> =>
+  Promise.race([
+    getPosition(id).catch(() => wait(600).then(() => getPosition(id))).catch(() => null),
+    wait(READ_MS).then(() => null),
+  ]);
 
 /** Listed strikes for the side, else every j the market prices: a stale curve lists nothing but still prices. */
 function candidates(e: ExpiryRow, side: Side): number[] {
@@ -55,7 +71,7 @@ function useDebounced<T>(v: T, ms: number): T {
   return d;
 }
 
-type View = { line: string | null; label: string; disabled: boolean; dim: boolean; onClick?: () => void };
+type View = { line: string | null; label: string; disabled: boolean; dim: boolean; loading?: true; onClick?: () => void };
 
 export function Bet() {
   const fx = fixtureNow();
@@ -75,8 +91,21 @@ export function Bet() {
   const [step, setStep] = useState<ConfirmStep>("idle");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [dateQuotes, setDateQuotes] = useState<Record<string, Awaited<ReturnType<typeof getQuote>>>>({});
+  const [print, setPrint] = useState<{ id: string; res: PositionResponse } | null>(null);
   const dateRef = useRef(dateTs);
   dateRef.current = dateTs;
+  const here = useRef(true);
+  useEffect(
+    () => () => {
+      here.current = false;
+    },
+    [],
+  );
+  // A fixture can run the print of one of its positions, or hold the printer on one frame of it (the shots).
+  useEffect(() => {
+    const id = fx?.print?.position;
+    if (id !== undefined) getPosition(id).then((res) => setPrint({ id, res }), () => {});
+  }, []);
 
   // The first read never fits (it works without Workers Paid); every 30 s after it asks for the chosen date.
   useEffect(() => {
@@ -252,14 +281,24 @@ export function Bet() {
     }
     setStep("done");
     refresh();
-    setTimeout(() => navigate(`/p/${r.position}`, { feed: true }), 600);
+    const id = r.position;
+    // Nothing prints before this point. Under reduced motion nothing prints at all: confirm, then the route.
+    if (id === null || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTimeout(() => navigate(`/p/${id}`), 600);
+      return;
+    }
+    setSheet(null);
+    const [res] = await Promise.all([justOpened(id), wait(SHEET_MS)]);
+    if (!here.current) return;
+    if (res === null) navigate(`/p/${id}`);
+    else setPrint({ id, res });
   }
 
   // The 7.2 state table, first match wins.
   const putIn = `Sign and put in ${usdWhole(stake)}`;
   const oddsPaused = q?.reason === "OddsPaused" || exp?.odds_paused === true;
   let v: View;
-  if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false };
+  if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false, loading: true };
   else if (q?.reason === "Paused") v = { line: "Opening is paused. Open positions still settle.", label: putIn, disabled: true, dim: false };
   else if (spotAge !== null && P.spot_max_age_s !== null && spotAge > Number(P.spot_max_age_s)) {
     v = { line: `BTC price is ${old(spotAge)}. Waiting for a fresh one.`, label: "Waiting for a fresh price", disabled: true, dim: true };
@@ -277,6 +316,14 @@ export function Bet() {
     v = { line: `Max ${usdFloor(maxStake ?? 0n)} for this one right now.`, label: putIn, disabled: true, dim: false };
   } else if (q !== null && !q.listed) v = { line: fail(q.reason ?? "").line, label: putIn, disabled: true, dim: false };
   else v = { line: null, label: putIn, disabled: !fresh, dim: false, onClick: confirm };
+
+  // What the printer shows of it. From the press that asks the wallet until the print ends the key is held down, the
+  // light is busy and the glass says what is happening in the confirm sheet's words. Otherwise the light is ready
+  // while the key is lit (it opens a position, or the wallet list or the test USDC on the way to one), stopped where
+  // a state line holds the key, and off while prices load. The values roll as the cue only under the ready light.
+  const busy = step !== "idle" || print !== null;
+  const light: Light = busy ? "busy" : v.loading ? "off" : !v.disabled ? "ready" : v.line !== null ? "stopped" : "off";
+  const line = busy ? LADDER[step === "idle" ? "done" : step] : v.line;
 
   const dateRows: DateRowView[] = (m?.expiries.slice(0, 5) ?? []).map((e) => {
     const jj = K === null ? defaultJ(e, side) : jFor(e, side, K);
@@ -298,27 +345,6 @@ export function Bet() {
   return (
     <>
       <main className="bet">
-        <Sentence
-          side={side}
-          strike={K}
-          dateTs={dateTs}
-          stake={stake}
-          quote={q}
-          loading={!fresh}
-          fWinPpm={exp?.f_win_ppm ?? null}
-          flash={flash}
-          dim={v.dim}
-          onSide={() => {
-            const next: Side = side === "Above" ? "Below" : "Above";
-            setSide(next);
-            setJ(exp === null ? null : defaultJ(exp, next));
-          }}
-          onStrike={() => setSheet("strike")}
-          onDate={() => setSheet("date")}
-          onAmount={() => setSheet("amount")}
-          onInfo={() => setSheet("info")}
-        />
-        {v.line !== null && <p>{v.line}</p>}
         <Chart
           history={hist}
           strike={K}
@@ -327,17 +353,42 @@ export function Bet() {
           pays={q?.net === undefined ? null : `Pays ${usd(q.net)}`}
           lose={`Lose ${usdWhole(stake)}`}
         />
+        <Printer
+          light={light}
+          display={
+            sp === null || spotAge === null
+              ? { value: "BTC $00,000", source: "Pyth", age: "000 s ago", pending: true, line }
+              : { value: `BTC ${price(sp.s.price)}`, source: "Pyth", age: age(spotAge), line }
+          }
+          keycap={{ label: v.label, lit: !v.disabled, held: busy, onClick: v.onClick }}
+          print={print === null ? null : <Receipt id={print.id} res={print.res} spot={sp?.s.price ?? null} params={P} now={now} />}
+          frame={fx?.print?.frame}
+          onPrinted={() => print !== null && navigate(`/p/${print.id}`, { printed: { id: print.id, res: print.res, spot: sp?.s.price ?? null } })}
+        >
+          <Sentence
+            side={side}
+            strike={K}
+            dateTs={dateTs}
+            stake={stake}
+            quote={q}
+            loading={!fresh}
+            fWinPpm={exp?.f_win_ppm ?? null}
+            flash={flash}
+            dim={v.dim}
+            cue={light === "ready" && sheet === null}
+            covered={sheet !== null}
+            onSide={() => {
+              const next: Side = side === "Above" ? "Below" : "Above";
+              setSide(next);
+              setJ(exp === null ? null : defaultJ(exp, next));
+            }}
+            onStrike={() => setSheet("strike")}
+            onDate={() => setSheet("date")}
+            onAmount={() => setSheet("amount")}
+            onInfo={() => setSheet("info")}
+          />
+        </Printer>
       </main>
-      <div className="bottom">
-        {sp === null || spotAge === null ? (
-          <SourceLine className="ph" value="BTC $00,000" source="Pyth" age="000 s ago" />
-        ) : (
-          <SourceLine value={`BTC ${price(sp.s.price)}`} source="Pyth" age={age(spotAge)} />
-        )}
-        <button type="button" className={btn()} disabled={v.disabled} onClick={v.onClick}>
-          {v.label}
-        </button>
-      </div>
       <StrikeSheet
         open={sheet === "strike"}
         onClose={() => setSheet(null)}

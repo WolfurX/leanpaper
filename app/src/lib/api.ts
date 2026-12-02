@@ -130,6 +130,8 @@ export type Fixture = {
   position?: Record<string, PositionResponse>;
   stake?: string;
   j?: number;
+  /** The Bet screen prints this position of the fixture on arrival; with a frame the printer is held on it: an advance of the feed or the torn rest. */
+  print?: { position: string; frame?: number | "rest" };
 };
 
 const name = import.meta.env.DEV ? new URLSearchParams(location.search).get("data") : null;

@@ -297,7 +297,8 @@ export function AmountSheet(p: {
 // ---- confirm ----
 export type Failure = { line: string; fix: { label: string; run: () => void } | null };
 export type ConfirmStep = "idle" | "build" | "sign" | "send" | "done";
-const LADDER: Record<Exclude<ConfirmStep, "idle">, string> = {
+/** What is happening while a position opens: the confirm sheet's button says it, and so does the printer's glass. */
+export const LADDER: Record<Exclude<ConfirmStep, "idle">, string> = {
   build: "Getting a fresh price",
   sign: "Sign in your wallet",
   send: "Opening",
