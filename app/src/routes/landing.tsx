@@ -1,13 +1,19 @@
 // The landing, the `/` route: one page on the Night desk that says what the app does, with every figure read through
 // lib/api.ts. The line it shows is the latest open date, the listed Above strike whose chance is nearest 30% and a
 // $10 stake, quoted by /api/quote; the board, the reserve and the last settlement come from /api/market and
-// /api/house. With no open date nothing here shows a figure: the sentence keeps its blanks and one plain line says so.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+// /api/house. The sentence stands on the paper in the hero's receipt printer (components/printer.tsx), whose glass
+// reads the BTC price and the page's state line; the reserve reads on two gauges and the closing band holds the
+// printer's key on a plate. With no open date nothing here shows a figure: the sentence keeps its blanks and one plain
+// line says so.
+import { useEffect, useLayoutEffect, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { house as getHouse, lineQuote, market as getMarket, useNow, usePoll } from "../lib/api.ts";
 import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
 import { age, explorerAccount, lean, multiple, num, old, pct, price, timeUtc, usd, usdWhole } from "../lib/format.ts";
-import { btn, Items, SourceLine } from "../components/paper.tsx";
+import { Items, SourceLine } from "../components/paper.tsx";
+import { Printer } from "../components/printer.tsx";
+import type { Light } from "../components/printer.tsx";
+import { useCue, useRolled } from "../components/sentence.tsx";
 import { Link } from "../main.tsx";
 import { Story } from "./story.tsx";
 import type { StoryData } from "./story.tsx";
@@ -25,11 +31,11 @@ const weekdayFmt = utc({ weekday: "long" });
 const when = (ts: number) => new Date(ts * 1000);
 
 // ---- the line the page shows ----
-type Pick = { exp: ExpiryRow; j: number; j2: number | null };
+type Pick = { exp: ExpiryRow; j: number };
 const strikeOf = (e: ExpiryRow, j: number) => BigInt(e.base) + BigInt(j) * BigInt(e.step);
 const dist = (a: bigint, b: bigint) => (a > b ? a - b : b - a);
 
-/** The latest open date, its listed Above strike nearest 30%, and the next listed strike above it. */
+/** The latest open date and its listed Above strike nearest 30%. */
 function pick(m: Market): Pick | null {
   let exp: ExpiryRow | null = null;
   for (const e of m.expiries) if (exp === null || BigInt(e.ts) > BigInt(exp.ts)) exp = e;
@@ -41,9 +47,7 @@ function pick(m: Market): Pick | null {
     if (j === null || dist(BigInt(p), TARGET_PPM) < dist(BigInt(exp.p_mid[j]!), TARGET_PPM)) j = c;
   }
   if (j === null) return null;
-  let j2: number | null = null;
-  for (const c of exp.listed.Above) if (c > j && (j2 === null || c < j2)) j2 = c;
-  return { exp, j, j2 };
+  return { exp, j };
 }
 
 type Fig = { k: string; get: string; ch: string; at: string; x: string; fee: string };
@@ -52,7 +56,6 @@ type View = {
   weekday: string;
   date: string;
   a: Fig;
-  b: Fig | null;
   feePct: string;
   above: Row[];
   below: Row[];
@@ -66,7 +69,6 @@ const SKELETON: View = {
   weekday: "Wednesday",
   date: "Wed, Oct 00",
   a: FIG0,
-  b: FIG0,
   feePct: "0%",
   above: rows0(5, "a"),
   below: rows0(4, "b"),
@@ -85,7 +87,7 @@ function fig(e: ExpiryRow, j: number, q: Quote): Fig | null {
   return { k: price(strikeOf(e, j)), get: usd(q.net), ch: pct(q.p_mid, 1), at: pct(q.q, 1), x: multiple(q.net, STAKE), fee: usd(q.fee_win) };
 }
 
-function build(p: Pick, q1: Quote, q2: Quote | null): View | null {
+function build(p: Pick, q1: Quote): View | null {
   const e = p.exp;
   const a = fig(e, p.j, q1);
   if (a === null) return null;
@@ -106,26 +108,11 @@ function build(p: Pick, q1: Quote, q2: Quote | null): View | null {
     weekday: weekdayFmt.format(when(ts)),
     date: dayFmt.format(when(ts)),
     a,
-    b: p.j2 === null || q2 === null ? null : fig(e, p.j2, q2),
     feePct: pct(e.f_win_ppm),
     above: up.slice(-Math.min(up.length, Math.max(5, reach))).map(row),
     below: down.slice(0, 4).map(row),
     count: num(e.listed.Above.length),
   };
-}
-
-/** A word the demo changes: both values share one cell, so nothing reflows when the shown one swaps. */
-function Sw({ a, b, on }: { a: string; b?: string; on: number }) {
-  return (
-    <span className="sw">
-      <span className={on === 0 || b === undefined ? "o" : "o off"}>{a}</span>
-      {b !== undefined && (
-        <span className={on === 1 ? "o" : "o off"} aria-hidden="true">
-          {b}
-        </span>
-      )}
-    </span>
-  );
 }
 
 /** The spot line: the price, Pyth, and the push account's own age, counted on from when it was read. */
@@ -155,15 +142,12 @@ export function Landing() {
   const H: House | null = hs.data;
   const sel = m === null ? null : pick(m);
   const k1 = sel === null ? null : `${sel.exp.ts}|${sel.j}`;
-  const k2 = sel === null || sel.j2 === null ? null : `${sel.exp.ts}|${sel.j2}`;
   const ask = (k: string) => () => {
     const [expiry, j] = k.split("|");
     return lineQuote({ expiry, side: "Above", j: Number(j), stake: STAKE, tolPpm: TOL_PPM });
   };
   const p1 = usePoll(k1, k1 === null ? () => Promise.reject() : ask(k1), 30_000);
-  const p2 = usePoll(k2, k2 === null ? () => Promise.reject() : ask(k2), 30_000);
   const q1 = k1 !== null && p1.key === k1 ? p1.data : null;
-  const q2 = k2 !== null && p2.key === k2 ? p2.data : null;
 
   // The page scrolls as a document; the app's shell is a fixed-height grid.
   useLayoutEffect(() => {
@@ -178,7 +162,7 @@ export function Landing() {
     : q1 === null ? (p1.error !== null ? "unlisted" : "loading")
     : fig(sel.exp, sel.j, q1) === null ? "unlisted"
     : "ready";
-  const v: View | null = status === "ready" ? build(sel!, q1!, q2) : status === "loading" ? SKELETON : null;
+  const v: View | null = status === "ready" ? build(sel!, q1!) : status === "loading" ? SKELETON : null;
   const loading = status === "loading";
   const none = v === null ? NONE[status as keyof typeof NONE] : null;
   const story: StoryData | null =
@@ -199,37 +183,6 @@ export function Landing() {
       : null;
   const F = (c: ReactNode) => (loading ? <span className="ph">{c}</span> : c);
 
-  // ---- the hero demonstration: once per load, after the data is in; any press, key or wheel ends it ----
-  const [step, setStep] = useState(0);
-  const [motion] = useState(() => typeof matchMedia !== "function" || !matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [pressed, setPressed] = useState(false);
-  const ran = useRef(false);
-  const timers = useRef<number[]>([]);
-  const hasB = v !== null && v.b !== null && !loading;
-  useEffect(() => {
-    if (status !== "ready" || ran.current || !motion) return;
-    ran.current = true;
-    const rest = () => {
-      timers.current.forEach(clearTimeout);
-      timers.current = [];
-      setStep(0);
-      setPressed(false);
-    };
-    const at = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
-    if (hasB) at(1200, () => setStep(1));
-    if (hasB) at(2500, () => setStep(0));
-    at(3300, () => setPressed(true));
-    at(3560, () => setPressed(false));
-    const ends = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
-    for (const t of ends) window.addEventListener(t, rest, { capture: true, passive: true, once: true });
-  }, [status]);
-  useEffect(
-    () => () => {
-      timers.current.forEach(clearTimeout);
-    },
-    [],
-  );
-
   const spotS = q1 !== null ? q1.spot : m !== null ? m.spot : null;
   const spotAt = q1 !== null ? p1.fetchedAt : mk.fetchedAt;
   const P = m?.params ?? null;
@@ -238,14 +191,15 @@ export function Landing() {
   const w = v === null ? null : v.weekday;
   const empty = v === null;
 
-  const prediction = (cls: string, label: string) => (
-    <Link href="/app" className={cls}>
-      {label}
-    </Link>
-  );
+  // The four values on the paper are its fields: each goes to the app, and they roll as the cue under the ready light.
+  const words = { side: "above", strike: v === null ? "a price" : v.a.k, date: v === null ? "a date" : v.date, amount: stake };
+  const fields = [useRolled(words.side, false), useRolled(words.strike, false), useRolled(words.date, false), useRolled(words.amount, false)];
+  const ready = status === "ready";
+  useCue(ready, fields);
+  const light: Light = ready ? "ready" : loading ? "off" : "stopped";
 
   return (
-    <div className={`landing${loading ? " is-loading" : ""}${empty ? " is-empty" : ""}`} aria-busy={loading}>
+    <div className={`landing${empty ? " is-empty" : ""}`} aria-busy={loading}>
       <header className="lp-topbar">
         <div className="top wrap">
           <span className="lp-brand">
@@ -265,71 +219,26 @@ export function Landing() {
           <div className="pitch">
             <h1 className="head">A prediction market on where BTC will be.</h1>
             <p className="lede text">Pick a price and a date on Solana. The payout is fixed before you sign, reserved the moment you do.</p>
-            <div className="act">
-              {prediction(btn("primary", false), "Make a prediction")}
-              <p className="note text-sm">Test money on Solana devnet.</p>
-            </div>
+            <p className="act note text-sm">Test money on Solana devnet.</p>
           </div>
 
           <figure className="papers" aria-label="The app: the sentence you sign">
-            <div className="form">
-              <div className="lp-slip">
-                {v === null ? (
-                  <p className="lp-sentence sentence">
-                    I think BTC will be <span className="lp-blank">above</span> <span className="lp-blank">a price</span> on <span className="lp-blank">a date</span>. If I put{" "}
-                    <span className="lp-blank">{stake}</span> I&nbsp;get <span className="lp-blank">a payout</span>.
-                  </p>
-                ) : (
-                  <p className={`lp-sentence sentence${loading ? " lp-sentence--pending" : ""}`}>
-                    I think BTC will be <span className="lp-blank">above</span>{" "}
-                    <span className="lp-blank">
-                      <Sw a={v.a.k} b={v.b?.k} on={step} />
-                    </span>{" "}
-                    on <span className="lp-blank">{v.date}</span>. If I put <span className="lp-blank">{stake}</span> I&nbsp;get{" "}
-                    <span className="lp-mark">
-                      <Sw a={v.a.get} b={v.b?.get} on={step} />
-                    </span>
-                    .
-                  </p>
-                )}
-                {v === null ? (
-                  <p className="text">{none}</p>
-                ) : (
-                  <Items
-                    items={[
-                      {
-                        label: "Chance",
-                        value: (
-                          <>
-                            <Sw a={v.a.ch} b={v.b?.ch} on={step} /> options market
-                          </>
-                        ),
-                        note: (
-                          <>
-                            priced at <Sw a={v.a.at} b={v.b?.at} on={step} />
-                          </>
-                        ),
-                      },
-                      { label: "Pays", value: <Sw a={v.a.x} b={v.b?.x} on={step} /> },
-                      {
-                        label: "Fee",
-                        value: (
-                          <>
-                            {v.feePct} of the profit, <Sw a={v.a.fee} b={v.b?.fee} on={step} />
-                          </>
-                        ),
-                      },
-                    ]}
-                  />
-                )}
-              </div>
-              <SpotLine s={spotS} readAt={spotAt} from="Pyth" />
+            <Machine spot={spotS} readAt={spotAt} line={none} light={light} label={`Sign and put in ${stake}`}>
+              <p className={`lp-sentence sentence${v === null || loading ? " lp-sentence--pending" : ""}`}>
+                I think BTC will be <Field r={fields[0]} v={words.side} /> <Field r={fields[1]} v={words.strike} ph={loading} /> on{" "}
+                <Field r={fields[2]} v={words.date} ph={loading} />. If I put <Field r={fields[3]} v={words.amount} /> I&nbsp;get{" "}
+                <span className={`lp-mark${loading ? " ph" : ""}`}>{v === null ? "a payout" : v.a.get}</span>.
+              </p>
               {v !== null && (
-                <Link href="/app" className={`${btn("primary", true)}${pressed ? " is-pressed" : ""}`}>
-                  {`Sign and put in ${stake}`}
-                </Link>
+                <Items
+                  items={[
+                    { label: "Chance", value: F(`${v.a.ch} options market`), note: F(`priced at ${v.a.at}`) },
+                    { label: "Pays", value: F(v.a.x) },
+                    { label: "Fee", value: F(`${v.feePct} of the profit, ${v.a.fee}`) },
+                  ]}
+                />
               )}
-            </div>
+            </Machine>
           </figure>
         </div>
 
@@ -470,7 +379,7 @@ export function Landing() {
             <h2 className="head" id="band-h">
               {w === null ? "Say where BTC will be." : <>Say where BTC will be on {F(w)}.</>}
             </h2>
-            {prediction(btn("primary", false), "Make a prediction")}
+            <Plate />
           </div>
         </section>
       </main>
@@ -510,21 +419,87 @@ function CurveLine({ curveAge, readAt, loading }: { curveAge: string | null; rea
   return <SourceLine source="Options market" age={old(Number(curveAge) + Math.max(0, now - readAt) / 1000)} />;
 }
 
-/** One bar against its whole: a label line, the track, a foot line. The fill is a share of the track in percent. */
-function Meter({ head, value, share, left, right }: { head: string; value: string; share: number; left: string; right: string }) {
+/** A value the app lets you change, on the shade of a field; its own box rolls inside it. It goes to the app. */
+function Field({ v, r, ph }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean }) {
+  return (
+    <Link href="/app" className="lp-blank">
+      <span className={`lp-blank__v${ph ? " ph" : ""}`} ref={r}>
+        {v}
+      </span>
+    </Link>
+  );
+}
+
+/** The hero's printer: its glass reads the BTC price with Pyth and the price's own age, and the page's state line. */
+function Machine({ spot, readAt, line, light, label, children }: { spot: Spot | null; readAt: number; line: string | null; light: Light; label: string; children: ReactNode }) {
+  const now = useNow();
+  return (
+    <Printer
+      light={light}
+      display={
+        spot === null
+          ? { value: "BTC $00,000", source: "Pyth", age: "000 s ago", pending: true, line }
+          : { value: `BTC ${price(spot.price)}`, source: "Pyth", age: age(spot.age_s + Math.max(0, now - readAt) / 1000), line }
+      }
+      keycap={{ label, lit: light === "ready", href: "/app" }}
+    >
+      {children}
+    </Printer>
+  );
+}
+
+const TICKS = Array.from({ length: 11 }, (_, i) => i);
+/**
+ * One level against its whole, as an instrument: a label line, a gauge, a foot line. The gauge is a well in the desk
+ * with glass over it; behind the glass the level is lit for the share, in percent of the scale, over ticks at tenths.
+ */
+function Gauge({ head, value, share, left, right }: { head: string; value: string; share: number; left: string; right: string }) {
   return (
     <div className="meter">
       <p className="meter__head text">
         <span>{head}</span>
         <span>{value}</span>
       </p>
-      <div className="meter__track" aria-hidden="true">
-        <span className="meter__fill" style={{ width: `${share}%` }} />
+      <div className="gauge" aria-hidden="true">
+        <div className="gauge__glass">
+          <span className="gauge__scale">
+            <span className="gauge__level" style={{ width: `${share}%` }} />
+          </span>
+          <span className="gauge__ticks">
+            {TICKS.map((i) => (
+              <i key={i} className={i % 5 === 0 ? "gauge__tick gauge__tick--major" : "gauge__tick"} style={{ left: `${i * 10}%` }} />
+            ))}
+          </span>
+        </div>
       </div>
       <p className="meter__foot text-sm">
         <span>{left}</span>
         <span>{right}</span>
       </p>
+    </div>
+  );
+}
+
+/** The closing band's plate: the printer's plastic, its mark, and the printer's key going to the app. */
+function Plate() {
+  return (
+    <div className="lp-plate">
+      <div className="lp-printer__machine">
+        <div className="lp-printer__ground" />
+        <div className="lp-printer__body">
+          <div className="lp-printer__top" />
+          <div className="lp-printer__front">
+            <div className="lp-printer__plate" aria-hidden="true">
+              <span className="lp-printer__mark label">lean paper</span>
+            </div>
+            <Link href="/app" className="lp-printer__key">
+              <span className="lp-printer__cap">
+                <span className="lp-printer__legend sentence-sm">Make a prediction</span>
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -537,8 +512,8 @@ function Reserve({ m, exp, date, readAt }: { m: Market; exp: ExpiryRow; date: st
   return (
     <figure className="pay">
       <figcaption>What the house has set aside against open positions.</figcaption>
-      <Meter head="House pool" value={usd(m.pool.e)} share={share} left={`Reserved ${usd(m.pool.r)}`} right={`Free ${usd(m.pool.free)}`} />
-      <Meter
+      <Gauge head="House pool" value={usd(m.pool.e)} share={share} left={`Reserved ${usd(m.pool.r)}`} right={`Free ${usd(m.pool.free)}`} />
+      <Gauge
         head={`Reserved on ${date}`}
         value={usd(exp.exposure)}
         share={Number(exp.utilisation_ppm) / 10_000}

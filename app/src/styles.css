@@ -88,6 +88,17 @@
   --sh-3: color-mix(in srgb, var(--shadow) 55%, var(--clear));
   --sh-4: color-mix(in srgb, var(--shadow) 80%, var(--clear));
 
+  /* the factory's geometry and stops, shared by the printer (printer.css) and the landing's gauges and plate */
+  --r-body: 16px;  /* the one body radius; seen from above its vertical half is foreshortened */
+  --r-body-y: 6px;
+  --r-in: 7px;     /* the one inner radius: wells. A cap in a well is this minus the gap. */
+  --gap: 3px;
+  /* the stops a reading is measured against (scripts/shot.sh): the darkest the cap gets under its legend, lit and
+     unlit, and the lightest the glass gets */
+  --cap-low: color-mix(in srgb, var(--canary) 55%, var(--canary-hover));
+  --cap-off: color-mix(in srgb, var(--canary) 51%, var(--body));
+  --glass-hi: color-mix(in srgb, var(--glass) 94%, var(--glow));
+
   /* grain of the moulded plastic, streak of the brushed steel, fibre of the paper: grey noise, blended in */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.24 0 0 0 .38 .24 0 0 0 .38 .24 0 0 0 .38 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='24'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .95' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.5 0 0 0 .25 .5 0 0 0 .25 .5 0 0 0 .25 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");

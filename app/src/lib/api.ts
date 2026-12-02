@@ -122,7 +122,7 @@ export type Fixture = {
   market?: Market;
   quote?: Quote;
   quotes?: Record<string, Quote>;
-  /** The landing's two lines, keyed `expiry:side:j`; the Bet screen never reads them. */
+  /** The landing's line, keyed `expiry:side:j`; the Bet screen never reads them. */
   lines?: Record<string, Quote>;
   positions?: PositionsResponse;
   house?: House;

@@ -19,7 +19,7 @@ function roll(el: HTMLElement | null, delay = 0): void {
 }
 
 /** The value's own box, which rolls when the value changes. While `hold` (a sheet covers the paper) it waits. */
-function useRolled(value: string | null, hold: boolean): RefObject<HTMLSpanElement | null> {
+export function useRolled(value: string | null, hold: boolean): RefObject<HTMLSpanElement | null> {
   const ref = useRef<HTMLSpanElement>(null);
   const shown = useRef(value);
   useEffect(() => {
@@ -35,7 +35,7 @@ function useRolled(value: string | null, hold: boolean): RefObject<HTMLSpanEleme
  * with no press and no key; any input starts the wait over. It is skipped while `on` is false, a sheet is open or the
  * tab is hidden.
  */
-function useCue(on: boolean, values: RefObject<HTMLSpanElement | null>[]): void {
+export function useCue(on: boolean, values: RefObject<HTMLSpanElement | null>[]): void {
   const live = useRef(on);
   live.current = on;
   const arm = useRef<(ms: number) => void>(() => {});

@@ -14,16 +14,8 @@
   --lift: 22px;    /* how far a torn receipt comes to rest above the bar */
   --paper-w: min(var(--slip-max), calc(100% - 40px));  /* on a phone the paper is wide enough for the sentence's longest line */
   --paper-x: calc((100% - var(--paper-w)) / 2);  /* from the body's side to the paper's edge */
-  --r-body: 16px;  /* the one body radius; seen from above its vertical half is foreshortened */
-  --r-body-y: 6px;
-  --r-in: 7px;     /* the one inner radius: wells. A cap in a well is this minus the gap. */
-  --gap: 3px;
+  /* the radii, the key's gap and the stops of cap and glass are the factory's, on :root in styles.css */
   --below: var(--lp-printer-below, var(--space-3));  /* desk in front of the foot */
-  /* the stops a reading is measured against (scripts/shot.sh): the darkest the cap gets under its legend, lit and
-     unlit, and the lightest the glass gets */
-  --cap-low: color-mix(in srgb, var(--canary) 55%, var(--canary-hover));
-  --cap-off: color-mix(in srgb, var(--canary) 51%, var(--body));
-  --glass-hi: color-mix(in srgb, var(--glass) 94%, var(--glow));
   position: relative;
   isolation: isolate;
   flex: none;
@@ -336,19 +328,20 @@
 .lp-printer__legend { position: relative; color: color-mix(in srgb, var(--ink) 94%, var(--canary)); white-space: nowrap; }
 .lp-printer__key:active .lp-printer__cap, .lp-printer__key[data-held] .lp-printer__cap { transform: translateY(2px); }
 .lp-printer__key:active .lp-printer__cap::before, .lp-printer__key[data-held] .lp-printer__cap::before { opacity: .25; }
-/* unlit: the lamp behind the cap is off, and the key does not travel. A held key is lit and stays down. */
+/* unlit: the lamp behind the cap is off, and the key does not travel. A held key is lit and stays down. A key that is
+   a link stays a link when unlit (is-unlit). */
 .lp-printer__key:disabled { cursor: default; }
-.lp-printer__key:disabled:not([data-held]) .lp-printer__cap {
+.lp-printer__key:disabled:not([data-held]) .lp-printer__cap, .lp-printer__key.is-unlit .lp-printer__cap {
   transform: none;
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--canary) 56%, var(--body)) 0, var(--cap-off) 100%);
   box-shadow: inset 0 1px 0 var(--hi-3), inset 0 -1px 0 var(--sh-2), inset 1px 0 0 var(--sh-1), inset -1px 0 0 var(--sh-1);
 }
-.lp-printer__key:disabled:not([data-held]) .lp-printer__cap::before { opacity: 1; }
+.lp-printer__key:disabled:not([data-held]) .lp-printer__cap::before, .lp-printer__key.is-unlit .lp-printer__cap::before { opacity: 1; }
 
 /* ---- hover: a change of light, under a fine pointer only ---- */
 @media (hover: hover) and (pointer: fine) {
   .lp-printer .lp-blank:hover { --f: var(--lp-line); }
-  .lp-printer__key:not(:disabled):hover .lp-printer__cap {
+  .lp-printer__key:not(:disabled):not(.is-unlit):hover .lp-printer__cap {
     background-image:
       radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
       linear-gradient(180deg, color-mix(in srgb, var(--canary-hover) 88%, var(--light)) 0, var(--canary-hover) 42%, var(--canary-hover) 100%);

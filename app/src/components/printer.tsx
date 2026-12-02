@@ -11,7 +11,7 @@ import "../printer.css";
 export type Light = "ready" | "busy" | "stopped" | "off";
 /** The glass: a figure, where it came from, the source's own age, and the state line under it (null leaves the row empty). */
 export type Display = { value: string; source: string; age: string; pending?: boolean; line: string | null };
-/** The key: lit or not; held is lit, down and not pressable. With an href it is a link and always lit. */
+/** The key: lit or not; held is lit, down and not pressable. With an href it is a link, lit or not, and always pressable. */
 export type Keycap = { label: string; lit: boolean; held?: boolean; onClick?: () => void; href?: string };
 
 // The feed is a thermal printer's: short, even advances. Then the tear, then a rest with the receipt out.
@@ -172,7 +172,7 @@ export function Printer(p: {
                 </div>
               </div>
               {k.href !== undefined ? (
-                <Link href={k.href} className="lp-printer__key">
+                <Link href={k.href} className={k.lit ? "lp-printer__key" : "lp-printer__key is-unlit"}>
                   {cap}
                 </Link>
               ) : (

@@ -5,7 +5,9 @@
 /* the app's shell is a fixed-height grid with its own scroller; the landing scrolls as a document */
 html.on-landing #root { display: block; height: auto; }
 
+/* The lamp's pool round the printer and the plate spreads past their sides; the page cuts it at the screen's edge. */
 .landing {
+  overflow-x: clip;
   --pad: var(--space-4);
   --col: 640px;
   --ease-feed: cubic-bezier(.2, .7, .2, 1);
@@ -24,34 +26,30 @@ html.on-landing #root { display: block; height: auto; }
 .landing main.lpl-main > .wrap { max-width: calc(1184px + 2 * var(--pad)); }
 .landing .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .landing .head { font-size: 1.75rem; line-height: 2rem; font-weight: 700; letter-spacing: -.03em; font-variation-settings: "wdth" 75; text-wrap: balance; }
-.landing .lp-btn { white-space: nowrap; }
-.landing .lp-blank { display: inline; margin: 0; padding: 0; cursor: default; }
 
 /* ---- top bar: the rule under it is where the hero's receipt feeds from ---- */
 .landing .top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; }
 .landing .top nav { display: flex; gap: var(--space-4); }
 .landing .top a, .landing .foot nav a, .landing .more { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 
-/* ---- hero ---- */
-.landing .hero { display: grid; gap: var(--space-8); padding-top: var(--space-8); padding-bottom: var(--space-12); }
+/* ---- hero: the pitch, then the printer (printer.css) with the paper in its slot ---- */
+.landing .hero { display: grid; gap: var(--space-8); padding-top: var(--space-8); }
 .landing .hero > * { min-width: 0; }
+.landing .pitch { position: relative; z-index: 1; }
 .landing .lede { margin-top: var(--space-4); max-width: 44ch; color: var(--lp-muted); }
-.landing .act { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
+.landing .act { margin-top: var(--space-6); }
 .landing .note { color: var(--lp-muted); }
-.landing .papers { display: grid; gap: var(--space-4); }
-.landing .form { display: grid; gap: var(--space-4); width: 100%; max-width: var(--slip-max); }
-.landing .form .lp-slip { display: grid; gap: var(--space-5); }
-.landing.is-loading .lp-slip .lp-mark { background: none; }
-.landing.is-loading .sw { opacity: .6; }
-/* A word the demo changes: both values share one cell, and the face is monospaced, so nothing reflows.
-   The underline is drawn again on the values because a decoration does not reach into a grid. */
-.landing .sw { display: inline-grid; }
-.landing .sw .o { grid-area: 1 / 1; transition: opacity 150ms linear; }
-.landing .sw .o.off { opacity: 0; }
-.landing .lp-blank .o { text-decoration: underline dashed; text-decoration-thickness: .06em; text-underline-offset: .22em; }
+/* The printer is as wide as the screen on a phone, so its paper is as wide as on the Bet screen. Its foot stands on the
+   rule that opens the next section: the hero gives back that section's top padding, and the desk in front of the
+   foot reaches the rule, where the lamp's pool is cut. */
+.landing .papers {
+  --lp-printer-below: var(--space-3);
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--space-12));
+}
+.landing .papers .lp-printer { overflow-x: visible; }
 
-/* The one entrance, once per load: headline, subtext, action, then the papers as one group. Only `from` is keyed,
-   so each rests on its own styles and shows in full if the animation never runs. */
+/* The one entrance, once per load: headline, subtext, note, then the machine. Only `from` is keyed, so each rests on
+   its own styles and shows in full if the animation never runs. */
 @media (prefers-reduced-motion: no-preference) {
   .landing .hero h1, .landing .lede, .landing .act, .landing .papers { animation: landing-enter var(--d, 500ms) var(--ease-enter) backwards; animation-delay: calc(120ms * var(--i, 0)); }
   .landing .hero h1 { --d: 560ms; --dy: 14px; }
@@ -60,9 +58,6 @@ html.on-landing #root { display: block; height: auto; }
   .landing .papers { --i: 3; --d: 600ms; --dy: 16px; }
 }
 @keyframes landing-enter { from { opacity: 0; transform: translateY(var(--dy, 10px)); } }
-@media (prefers-reduced-motion: reduce) {
-  .landing .sw .o { transition: none; }
-}
 
 /* ---- the story: one chart on the desk, the control that picks its ending, three captions under its time axis ---- */
 .landing .story { padding-top: var(--space-12); }
@@ -142,15 +137,68 @@ html.on-landing #root { display: block; height: auto; }
 .landing .board + .lp-source { margin-top: var(--space-2); }
 .landing .more { margin-top: var(--space-3); }
 
-/* ---- the house: what it has set aside, drawn on the desk ---- */
+/* ---- the house: what it has set aside, read on two gauges set in the desk ---- */
 .landing .pay { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
 .landing .pay figcaption { color: var(--lp-muted); }
 .landing .meter { display: grid; gap: var(--space-2); }
 .landing .meter__head, .landing .meter__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); }
 .landing .meter__foot { color: var(--lp-muted); }
-.landing .meter__track { height: 24px; border: 1px solid var(--desk-edge); background: var(--lp-raise); }
-/* the canary hatch of the system's chart, at its 8 px pitch */
-.landing .meter__fill { display: block; height: 100%; background: repeating-linear-gradient(135deg, var(--canary) 0 1px, var(--clear) 1px 8px); }
+/* The gauge, under the printer's lamp: a well cut in the desk, dark under its far lip and lit on its near one; glass a
+   step down inside it, shaded where the lip overhangs it, with the lamp's one reflection; behind the glass a channel
+   whose lit part is the level, and the ticks printed on the glass under it. */
+.landing .gauge {
+  padding: 2px;
+  border-radius: var(--r-in);
+  background: linear-gradient(180deg, var(--shadow) 0, var(--well) 40%, var(--body-shade) 100%);
+  box-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
+}
+.landing .gauge__glass {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 7px 10px 5px;
+  overflow: clip;
+  border-radius: calc(var(--r-in) - 2px);
+  background: linear-gradient(180deg, var(--glass-hi) 0, var(--glass) 60%);
+}
+/* the lip's shade and the glass's own edge lie over the level, which is behind the glass */
+.landing .gauge__glass::before, .landing .gauge__glass::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.landing .gauge__glass::before { box-shadow: inset 0 0 0 1px var(--sh-3), inset 0 6px 7px -3px var(--shadow), inset 0 -1px 0 var(--hi-1); }
+.landing .gauge__glass::after {
+  background: linear-gradient(114deg, color-mix(in srgb, var(--light) 7%, var(--clear)) 0, color-mix(in srgb, var(--light) 3%, var(--clear)) 58%, var(--clear) 58.2%);
+  -webkit-mask-image: linear-gradient(180deg, var(--ink) 0, var(--clear) 92%);
+  mask-image: linear-gradient(180deg, var(--ink) 0, var(--clear) 92%);
+}
+/* the channel: the scale's whole length, unlit; the level is lit from behind, brightest across its upper half, and
+   throws its light on the glass round it */
+.landing .gauge__scale {
+  position: relative;
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--glow) 6%, var(--well));
+  box-shadow: inset 0 1px 0 var(--shadow), 0 1px 0 var(--hi-1);
+}
+.landing .gauge__level {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px 0 0 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--canary) 72%, var(--light)) 0, var(--canary) 45%, var(--cap-low) 100%);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--canary) 40%, var(--clear));
+}
+/* the ticks at tenths of the scale, longer at the ends and the middle; the row is a pixel short so the last one fits */
+.landing .gauge__ticks { position: relative; display: block; width: calc(100% - 1px); height: 5px; }
+.landing .gauge__tick { position: absolute; top: 0; width: 1px; height: 3px; background: color-mix(in srgb, var(--glow) 34%, var(--clear)); }
+.landing .gauge__tick--major { height: 5px; background: color-mix(in srgb, var(--glow) 55%, var(--clear)); }
 .landing .ledger { gap: 0; border-bottom: 1px solid var(--lp-line); }
 .landing .ledger .lp-items__row { flex-wrap: wrap; gap: 0 var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--lp-line); }
 .landing .ledger .lp-items__value { flex: 1 1 auto; }
@@ -169,6 +217,16 @@ html.on-landing #root { display: block; height: auto; }
 /* ---- closing band and footer ---- */
 .landing .band { margin-top: calc(var(--space-12) + var(--space-4)); }
 .landing .band .in { display: grid; gap: var(--space-6); padding: var(--space-12) 0; border-top: 1px solid var(--lp-line); border-bottom: 1px solid var(--lp-line); }
+.landing .band h2 { position: relative; z-index: 1; }
+/* The plate: the printer's body, small, holding the printer's key (printer.css). It stands at the foot of the band, and
+   the desk in front of it reaches the band's lower rule, where the lamp's pool is cut. */
+.landing .lp-plate {
+  --top-h: 14px;
+  --below: var(--space-12);
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 320px);
+}
 .landing .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-6); padding-top: var(--space-3); padding-bottom: var(--space-6); color: var(--lp-muted); }
 .landing .foot .prog { display: block; min-width: 0; padding: calc(var(--space-3) + 1px) 0; color: var(--lp-muted); text-decoration: none; }
 .landing .foot .id { color: var(--lp-fg); text-decoration: underline; overflow-wrap: anywhere; }
@@ -180,20 +238,22 @@ html.on-landing #root { display: block; height: auto; }
 @media (min-width: 700px) {
   .landing { --pad: var(--space-6); }
   .landing .head { font-size: 2.5rem; line-height: 2.75rem; }
-  .landing .act { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-5); }
   .landing .band .in { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .landing .band .lp-plate { align-self: end; }
 }
 @media (min-width: 1000px) {
   .landing .sec { display: grid; grid-template-columns: 320px minmax(0, 1fr); column-gap: calc(var(--space-12) + var(--space-4)); padding-top: calc(2 * var(--space-12)); }
   .landing .sec h2 { margin: 0; }
   .landing .band { margin-top: calc(2 * var(--space-12)); }
   .landing .band .in { padding: calc(var(--space-12) + var(--space-4)) 0; }
+  .landing .lp-plate { --below: calc(var(--space-12) + var(--space-4)); }
 }
 @media (min-width: 1200px) {
   .landing { --pad: var(--space-12); }
-  /* two columns: the pitch and the slip you sign */
-  .landing .hero { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-6); align-items: start; padding-top: 0; padding-bottom: calc(var(--space-12) + var(--space-4)); }
-  .landing .pitch, .landing .form { margin-top: calc(2 * var(--space-12)); }
+  /* two columns: the pitch, and the printer standing on the rule */
+  .landing .hero { grid-template-columns: minmax(0, 1fr) 528px; column-gap: var(--space-12); align-items: end; padding-top: calc(2 * var(--space-12)); }
+  .landing .pitch { align-self: center; }
+  .landing .papers { margin: 0 0 calc(-1 * var(--space-12)); }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -201,7 +261,3 @@ html.on-landing #root { display: block; height: auto; }
   .landing .switch button[aria-pressed="true"]:hover { color: var(--canary); }
   .landing .top a:hover, .landing .more:hover, .landing .foot nav a:hover, .landing .ledger a:hover, .landing .foot .prog:hover .id { color: var(--canary); }
 }
-
-/* pressed: the system names no pressed state, so this one is the page's. Colours swap, nothing moves.
-   It sits after the hover rules so a press shows under a resting cursor too. */
-.landing a.lp-btn:active, .landing a.lp-btn.is-pressed { border-color: var(--canary); background: var(--ink); color: var(--canary); }

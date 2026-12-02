@@ -36,7 +36,8 @@ ge() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a >= b) }' && echo 1 || echo 0; }
 
 # ---- shots, one at a time: brave-shot picks a random CDP port, and parallel runs can collide and hang ----
 want=0
-# The landing, whole page, under reduced motion so it is the finished state (rail inked, receipt printed, no demonstration).
+# The landing, whole page and its hero as the screen shows it, under reduced motion so it is the finished state (the
+# entrance run, the cue still).
 # The landing's chart section, right and wrong, in the live fixture.
 sshot() { # state(right|wrong) width
   pick=0; [ "$1" = wrong ] && pick=1
@@ -45,6 +46,10 @@ sshot() { # state(right|wrong) width
 }
 lshot() { # name path width
   BRAVE_FLAGS=--force-prefers-reduced-motion timeout 60 "$B/brave-shot" "$U$2" "$OUT/$1-$3.png" "${3}x844" 2500 --full >/dev/null 2>&1
+  want=$((want + 1))
+}
+hshot() { # name path width
+  BRAVE_FLAGS=--force-prefers-reduced-motion timeout 60 "$B/brave-shot" "$U$2" "$OUT/$1-$3.png" "${3}x844" 2500 >/dev/null 2>&1
   want=$((want + 1))
 }
 shot() { # name path width [eval] [wait]
@@ -70,7 +75,7 @@ for w in 390 1280 320; do
   shot positions-worst50 "/positions?${WORST}50" "$w" "" 2500
   for s in live empty; do shot "stake-$s" "/stake?$D=$s" "$w"; done
   for s in right wrong; do sshot "$s" "$w"; done
-  for s in live empty-market loading; do lshot "landing-$s" "/?$D=$s" "$w"; done
+  for s in live empty-market unlisted loading; do lshot "landing-$s" "/?$D=$s" "$w"; hshot "landing-hero-$s" "/?$D=$s" "$w"; done
   shot how-live "/how?$D=live" "$w"
   shot how-worst "/how?$WORST" "$w"
   for id in $ids; do shot "position-$id" "/p/$id?$D=live" "$w"; done
@@ -148,7 +153,7 @@ fi
 
 # The landing: no sideways scroll at 320, 390 and 1280 in each fixture, and its tap targets, in each fixture.
 LFIT='(async()=>{await new Promise(r=>setTimeout(r,800));const d=document.documentElement;return (d.scrollWidth-innerWidth)+" "+d.scrollWidth+" "+innerWidth})()'
-for fx in live empty-market loading; do
+for fx in live empty-market unlisted loading; do
   for size in 320x780 390x844 1280x800; do
     r=$(ev "/?$D=$fx" "$size" "$LFIT" 2500)
     set -- $r
@@ -157,6 +162,48 @@ for fx in live empty-market loading; do
   r=$(ev "/?$D=$fx" 390x844 "$TAP" 2500)
   gate "targets under 44x44 at 390 on / ($fx)" "$r" "0" "$([ "${r%% *}" = 0 ] && echo 1 || echo 0)"
 done
+# The landing's three objects. The hero: the printer's key a full target; on a phone the key is in view once the pitch
+# has scrolled away (its bottom less the pitch's bottom fits the screen), at 1280 the machine to the right of the pitch;
+# at every width the machine's foot on the rule that opens the next section, and the hero as tall loading as ready
+# (the layout is reserved) and the glass as tall with the state line as without. The plate's key a full target.
+HERO='(async()=>{await new Promise(r=>setTimeout(r,800));const q=s=>document.querySelector(s).getBoundingClientRect();const k=q(".papers .lp-printer__key"),p=q(".pitch"),m=q(".papers .lp-printer__rig"),l=q(".story .in"),g=q(".papers .lp-printer__glass"),f=q(".papers");return [Math.round(k.height),Math.round(k.bottom-p.bottom),innerHeight,Math.round(m.left-p.right),Math.round(Math.abs(m.bottom-l.top)),Math.round(f.height),g.height,Math.round(q(".lp-plate .lp-printer__key").height)].join(" ")})()'
+for size in 320x780 390x844 1280x800; do
+  w=${size%x*}
+  r=$(ev "/?$D=live" "$size" "$HERO" 2500); set -- $r
+  gate "landing hero at $w: printer key height" "${1:-none}" ">= 44" "$(ge "${1:-0}" 44)"
+  gate "landing plate at $w: key height" "${8:-none}" ">= 44" "$(ge "${8:-0}" 44)"
+  gate "landing hero at $w: machine foot to the next rule, px" "${5:-none}" "0" "$([ "${5:-1}" = 0 ] && echo 1 || echo 0)"
+  if [ "$w" = 390 ]; then gate "landing hero at 390x844: key bottom - pitch bottom" "${2:-none}" "<= ${3:-0}" "$(le "${2:-9999}" "${3:-0}")"; fi
+  if [ "$w" = 1280 ]; then gate "landing hero at 1280: machine left - pitch right" "${4:-none}" ">= 24" "$(ge "${4:--1}" 24)"; fi
+  live_h=${6:-none} live_g=${7:-none}
+  r=$(ev "/?$D=loading" "$size" "$HERO" 2500); set -- $r
+  gate "landing hero at $w: height ready, loading" "$live_h ${6:-none}" "equal" "$([ "$live_h" = "${6:-x}" ] && echo 1 || echo 0)"
+  r=$(ev "/?$D=empty-market" "$size" "$HERO" 2500); set -- $r
+  gate "landing hero at $w: glass height ready, with the state line" "$live_g ${7:-none}" "equal" "$([ "$live_g" = "${7:-x}" ] && echo 1 || echo 0)"
+done
+# Contrast on the landing's objects, colours as the page paints them: the printer's and the plate's key legend on the
+# darkest of the lit cap, the gauges' figures on the desk; with no date open the unlit key's legend on the darkest of
+# the unlit cap and the state line on the lightest of the glass.
+LCON='(()=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const bg=v=>{const s=document.createElement("span");s.style.background=v;document.body.append(s);const r=getComputedStyle(s).backgroundColor;s.remove();return hex(r)};const fg=q=>hex(getComputedStyle(document.querySelector(q)).color);const o=[fg(".papers .lp-printer__legend"),bg("var(--cap-low)"),fg(".lp-plate .lp-printer__legend"),bg("var(--cap-off)"),fg(".papers .lp-printer__status"),bg("var(--glass-hi)"),bg("var(--desk)")];if(document.querySelector(".meter__head"))o.push(fg(".meter__head span:last-child"),fg(".meter__foot"));return o.join(" ")})()'
+r=$(ev "/?$D=live" 390x844 "$LCON" 2500)
+set -- $r
+if [ $# -eq 9 ]; then
+  x=$(cr "$1" "$2"); gate "contrast landing printer key legend lit $1 on $2" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$3" "$2"); gate "contrast landing plate key legend $3 on $2" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$8" "$7"); gate "contrast landing gauge figure $8 on the desk $7" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$9" "$7"); gate "contrast landing gauge foot line $9 on the desk $7" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+else
+  gate "contrast probe on the landing, live" "${r:-none}" "9 colours" 0
+fi
+r=$(ev "/?$D=empty-market" 390x844 "$LCON" 2500)
+set -- $r
+if [ $# -eq 7 ]; then
+  x=$(cr "$1" "$4"); gate "contrast landing printer key legend unlit $1 on $4" "$x" ">= 3" "$(ge "$x" 3)"
+  x=$(cr "$5" "$6"); gate "contrast landing display state line $5 on $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+else
+  gate "contrast probe on the landing, empty market" "${r:-none}" "7 colours" 0
+fi
+
 # The landing's chart: its text is 12 px or more and no two of its labels overlap, right and wrong, at each width.
 CHART='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const out=[];for(const i of [0,1]){document.querySelectorAll(".switch button")[i].click();await w(300);const t=[...document.querySelectorAll(".story svg text")];const fs=Math.min(...t.map(e=>parseFloat(getComputedStyle(e).fontSize)));const b=t.map(e=>e.getBoundingClientRect());let o=0;for(let a=0;a<b.length;a++)for(let c=a+1;c<b.length;c++){const x=b[a],y=b[c];if(x.left<y.right&&y.left<x.right&&x.top<y.bottom&&y.top<x.bottom)o++}out.push(t.length+" "+fs+" "+o)}return out.join("|")})()'
 for size in 320x780 390x844 1280x800; do
