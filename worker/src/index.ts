@@ -83,8 +83,11 @@ async function scheduled(event: ScheduledController, env: Env): Promise<void> {
       break;
     case "*/5 * * * *":
       // A Deribit or RPC failure in the fit never holds back the chain passes.
+      // The fit log is kept every 30 minutes, not every 5: on Workers Free (1,000 KV writes a day) a key per open date
+      // every 5 minutes alone passed the cap with four dates open. FIT_LOG_EVERY_MIN=5 restores it on Workers Paid.
       try {
-        await fitOpenExpiries(env, conn, Math.floor(event.scheduledTime / 60_000));
+        const minute = Math.floor(event.scheduledTime / 60_000);
+        if (minute % Number(env.FIT_LOG_EVERY_MIN ?? "30") === 0) await fitOpenExpiries(env, conn, minute);
       } catch (e) {
         console.error("fit", e);
       }
