@@ -182,7 +182,13 @@ async function lazyPostOnce(env: Env, conn: Connection, expiryKey: PublicKey): P
   if (sim.value.err !== null) return { skipped: `simulation: ${JSON.stringify(sim.value.err)}` };
   const { sig, status } = await sendAndConfirm(conn, tx, [vol]);
   if (status !== "confirmed") return { skipped: `post ${sig} ${JSON.stringify(status)}` };
-  await putPost(env.LOG, Number(expiry.ts), sig, { curve_ts: now, s_ref: fit.sRef, mid: fit.mid, w: fit.w }, { day: day(Date.now()) });
+  // The curve is on chain at this point; a failed log write (the KV write cap of Workers Free) must not turn the
+  // page's /api/market answer into a 500.
+  try {
+    await putPost(env.LOG, Number(expiry.ts), sig, { curve_ts: now, s_ref: fit.sRef, mid: fit.mid, w: fit.w }, { day: day(Date.now()) });
+  } catch (e) {
+    console.error("putPost", e);
+  }
   return { posted: sig };
 }
 
