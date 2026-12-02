@@ -62,6 +62,8 @@ Type: Martian Mono only (Google Fonts, both axes: `family=Martian+Mono:wdth,wght
 | `printing` | canary | Printing | part way out: the receipt's upper half above the slot | held down |
 | `printed` | green | BTC $59,707 / Position open | the receipt, torn off, resting above the machine; a fresh blank foot of paper in the slot | lit, "Make another" |
 
+Ruling, 2026-12-02: the price with its source and age stays on the glass in every state; the status ("Printing", "Position open", "Chance paused, no options feed yet") sits beside or under it. The table's rows that show a status alone are replaced by this (repo rule: every figure carries its source and age).
+
 Scenario (sourced figures of the landing sketch; do not invent others):
 
 | Price | Chance | Priced at | Pays | Fee | $10 gets |
