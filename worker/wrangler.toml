@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 account_id = "0a547f88f72555c1912b4f1b38471de6"
 
 [triggers]
-crons = ["0-14 8 * * *", "15 8 * * *", "*/5 * * * *"]
+crons = ["* * * * *", "15 8 * * *", "*/5 * * * *"]
 
 [[kv_namespaces]]
 binding = "LOG"
@@ -23,6 +23,8 @@ CRANK_RESERVE_LAMPORTS = "50000000"
 CRANK_CLAIM_PAUSED = "0"
 CRANK_RECORD_PAUSED = "0"
 LAZY_POST_PAUSED = "0"
+RELAY_PAUSED = "0"
+RELAY_SOURCE_RPC = "https://mainnet.fogo.io"
 FEE_PAYER_LOW_LAMPORTS = "1000000000"
 CU_LIMIT_MAX = "400000"
 CLAIM_BATCH = "5"

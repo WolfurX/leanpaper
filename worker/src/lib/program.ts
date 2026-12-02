@@ -25,6 +25,8 @@ export type Env = {
   CRANK_CLAIM_PAUSED: string;
   CRANK_RECORD_PAUSED: string;
   LAZY_POST_PAUSED: string;
+  RELAY_PAUSED: string;
+  RELAY_SOURCE_RPC: string;
   FEE_PAYER_LOW_LAMPORTS: string;
   CU_LIMIT_MAX: string;
   CLAIM_BATCH: string;
@@ -490,8 +492,8 @@ export async function upgradeAuthority(conn: Connection): Promise<PublicKey | nu
  * A bounded getSignatureStatuses poll: at once, then every 2 s, 15 polls (30 s, under the blockhash lifetime).
  * Connection.confirmTransaction waits on a websocket subscription and is never used.
  */
-export async function confirm(conn: Connection, sig: string): Promise<"confirmed" | { err: unknown } | "unconfirmed"> {
-  for (let n = 0; n < 15; n++) {
+export async function confirm(conn: Connection, sig: string, tries = 15): Promise<"confirmed" | { err: unknown } | "unconfirmed"> {
+  for (let n = 0; n < tries; n++) {
     if (n > 0) await new Promise((r) => setTimeout(r, 2000));
     const { value } = await conn.getSignatureStatuses([sig]);
     const s = value[0];

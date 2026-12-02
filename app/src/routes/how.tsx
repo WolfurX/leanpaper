@@ -55,8 +55,9 @@ export function How() {
           next settlement.
         </li>
         <li>
-          Settlement. Devnet: the earliest Pyth BTC/USD price recorded on chain at or after 08:00:00 UTC, within {window ?? ""} minutes. Our cron records
-          one every minute; a Pyth price nobody records during its roughly 5 minute life is skipped, and if none is recorded in the window every
+          Settlement. Devnet: the earliest Pyth BTC/USD price recorded on chain at or after 08:00:00 UTC, within {window ?? ""} minutes. Pyth no longer
+          publishes BTC on Solana devnet, so each minute we copy the price Pyth signs and publishes on Fogo to the devnet price account, where
+          Pyth's program checks the signatures, and record it. A price we do not copy is skipped, and if none is recorded in the window every
           position on the date is refunded. Anyone with Pyth access could post an earlier price, which is why this mode is devnet only. Mainnet: the
           unique Pyth update with the first publish time at or after 08:00:00 UTC, valid for 7 days from the expiry; after that every position on the
           date is refunded. We hold the only key that can fetch the mainnet print.

@@ -5,6 +5,7 @@ import { day, spentToday } from "./lib/limits.ts";
 import { putFit, reply } from "./lib/log.ts";
 import { STATUS_OPEN, assertProgramId, decodeExpiry, keypair, listAccounts, programFor, rpc } from "./lib/program.ts";
 import type { Env } from "./lib/program.ts";
+import { relayOnce, sourceRpc } from "./lib/relay.ts";
 import { snapshot } from "./lib/deribit.ts";
 import { build } from "./routes/build.ts";
 import { crank, runPasses, selectPasses, writeDigest } from "./routes/crank.ts";
@@ -59,8 +60,22 @@ async function scheduled(event: ScheduledController, env: Env): Promise<void> {
     console.log(JSON.stringify({ cron: event.cron, ran: res.ran.length, errors: res.errors }));
   };
   switch (event.cron) {
-    case "0-14 8 * * *":
-      if (env.CRANK_RECORD_PAUSED !== "1") await run(await scheduledSel(env, conn, ["record"]));
+    case "* * * * *":
+      // Devnet only: the print relay first, so the record pass of the same minute reads the print it just landed.
+      if (env.CLUSTER === "devnet" && env.RELAY_PAUSED !== "1") {
+        try {
+          // 25 s at most, so a slow source or confirmation never carries the record pass of 08:14:33 past the window.
+          const running = relayOnce(conn, sourceRpc(env.RELAY_SOURCE_RPC), keypair(env.CRANK_KEY), BigInt(env.CRANK_RESERVE_LAMPORTS));
+          running.catch(() => {});
+          const late = new Promise<{ pushed: false; why: string }>((done) => setTimeout(() => done({ pushed: false, why: "timed out" }), 25_000));
+          console.log(JSON.stringify({ cron: event.cron, relay: await Promise.race([running, late]) }));
+        } catch (e) {
+          console.error("relay", e);
+        }
+      }
+      if (at.getUTCHours() === 8 && at.getUTCMinutes() < 15 && env.CRANK_RECORD_PAUSED !== "1") {
+        await run(await scheduledSel(env, conn, ["record"]));
+      }
       break;
     case "15 8 * * *":
       await run(await scheduledSel(env, conn, ["settle", "void", "claim", "close", "sweep", "create"]));
