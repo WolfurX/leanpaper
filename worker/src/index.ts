@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { day, spentToday } from "./lib/limits.ts";
+import { admit } from "./lib/guard.ts";
 import { putFit, reply } from "./lib/log.ts";
 import { STATUS_OPEN, assertProgramId, decodeExpiry, keypair, listAccounts, programFor, rpc } from "./lib/program.ts";
 import type { Env } from "./lib/program.ts";
@@ -22,6 +23,11 @@ app.use("*", (c, next) => {
   return next();
 });
 app.use("/api/*", (c, next) => cors({ origin: c.env.APP_ORIGIN })(c, next));
+app.use("/api/*", async (c, next) => {
+  const client = c.req.header("cf-connecting-ip") ?? "unknown";
+  if (!admit(client)) return reply({ error: "Too many requests. Try again in a minute." }, 429);
+  await next();
+});
 for (const r of [market, build, send, crank, positions, house]) app.route("/", r);
 app.onError((err) => {
   console.error("onError", err);
@@ -83,11 +89,10 @@ async function scheduled(event: ScheduledController, env: Env): Promise<void> {
       break;
     case "*/5 * * * *":
       // A Deribit or RPC failure in the fit never holds back the chain passes.
-      // The fit log is kept every 30 minutes, not every 5: on Workers Free (1,000 KV writes a day) a key per open date
-      // every 5 minutes alone passed the cap with four dates open. FIT_LOG_EVERY_MIN=5 restores it on Workers Paid.
+      // The fit log every FIT_LOG_EVERY_MIN minutes (default 5; 30 kept it under Workers Free's 1,000 KV writes a day).
       try {
         const minute = Math.floor(event.scheduledTime / 60_000);
-        if (minute % Number(env.FIT_LOG_EVERY_MIN ?? "30") === 0) await fitOpenExpiries(env, conn, minute);
+        if (minute % Number(env.FIT_LOG_EVERY_MIN ?? "5") === 0) await fitOpenExpiries(env, conn, minute);
       } catch (e) {
         console.error("fit", e);
       }

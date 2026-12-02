@@ -8,6 +8,11 @@ account_id = "0a547f88f72555c1912b4f1b38471de6"
 [observability]
 enabled = true
 
+# A ceiling on CPU per invocation (the default on Workers Paid is 30 s): the heaviest work, the smile fit, runs
+# 0.8 to 1.8 s, so 5 s leaves room and bounds what one request can cost.
+[limits]
+cpu_ms = 5000
+
 [triggers]
 crons = ["* * * * *", "15 8 * * *", "*/5 * * * *"]
 
