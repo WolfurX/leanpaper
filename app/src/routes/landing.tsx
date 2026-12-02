@@ -142,9 +142,16 @@ const link = (id: string) => (
 );
 
 export function Landing() {
-  const mk = usePoll("market", () => getMarket(), 30_000);
+  // The first read lists the dates and never fits (as on the Bet screen); once the page knows its date it asks for
+  // that date, which is what makes the keeper fit and post its curve. The last answer stays on screen meanwhile.
+  const [far, setFar] = useState<string | null>(null);
+  const mk = usePoll(far === null ? "market" : `market:${far}`, () => getMarket(far ?? undefined), 30_000);
   const hs = usePoll("house", () => getHouse(), 60_000);
   const m: Market | null = mk.data;
+  const latest = m === null ? null : m.expiries.reduce<string | null>((a, e) => (a === null || BigInt(e.ts) > BigInt(a) ? e.ts : a), null);
+  useEffect(() => {
+    if (latest !== null) setFar(latest);
+  }, [latest]);
   const H: House | null = hs.data;
   const sel = m === null ? null : pick(m);
   const k1 = sel === null ? null : `${sel.exp.ts}|${sel.j}`;

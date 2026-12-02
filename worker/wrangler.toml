@@ -4,6 +4,10 @@ compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 account_id = "0a547f88f72555c1912b4f1b38471de6"
 
+# Workers Logs: the cron lines (relay results, pass errors) stay readable after the fact.
+[observability]
+enabled = true
+
 [triggers]
 crons = ["* * * * *", "15 8 * * *", "*/5 * * * *"]
 

@@ -70,12 +70,16 @@ export function parseUpdate(wire: Uint8Array, feedHex: string = BTC_FEED): Updat
   return null;
 }
 
-/** The VAA a pusher transaction wrote with `write_encoded_vaa`, its chunks joined in order; null when it wrote none. */
-export function parseVaa(wire: Uint8Array): Uint8Array | null {
+/**
+ * The VAA a pusher transaction wrote into `account` with `write_encoded_vaa`, its chunks joined in order; null when it
+ * wrote none there. The account is named because a block holds other pushers' writes too.
+ */
+export function parseVaa(wire: Uint8Array, account: PublicKey): Uint8Array | null {
   const m = VersionedTransaction.deserialize(wire).message;
   const chunks: { index: number; bytes: Buffer }[] = [];
   for (const ix of m.compiledInstructions) {
     if (!m.staticAccountKeys[ix.programIdIndex]?.equals(WORMHOLE_RECEIVER)) continue;
+    if (m.staticAccountKeys[ix.accountKeyIndexes[1] ?? -1]?.equals(account) !== true) continue;
     const b = Buffer.from(ix.data.buffer, ix.data.byteOffset, ix.data.byteLength);
     if (b.length < 16 || !b.subarray(0, 8).equals(disc("write"))) continue;
     if (b.length !== 16 + b.readUInt32LE(12)) return null;
@@ -204,30 +208,51 @@ export function sourceRpc(url: string): SourceRpc {
   };
 }
 
-type SigRow = { signature: string; err: unknown };
+type SigRow = { signature: string; slot: number; err: unknown };
+type SourceTx = { transaction: [string, string] };
 
 /**
- * The first of at most `maxRows` rows whose transaction parses. Some nodes behind the public source RPC answer null for
- * a transaction others already serve (seen for transactions a minute old), and the row after the newest is the print
- * the last run relayed, so the first row is asked for up to six times and the others once: `maxRows + 5` calls at
- * most, whatever the source returns. A row that errors or does not decode is skipped.
+ * The first of at most `maxRows` rows whose transaction parses. Each row is read as its whole block (`getBlock` of the
+ * row's slot; Fogo's blocks hold a handful of transactions), because the public source RPC answers null to
+ * `getTransaction` for transactions between about 30 and 120 s old while it serves their block every time (28 of 28
+ * against 17 of 28, 2026-12-02). When a block is not served the row's own transaction is asked for once. Two calls a
+ * row at most, whatever the source returns; a row that errors or does not decode is skipped.
  */
 async function firstParsed<T>(source: SourceRpc, rows: unknown, maxRows: number, parse: (wire: Uint8Array) => T | null): Promise<T | null> {
   const list = (Array.isArray(rows) ? (rows as SigRow[]) : []).filter((r) => r.err === null).slice(0, maxRows);
-  for (const [i, r] of list.entries()) {
-    for (let n = 0; n < (i === 0 ? 6 : 1); n++) {
-      if (n > 0) await new Promise((done) => setTimeout(done, 500));
+  const seen = new Set<number>();
+  const opts = { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 0 };
+  const tryAll = (txs: SourceTx[]): T | null => {
+    for (const t of txs) {
       try {
-        const t = (await source("getTransaction", [r.signature, { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 0 }])) as {
-          transaction: [string, string];
-        } | null;
-        if (t === null) continue;
         const parsed = parse(Buffer.from(t.transaction[0], "base64"));
         if (parsed !== null) return parsed;
       } catch {
-        // this row is no use: the next one
+        // not a transaction we can read: the next one
       }
-      break;
+    }
+    return null;
+  };
+  for (const r of list) {
+    if (Number.isInteger(r.slot) && !seen.has(r.slot)) {
+      seen.add(r.slot);
+      try {
+        const block = (await source("getBlock", [r.slot, { ...opts, transactionDetails: "full", rewards: false }])) as { transactions?: SourceTx[] } | null;
+        if (block !== null && Array.isArray(block.transactions)) {
+          const parsed = tryAll(block.transactions.slice(0, 64));
+          if (parsed !== null) return parsed;
+          continue;
+        }
+      } catch {
+        // the block was not served: the transaction itself
+      }
+    }
+    try {
+      const t = (await source("getTransaction", [r.signature, opts])) as SourceTx | null;
+      const parsed = t === null ? null : tryAll([t]);
+      if (parsed !== null) return parsed;
+    } catch {
+      // this row is no use: the next one
     }
   }
   return null;
@@ -246,7 +271,7 @@ export async function relayOnce(conn: Connection, source: SourceRpc, payer: Keyp
   if (feedInfo === null || feedInfo === undefined) return { pushed: false, why: "push account missing" };
   const held = parsePriceUpdate(feedInfo.data).publishTime;
 
-  // Readers of the feed account share its signature list with the pusher, hence eight rows of which six are fetched.
+  // Readers of the feed account share its signature list with the pusher, hence eight rows of which six are read.
   const rows = await source("getSignaturesForAddress", [feedAccount.toBase58(), { limit: 8, commitment: "confirmed" }]);
   const update = await firstParsed(source, rows, 6, (wire) => parseUpdate(wire));
   if (update === null) return { pushed: false, why: "no update on the source chain" };
@@ -254,7 +279,8 @@ export async function relayOnce(conn: Connection, source: SourceRpc, payer: Keyp
 
   // The VAA account's oldest transactions are the ones that created and wrote it.
   const vaaRows = await source("getSignaturesForAddress", [update.sourceVaa.toBase58(), { limit: 25, commitment: "confirmed" }]);
-  const vaa = await firstParsed(source, Array.isArray(vaaRows) ? [...vaaRows].reverse() : [], 3, parseVaa);
+  const sourceVaa = update.sourceVaa;
+  const vaa = await firstParsed(source, Array.isArray(vaaRows) ? [...vaaRows].reverse() : [], 3, (wire) => parseVaa(wire, sourceVaa));
   if (vaa === null) return { pushed: false, why: "VAA not found on the source chain" };
 
   let leftover: Leftover = null;

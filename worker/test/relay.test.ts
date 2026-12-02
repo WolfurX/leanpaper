@@ -24,6 +24,8 @@ const chain = fx.chain as {
   vaa_account_space: number;
   guardian_set: string;
 };
+/** The encoded VAA account the pusher made on Fogo for this push: the update instruction names it. */
+const SOURCE_VAA = new PublicKey(chain.update_ix_accounts[2]!);
 const ETH_FEED = "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace";
 /** Seed "treasury", id 0 under the receiver; on devnet it held 2,002,014,461 lamports on 2026-12-02. */
 const DEVNET_TREASURY_0 = "8hQfT7SVhkCrzUSgBq6u2wYEt1sH3xmofZ5ss3YaydZW";
@@ -41,7 +43,7 @@ const size = (payer: PublicKey, ixs: TransactionInstruction[]) =>
 async function built(leftover: Parameters<typeof relayIxs>[0]["leftover"] = null, rentLamports = 1_199_950) {
   const payer = Keypair.generate().publicKey;
   const vaaAccount = await PublicKey.createWithSeed(payer, VAA_SEED, WORMHOLE_RECEIVER);
-  const ixs = relayIxs({ payer, vaaAccount, vaa: parseVaa(vaaTx)!, update: parseUpdate(updateTx)!, rentLamports, leftover });
+  const ixs = relayIxs({ payer, vaaAccount, vaa: parseVaa(vaaTx, SOURCE_VAA)!, update: parseUpdate(updateTx)!, rentLamports, leftover });
   return { payer, vaaAccount, ...ixs };
 }
 
@@ -55,7 +57,7 @@ test("the update read from a pusher transaction carries the price and publish ti
 });
 
 test("the VAA read from the pusher's write transaction fills the account the pusher sized for it and names its guardian set", () => {
-  const vaa = parseVaa(vaaTx);
+  const vaa = parseVaa(vaaTx, SOURCE_VAA);
   assert.ok(vaa !== null);
   assert.equal(vaa.length + VAA_START, chain.vaa_account_space);
   assert.equal(guardianSetOf(vaa).toBase58(), chain.guardian_set);
@@ -64,7 +66,11 @@ test("the VAA read from the pusher's write transaction fills the account the pus
 test("a transaction without a BTC shard-0 update gives no update, and one without a write gives no VAA", () => {
   assert.equal(parseUpdate(vaaTx), null);
   assert.equal(parseUpdate(updateTx, ETH_FEED), null);
-  assert.equal(parseVaa(updateTx), null);
+  assert.equal(parseVaa(updateTx, SOURCE_VAA), null);
+});
+
+test("a write into another VAA account is not taken for ours", () => {
+  assert.equal(parseVaa(vaaTx, Keypair.generate().publicKey), null);
 });
 
 test("the first transaction creates the VAA account at the pusher's size and repeats the pusher's init, write and verify bytes", async () => {
@@ -173,8 +179,12 @@ function fakes(a: { held: bigint; balance: number; simErr?: unknown; source?: So
     },
     getSignatureStatuses: async () => ({ value: [{ err: null, confirmationStatus: "confirmed" }] }),
   } as unknown as Connection;
+  // slot 1 holds the update transaction, slot 2 the one that wrote its VAA
   const pusher: SourceRpc = async (method, params) => {
-    if (method === "getSignaturesForAddress") return [{ signature: params[0] === pushAccountOf().toBase58() ? "update" : "vaa", err: null }];
+    if (method === "getSignaturesForAddress") {
+      return params[0] === pushAccountOf().toBase58() ? [{ signature: "update", slot: 1, err: null }] : [{ signature: "vaa", slot: 2, err: null }];
+    }
+    if (method === "getBlock") return { transactions: [{ transaction: [params[0] === 1 ? fx.update_tx : fx.vaa_tx, "base64"] }] };
     return { transaction: [params[0] === "update" ? fx.update_tx : fx.vaa_tx, "base64"] };
   };
   const source: SourceRpc = (method, params) => {
@@ -219,38 +229,48 @@ test("a transaction whose simulation fails is not sent", async () => {
 
 test("a source that answers with thousands of rows and no update costs a capped number of calls", async () => {
   const flood: SourceRpc = async (method) => {
-    if (method === "getSignaturesForAddress") return Array.from({ length: 5000 }, (_, i) => ({ signature: `row ${i}`, err: null }));
+    if (method === "getSignaturesForAddress") return Array.from({ length: 5000 }, (_, i) => ({ signature: `row ${i}`, slot: i, err: null }));
+    if (method === "getBlock") return { transactions: Array.from({ length: 5000 }, () => ({ transaction: [fx.vaa_tx, "base64"] })) };
     return { transaction: [fx.vaa_tx, "base64"] };
   };
   const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000, source: flood });
   assert.deepEqual(await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE), { pushed: false, why: "no update on the source chain" });
-  assert.deepEqual(f.sourceCalls, ["getSignaturesForAddress", ...Array(6).fill("getTransaction")]);
+  assert.deepEqual(f.sourceCalls, ["getSignaturesForAddress", ...Array(6).fill("getBlock")]);
   assert.deepEqual(f.log, []);
 });
 
 test("a source row that errors or does not decode is skipped for the next one", async () => {
   const rough: SourceRpc = async (method, params) => {
     if (method === "getSignaturesForAddress") {
-      if (params[0] !== pushAccountOf().toBase58()) return [{ signature: "vaa", err: null }];
-      return [{ signature: "failed on chain", err: { InstructionError: [0, "Custom"] } }, { signature: "throws", err: null }, { signature: "garbage", err: null }, { signature: "update", err: null }];
+      if (params[0] !== pushAccountOf().toBase58()) return [{ signature: "vaa", slot: 2, err: null }];
+      return [
+        { signature: "failed on chain", slot: 9, err: { InstructionError: [0, "Custom"] } },
+        { signature: "throws", slot: 8, err: null },
+        { signature: "garbage", slot: 7, err: null },
+        { signature: "update", slot: 1, err: null },
+      ];
     }
-    if (params[0] === "throws") throw new Error("source rpc getTransaction: version");
-    if (params[0] === "garbage") return { transaction: ["AAAA", "base64"] };
     assert.notEqual(params[0], "failed on chain");
+    assert.notEqual(params[0], 9);
+    if (params[0] === "throws" || params[0] === 8) throw new Error(`source rpc ${method}: version`);
+    if (params[0] === 7) return { transactions: [{ transaction: ["AAAA", "base64"] }] };
+    if (method === "getBlock") return { transactions: [{ transaction: [params[0] === 1 ? fx.update_tx : fx.vaa_tx, "base64"] }] };
     return { transaction: [params[0] === "update" ? fx.update_tx : fx.vaa_tx, "base64"] };
   };
   const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000, source: rough });
   assert.equal((await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE)).pushed, true);
 });
 
-test("the newest source row is asked for again while the source answers null for it", async () => {
-  let nulls = 4;
-  const lagging: SourceRpc = async (method, params) => {
-    if (method === "getSignaturesForAddress") return [{ signature: params[0] === pushAccountOf().toBase58() ? "update" : "vaa", err: null }];
-    if (params[0] === "update" && nulls-- > 0) return null;
-    return { transaction: [params[0] === "update" ? fx.update_tx : fx.vaa_tx, "base64"] };
+test("the update is read from its block, and from the transaction itself when the source does not serve the block", async () => {
+  const blocks: SourceRpc = async (method, params) => {
+    if (method === "getSignaturesForAddress") {
+      return params[0] === pushAccountOf().toBase58() ? [{ signature: "update", slot: 1, err: null }] : [{ signature: "vaa", slot: 2, err: null }];
+    }
+    if (method === "getBlock") return params[0] === 1 ? null : { transactions: [{ transaction: [fx.vaa_tx, "base64"] }] };
+    assert.equal(params[0], "update");
+    return { transaction: [fx.update_tx, "base64"] };
   };
-  const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000, source: lagging });
+  const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000, source: blocks });
   assert.equal((await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE)).pushed, true);
-  assert.equal(f.sourceCalls.filter((m) => m === "getTransaction").length, 6);
+  assert.deepEqual(f.sourceCalls, ["getSignaturesForAddress", "getBlock", "getTransaction", "getSignaturesForAddress", "getBlock"]);
 });
