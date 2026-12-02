@@ -67,7 +67,21 @@ async function settleSig(conn: Connection, expiry: PublicKey): Promise<string | 
   return null;
 }
 
+// One answer per isolate per minute: the page polls this every 60 s from every open tab, and each answer costs two KV
+// lists plus one per open date (Workers Free allows 1,000 lists a day) and a dozen RPC reads.
+const HOUSE_TTL_MS = 60_000;
+let houseMemo: { at: number; body: string } | null = null;
+/** A KV list that cannot be served (the daily list cap) reads as empty, so the page loses a count, not its answer. */
+const safeList = (kv: KVNamespace, prefix: string): Promise<KVNamespaceListResult<unknown>> =>
+  kv.list({ prefix }).catch((e) => {
+    console.error("kv list", prefix, String(e));
+    return { keys: [], list_complete: true, cacheStatus: null } as KVNamespaceListResult<unknown>;
+  });
+
 house.get("/api/house", async (c) => {
+  if (houseMemo !== null && Date.now() - houseMemo.at < HOUSE_TTL_MS) {
+    return new Response(houseMemo.body, { headers: { "content-type": "application/json" } });
+  }
   const conn = rpc(c.env);
   const program = programFor(conn);
   const kps = [keypair(c.env.FEE_PAYER_KEY), keypair(c.env.CRANK_KEY), keypair(c.env.VOL_AUTHORITY_KEY)].map((k) => k.publicKey) as [PublicKey, PublicKey, PublicKey];
@@ -79,8 +93,8 @@ house.get("/api/house", async (c) => {
     upgradeAuthority(conn),
     conn.getTokenSupply(pda.lean()),
     conn.getTokenAccountBalance(pda.vault()),
-    c.env.LOG.list({ prefix: "print:" }),
-    c.env.LOG.list({ prefix: "day:" }),
+    safeList(c.env.LOG, "print:"),
+    safeList(c.env.LOG, "day:"),
     c.env.LOG.get<{ n: number; lamports: number }>(`rl:g:${d}`, "json"),
   ]);
 
@@ -118,11 +132,11 @@ house.get("/api/house", async (c) => {
 
   const open = all.filter(({ account }) => account.status === STATUS_OPEN);
   const posts: Record<string, number> = {};
-  for (const { account } of open) posts[String(account.ts)] = await countPostsToday(c.env.LOG, Number(account.ts), d);
+  for (const { account } of open) posts[String(account.ts)] = await countPostsToday(c.env.LOG, Number(account.ts), d).catch(() => -1);
   const { params: p } = core.config;
   const sendsLeft = BigInt(c.env.SEND_GLOBAL_MAX) - BigInt(global?.n ?? 0);
   const lamportsLeft = BigInt(c.env.SEND_GLOBAL_LAMPORTS) - BigInt(global?.lamports ?? 0);
-  return reply({
+  const res = reply({
     balances: balances(c.env, [BigInt(bal[0]), BigInt(bal[1]), BigInt(bal[2])], kps),
     vol_authority: { create_expiry_rent_in_flight: core.pool.nOpenExpiries * CREATE_EXPIRY_RENT, posts_today: posts },
     send_budget_today: { sends_left: sendsLeft < 0n ? 0n : sendsLeft, lamports_left: lamportsLeft < 0n ? 0n : lamportsLeft },
@@ -143,4 +157,6 @@ house.get("/api/house", async (c) => {
     },
     token: { supply: supply.value.amount, staked: core.pool.stakedTotal, cap: cap(p.r0, p.hFlat, p.sP), h: core.pool.h, l_star: p.lStar },
   });
+  houseMemo = { at: Date.now(), body: await res.clone().text() };
+  return res;
 });
