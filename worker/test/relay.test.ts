@@ -242,3 +242,15 @@ test("a source row that errors or does not decode is skipped for the next one", 
   const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000, source: rough });
   assert.equal((await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE)).pushed, true);
 });
+
+test("the newest source row is asked for again while the source answers null for it", async () => {
+  let nulls = 4;
+  const lagging: SourceRpc = async (method, params) => {
+    if (method === "getSignaturesForAddress") return [{ signature: params[0] === pushAccountOf().toBase58() ? "update" : "vaa", err: null }];
+    if (params[0] === "update" && nulls-- > 0) return null;
+    return { transaction: [params[0] === "update" ? fx.update_tx : fx.vaa_tx, "base64"] };
+  };
+  const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000, source: lagging });
+  assert.equal((await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE)).pushed, true);
+  assert.equal(f.sourceCalls.filter((m) => m === "getTransaction").length, 6);
+});

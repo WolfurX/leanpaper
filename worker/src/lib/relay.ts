@@ -207,15 +207,16 @@ export function sourceRpc(url: string): SourceRpc {
 type SigRow = { signature: string; err: unknown };
 
 /**
- * The first of at most `maxRows` rows whose transaction parses. The public source RPC lists a signature a moment before
- * it serves the transaction, so the first row is asked for up to three times and the others once: `maxRows + 2` calls
- * at most, whatever the source returns. A row that errors or does not decode is skipped.
+ * The first of at most `maxRows` rows whose transaction parses. Some nodes behind the public source RPC answer null for
+ * a transaction others already serve (seen for transactions a minute old), and the row after the newest is the print
+ * the last run relayed, so the first row is asked for up to six times and the others once: `maxRows + 5` calls at
+ * most, whatever the source returns. A row that errors or does not decode is skipped.
  */
 async function firstParsed<T>(source: SourceRpc, rows: unknown, maxRows: number, parse: (wire: Uint8Array) => T | null): Promise<T | null> {
   const list = (Array.isArray(rows) ? (rows as SigRow[]) : []).filter((r) => r.err === null).slice(0, maxRows);
   for (const [i, r] of list.entries()) {
-    for (let n = 0; n < (i === 0 ? 3 : 1); n++) {
-      if (n > 0) await new Promise((done) => setTimeout(done, 700));
+    for (let n = 0; n < (i === 0 ? 6 : 1); n++) {
+      if (n > 0) await new Promise((done) => setTimeout(done, 500));
       try {
         const t = (await source("getTransaction", [r.signature, { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 0 }])) as {
           transaction: [string, string];
@@ -279,7 +280,7 @@ export async function relayOnce(conn: Connection, source: SourceRpc, payer: Keyp
     const sim = await conn.simulateTransaction(tx, { sigVerify: false, commitment: "confirmed" });
     if (sim.value.err !== null) return { pushed: false, why: `${name} simulation: ${JSON.stringify(sim.value.err)}` };
     const signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3, preflightCommitment: "confirmed" });
-    const status = await confirm(conn, signature, 6);
+    const status = await confirm(conn, signature, 4);
     if (status !== "confirmed") return { pushed: false, why: `${name} transaction ${signature}: ${JSON.stringify(status)}` };
     signatures.push(signature);
   }
