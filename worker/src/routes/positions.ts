@@ -80,7 +80,17 @@ function row(key: PublicKey, p: Position, e: Expiry, core: Core, print: unknown)
     : { ...final, state: "lost", mint: mintI(e.rateE, p.basis) };
 }
 
+// One answer per owner per isolate for 15 s: each answer lists the owner's KV claim records, and Workers KV is billed
+// per list beyond the plan's included amount.
+const ownerMemo = new Map<string, { at: number; body: string }>();
+const OWNER_TTL_MS = 15_000;
+
 positions.get("/api/positions/:owner", async (c) => {
+  const memoKey = c.req.param("owner");
+  const memo = ownerMemo.get(memoKey);
+  if (memo !== undefined && Date.now() - memo.at < OWNER_TTL_MS) {
+    return new Response(memo.body, { headers: { "content-type": "application/json" } });
+  }
   let owner: PublicKey;
   try {
     owner = new PublicKey(c.req.param("owner"));
@@ -119,7 +129,7 @@ positions.get("/api/positions/:owner", async (c) => {
 
   const stake = stakeInfo === null ? null : decodeStake(program, stakeInfo.data);
   const leanBalance = leanInfo === null ? 0n : leanInfo.data.readBigUInt64LE(64);
-  return reply({
+  const res = reply({
     owner: owner.toBase58(),
     open,
     ended,
@@ -130,6 +140,9 @@ positions.get("/api/positions/:owner", async (c) => {
       usdc: usdcInfo === null ? 0n : usdcInfo.data.readBigUInt64LE(64),
     },
   });
+  if (ownerMemo.size > 2_000) ownerMemo.clear();
+  ownerMemo.set(memoKey, { at: Date.now(), body: await res.clone().text() });
+  return res;
 });
 
 positions.get("/api/position/:id", async (c) => {
