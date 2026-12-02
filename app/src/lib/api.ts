@@ -122,7 +122,7 @@ export type Fixture = {
   market?: Market;
   quote?: Quote;
   quotes?: Record<string, Quote>;
-  /** The landing's line, keyed `expiry:side:j`; the Bet screen never reads them. */
+  /** Quotes for named lines, keyed `expiry:side:j`: the landing's line, and the Bet screen when it opens on that line. */
   lines?: Record<string, Quote>;
   positions?: PositionsResponse;
   house?: House;
@@ -188,10 +188,11 @@ export const market = (expiry?: string) =>
   from((f) => f.market, () => get<Market>(expiry === undefined ? "/api/market" : `/api/market?expiry=${expiry}`));
 type QuoteArgs = { expiry: string; side: Side; j: number; stake: string; tolPpm: number };
 const quoteUrl = (a: QuoteArgs) => `/api/quote?expiry=${a.expiry}&side=${a.side}&j=${a.j}&stake=${a.stake}&tol_ppm=${a.tolPpm}`;
-export const quote = (a: QuoteArgs) => from((f) => f.quotes?.[a.expiry] ?? f.quote, () => get<Quote>(quoteUrl(a)));
-/** The landing's quote for one named line: a fixture may hold one per line, else it answers as `quote` does. */
-export const lineQuote = (a: QuoteArgs) =>
+/** A fixture may hold a quote per named line, else per date, else one for every line. */
+export const quote = (a: QuoteArgs) =>
   from((f) => f.lines?.[`${a.expiry}:${a.side}:${a.j}`] ?? f.quotes?.[a.expiry] ?? f.quote, () => get<Quote>(quoteUrl(a)));
+/** The landing's quote for its line: the same request the Bet screen makes. */
+export const lineQuote = quote;
 export const positions = (owner: string) => from((f) => f.positions, () => get<PositionsResponse>(`/api/positions/${owner}`));
 export const position = (id: string) => from((f) => f.position?.[id], () => get<PositionResponse>(`/api/position/${id}`));
 export const house = () => from((f) => f.house, () => get<House>("/api/house"));

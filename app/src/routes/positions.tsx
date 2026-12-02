@@ -1,13 +1,16 @@
 // Positions (SPEC 7.6): a column of stubs, each a receipt in a list. Open from the owner's Position accounts first,
-// Ended from the claim records, 50 stubs a page.
+// Ended from the claim records, 50 stubs a page. The summary reads on a small glass set in the desk, and beside it the
+// spike holds as many slips as have ended: the screen's one drawn object, the stubs flat on the desk.
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { ClaimRecord, Row } from "../lib/api.ts";
 import { count, dateShort, lean, pct, price, usd, usdWhole } from "../lib/format.ts";
 import { btn, Stamp } from "../components/paper.tsx";
 import type { StampKind } from "../components/paper.tsx";
+import { Glass, Plate, Stage } from "../components/hardware.tsx";
 import { Trunc, useWalletData } from "../components/wallet.tsx";
 import { Link } from "../main.tsx";
+import "../desk.css";
 
 const PAGE = 50;
 
@@ -86,15 +89,36 @@ function Group({ title, rows }: { title: string; rows: Stub[] }) {
   );
 }
 
+/** The ended receipts on the spike, drawn: as many slips as have ended, up to six, each laid on a little askew. */
+const LAY = [
+  [0, -2],
+  [3, 3],
+  [-2, -4],
+  [2, 2],
+  [-3, -1],
+  [1, 4],
+];
+function Spike({ n }: { n: number }) {
+  return (
+    <span className="spike" aria-hidden="true">
+      <span className="spike__foot" />
+      <span className="spike__rod" />
+      {LAY.slice(0, Math.min(n, LAY.length)).map(([dx, r], i) => (
+        <span key={i} className="spike__slip" style={{ "--i": i, "--dx": `${dx}px`, "--r": `${r}deg` } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
 export function Positions() {
   const { owner, data, openList } = useWalletData();
   if (owner === null) {
     return (
       <main>
         <p>Connect a wallet to see your positions.</p>
-        <button type="button" className={btn()} onClick={openList}>
-          Connect
-        </button>
+        <Stage>
+          <Plate keycap={{ label: "Connect", lit: true, onClick: openList }} />
+        </Stage>
       </main>
     );
   }
@@ -109,9 +133,9 @@ export function Positions() {
     return (
       <main>
         <p>No positions yet. Make one from the sentence.</p>
-        <Link href="/app" className={btn()}>
-          Make one
-        </Link>
+        <Stage>
+          <Plate keycap={{ label: "Make one", lit: true, href: "/app" }} />
+        </Stage>
       </main>
     );
   }
@@ -119,11 +143,14 @@ export function Positions() {
   const back = data.open.reduce((a, r) => a + BigInt(r.net), 0n);
   return (
     <main>
-      <div>
-        <p>
-          {count(data.open.length, "open", "open")}, {usdWhole(stakes)} in, up to {usd(back)} back
-        </p>
-        <p className="muted">LEAN {lean(data.token.lean)}</p>
+      <div className="tally">
+        <Glass className="tally__glass">
+          <p className="text">
+            {count(data.open.length, "open", "open")}, {usdWhole(stakes)} in, up to {usd(back)} back
+          </p>
+          <p className="text-sm hw-dim">LEAN {lean(data.token.lean)}</p>
+        </Glass>
+        <Spike n={data.ended.length} />
       </div>
       <Group title="Open" rows={data.open.map(openStub)} />
       <Group title="Ended (30 days)" rows={data.ended.map(endedStub)} />

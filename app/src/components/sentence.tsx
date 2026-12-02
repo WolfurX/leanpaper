@@ -101,24 +101,24 @@ export function Sentence(p: {
     <>
       <p className={`lp-sentence sentence${pending ? " lp-sentence--pending" : ""}${p.dim ? " dim" : ""}`}>
         I think BTC will be{" "}
-        <button type="button" className="lp-blank" aria-label={`Side ${word}`} onClick={p.onSide}>
+        <button type="button" className="lp-blank hw-field" aria-label={`Side ${word}`} onClick={p.onSide}>
           <span className="lp-blank__v" ref={values[0]}>
             {word}
           </span>
         </button>{" "}
-        <button type="button" className={`lp-blank${p.flash ? " flash" : ""}`} aria-label={`Strike ${strike ?? ""}`} onClick={p.onStrike}>
+        <button type="button" className={`lp-blank hw-field${p.flash ? " flash" : ""}`} aria-label={`Strike ${strike ?? ""}`} onClick={p.onStrike}>
           <span className={`lp-blank__v${strike === null ? " ph" : ""}`} ref={values[1]}>
             {strike ?? "$00,000"}
           </span>
         </button>{" "}
         on{" "}
-        <button type="button" className="lp-blank" aria-label={`Date ${date ?? ""}`} onClick={p.onDate}>
+        <button type="button" className="lp-blank hw-field" aria-label={`Date ${date ?? ""}`} onClick={p.onDate}>
           <span className={`lp-blank__v${date === null ? " ph" : ""}`} ref={values[2]}>
             {date ?? "Fri, Oct 00"}
           </span>
         </button>
         . If I put{" "}
-        <button type="button" className="lp-blank" aria-label={`Amount ${amount}`} onClick={p.onAmount}>
+        <button type="button" className="lp-blank hw-field" aria-label={`Amount ${amount}`} onClick={p.onAmount}>
           <span className="lp-blank__v" ref={values[3]}>
             {amount}
           </span>

@@ -9,6 +9,7 @@ import type { BuildBody, PositionsResponse } from "../lib/api.ts";
 import { lean, trunc, usd, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
+import { Key } from "./hardware.tsx";
 import { Sheet, WalletListSheet } from "./sheets.tsx";
 
 const SITEKEY = "0x4AAAAAAFZd41H61bAfAIpf";
@@ -114,21 +115,28 @@ export function Trunc({ s }: { s: string }) {
   );
 }
 
+/** The wallet in the top bar, a small plain key: Connect, or the address and the whole dollars of USDC. */
 export function HeaderWallet() {
   const { owner, data, openList, openWallet } = useWalletData();
   if (owner === null) {
-    return (
-      <button type="button" className={`${btn("quiet")} lp-btn--sm lp-topbar__wallet`} onClick={openList}>
-        Connect
-      </button>
-    );
+    return <Key className="lp-topbar__wallet" small plain lit={false} label="Connect" onClick={openList} />;
   }
   const usdc = data === null ? null : BigInt(data.token.usdc);
   return (
-    <button type="button" className={`${btn("quiet")} lp-btn--sm lp-topbar__wallet`} onClick={openWallet} aria-label="Wallet">
-      <Trunc s={owner} />
-      {usdc !== null && <span>&nbsp;{usdWhole(usdc - (usdc % 1_000_000n))}</span>}
-    </button>
+    <Key
+      className="lp-topbar__wallet"
+      small
+      plain
+      lit={false}
+      ariaLabel="Wallet"
+      onClick={openWallet}
+      label={
+        <>
+          <Trunc s={owner} />
+          {usdc !== null && <span>&nbsp;{usdWhole(usdc - (usdc % 1_000_000n))}</span>}
+        </>
+      }
+    />
   );
 }
 
@@ -193,9 +201,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         </button>
       </div>
       <div ref={box} className="turnstile" />
-      <button type="button" className={btn()} disabled={busy || token === null} onClick={() => run("faucet")}>
-        Get 100 test USDC
-      </button>
+      <Key label="Get 100 test USDC" lit={!busy && token !== null} onClick={() => run("faucet")} />
       {failed !== null && (
         <p>
           {failed === "take" ? "Couldn't take the dividends. Nothing was sent." : "Couldn't get test USDC. Nothing was sent."}{" "}

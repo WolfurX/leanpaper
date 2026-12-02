@@ -1,9 +1,13 @@
-// How (SPEC 7.9): one plain list, then the live numbers of /api/house and /api/market, each with its source.
+// How (SPEC 7.9): one plain list, then the live numbers of /api/house and /api/market, each with its source. The
+// pool's own figures read on one glass at the top with the age of the read; the caps and the rest are flat on the
+// desk below, where the list says they are.
 import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
 import { age, dateShort, lean, monthDay, pct, price, sol, timeUtc, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
+import { Glass } from "../components/hardware.tsx";
 import { Trunc } from "../components/wallet.tsx";
+import "../desk.css";
 
 const signedUsd = (v: string) => (v.startsWith("-") ? `-${usd(v.slice(1))}` : usd(v));
 
@@ -42,6 +46,24 @@ export function How() {
   return (
     <main>
       <h1 className="display-sm">How it works</h1>
+      <Glass className="board-glass">
+        <dl className="hw-rows text">
+          {(
+            [
+              ["Pool", H?.pool.e],
+              ["Reserved", H?.pool.r],
+              ["Free", H === null ? undefined : String(BigInt(H.pool.e) - BigInt(H.pool.r))],
+              ["Reference equity", H?.pool.e_ref],
+            ] as const
+          ).map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd className="sentence-sm">{ph(v, usd, "$000,000.00")}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm hw-dim">{H === null ? <span className="ph">Read 00 s ago</span> : `Read ${age((now - h.fetchedAt) / 1000)} from the chain through /api/house`}</p>
+      </Glass>
       <ol className="how">
         <li>Every position is against the house, one pool run by this program, not against other people. There is no order book.</li>
         <li>
@@ -76,15 +98,10 @@ export function How() {
         <li>The numbers below, read from the chain and the house's own log through the Worker.</li>
       </ol>
 
-      <p className="muted">{H === null ? <span className="ph">Read 00 s ago</span> : `Read ${age((now - h.fetchedAt) / 1000)} from the chain through /api/house`}</p>
       {H !== null && (
         <>
           <section className="rows">
             <h2 className="label muted">Pool</h2>
-            <Line k="Pool">{usd(H.pool.e)}</Line>
-            <Line k="Reserved">{usd(H.pool.r)}</Line>
-            <Line k="Free">{usd(BigInt(H.pool.e) - BigInt(H.pool.r))}</Line>
-            <Line k="Reference equity">{usd(H.pool.e_ref)}</Line>
             <Line k="Pool cap">{usd(H.token.l_star)}</Line>
             {m?.expiries.map((x) => (
               <Line key={x.ts} k={`${monthDay(x.ts)} cap used`}>

@@ -1,7 +1,8 @@
 /* The receipt printer (components/printer.tsx), ported from app/sketches/skeuo-printer.html: a thermal printer on the
    Night desk, the paper standing in its slot. One light, straight above and a little in front: lit top faces, dark
-   undersides, recesses dark at the upper lip and lit at the lower one. This file names no colour: the materials, the
-   lamp's steps (--hi-*, --sh-*) and the three textures are tokens of styles.css. Every rule sits under .lp-printer. */
+   undersides, recesses dark at the upper lip and lit at the lower one. The body, glass, key, light and field are the
+   factory's parts (hardware.css); this file holds what only the printer has: the paper in its slot, the slot, the tear
+   bar and the glass's height. It names no colour. Every rule sits under .lp-printer. */
 
 /* The printer's own box is as wide as the place it is given: the lamp's pool on the desk spreads to its sides and is
    cut there. Paper may leave upward. */
@@ -58,96 +59,9 @@
 }
 .lp-printer .lp-printer__stub { height: calc(var(--tuck) + var(--stub)); padding: 0; transform: translateY(var(--stub)); }
 
-/* A value that can be changed sits on the shade a printed form gives the parts you fill in: a band a little shorter
-   than the line, a little wider than the value. The value is its own box so it can roll inside the field without
-   moving the field. */
-.lp-printer .lp-blank {
-  --f: var(--field);
-  background: linear-gradient(var(--f), var(--f)) no-repeat 50% 50% / calc(100% - 10px) 1.16em;
-}
-.lp-printer .lp-blank:active { --f: var(--lp-line); background-color: var(--clear); }
-.lp-printer .lp-blank.flash { --f: var(--lp-fg); background-color: var(--clear); }
 .lp-blank__v { display: inline-block; text-decoration: inherit; }
 
-/* ---- the machine ---- */
-.lp-printer__machine { position: relative; }
-/* On the desk: the lamp's pool, the wide soft shade round the body, and the tight dark line where it touches. The box
-   ends where the desk does; the pool and the shade are drawn at their full size inside it. */
-.lp-printer__ground {
-  position: absolute;
-  z-index: 0;
-  left: 0;
-  right: 0;
-  top: calc(100% - 150px);
-  height: calc(150px + var(--below));
-  overflow-x: visible;
-  overflow-y: clip;
-  pointer-events: none;
-}
-.lp-printer__ground::before {
-  content: "";
-  position: absolute;
-  left: -220px;
-  right: -220px;
-  top: 0;
-  height: 300px;
-  background:
-    radial-gradient(50% 50% at 50% 42%, var(--sh-4) 0, var(--sh-2) 46%, var(--clear) 100%) no-repeat 180px 124px / calc(100% - 360px) 64px,
-    radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--desk-raised) 62%, var(--desk)) 0, color-mix(in srgb, var(--desk-raised) 30%, var(--desk)) 45%, var(--clear) 100%);
-}
-.lp-printer__ground::after {
-  content: "";
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  top: 138px;
-  height: 14px;
-  border-radius: 0 0 var(--r-body) var(--r-body) / 0 0 var(--r-body-y) var(--r-body-y);
-  background: var(--shadow);
-  filter: blur(2px);
-}
-/* the body: one moulded shell. This box is its whole outline; the top face is laid over its upper part. */
-.lp-printer__body {
-  position: relative;
-  z-index: 1;
-  border-radius: var(--r-body) / var(--r-body-y);
-  background-image:
-    var(--grain),
-    linear-gradient(90deg, var(--sh-3) 0, var(--sh-1) 7px, var(--clear) calc(var(--r-body) + 4px), var(--clear) calc(100% - var(--r-body) - 4px), var(--sh-1) calc(100% - 7px), var(--sh-3) 100%),
-    linear-gradient(0deg, var(--sh-2) 0, var(--clear) 6px),
-    radial-gradient(64% 70% at 50% var(--top-h), var(--hi-1), var(--clear)),
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--body) 58%, var(--body-hi)) var(--top-h),
-      var(--body) calc(var(--top-h) + 26px),
-      color-mix(in srgb, var(--body) 66%, var(--body-shade)) 100%);
-  background-blend-mode: overlay, normal, normal, normal, normal;
-  box-shadow: inset 0 -1px 0 var(--sh-3);
-}
-/* the top face: the same plastic facing the lamp. Its lower edge is the chamfer, one bright pixel. */
-.lp-printer__top {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: var(--top-h);
-  border-radius: var(--r-body) / var(--r-body-y);
-  background-image:
-    var(--grain),
-    radial-gradient(60% 130% at 50% 100%, var(--hi-1), var(--clear)),
-    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 74%, var(--body)) 0, var(--body-hi) 62%, color-mix(in srgb, var(--body-hi) 93%, var(--light)) 100%);
-  background-blend-mode: overlay, normal, normal;
-  box-shadow: 0 1px 0 var(--hi-3), inset 0 1px 0 var(--hi-2);
-}
-/* the chamfer catches the lamp hardest in the middle of its run */
-.lp-printer__top::after {
-  content: "";
-  position: absolute;
-  left: var(--r-body);
-  right: var(--r-body);
-  top: 100%;
-  height: 1px;
-  background: linear-gradient(90deg, var(--clear) 0, var(--hi-3) 22%, var(--hi-4) 50%, var(--hi-3) 78%, var(--clear) 100%);
-}
+/* ---- the machine: a body (hardware.css) with these laid in its top face ---- */
 /* the slot: a recess in the top face, dark under its far lip, a lit line on its near lip */
 .lp-printer__slot {
   position: absolute;
@@ -200,69 +114,11 @@
   background-blend-mode: overlay, normal;
 }
 
-.lp-printer__front { display: grid; gap: 0; padding: calc(var(--top-h) + 10px) 16px 14px; }
-.lp-printer__plate { display: flex; align-items: center; justify-content: space-between; height: .875rem; margin-bottom: 6px; padding: 0 14px; }
-/* the mark: pressed into the body, so dark inside, a lit line on its lower lip */
-.lp-printer__mark {
-  color: var(--body-shade);
-  text-shadow: 0 1px 0 var(--hi-2);
-  user-select: none;
-  -webkit-user-select: none;
-}
-/* the light: a small lens in its own hole, and what it throws on the plastic round it */
-.lp-printer__led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  color: var(--won-desk);
-  background: radial-gradient(circle at 50% 34%, color-mix(in srgb, currentColor 45%, var(--light)) 0, currentColor 52%, color-mix(in srgb, currentColor 62%, var(--shadow)) 100%);
-  box-shadow:
-    0 0 0 2px var(--well),
-    0 1px 0 2px var(--hi-3),
-    0 0 9px 3px color-mix(in srgb, currentColor 28%, var(--clear));
-}
-.lp-printer__rig[data-light="busy"] .lp-printer__led { color: var(--canary); }
-.lp-printer__rig[data-light="stopped"] .lp-printer__led { color: var(--lost-desk); }
-/* off: the lens with no lamp behind it. It still takes the room's light on its upper half and throws none. */
-.lp-printer__rig[data-light="off"] .lp-printer__led {
-  color: color-mix(in srgb, var(--body-hi) 46%, var(--body-shade));
-  box-shadow: 0 0 0 2px var(--well), 0 1px 0 2px var(--hi-3), 0 0 9px 3px var(--clear);
-}
-
 /* The display: a well cut in the body, glass a step down inside it. Two rows of lit text, set in the middle of the
    glass: the reading with its source and the source's age, and under it the state line. The glass is as tall with the
    second row empty as with it full: it has room for a state line of two lines. */
-.lp-printer__well {
-  padding: 2px;
-  border-radius: var(--r-in);
-  background: linear-gradient(180deg, var(--shadow) 0, var(--well) 40%, var(--body-shade) 100%);
-  box-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
-}
-.lp-printer__glass {
-  position: relative;
-  display: grid;
-  align-content: center;
-  min-height: calc(3.5rem + 12px);
-  padding: 6px 12px;
-  overflow: clip;
-  border-radius: calc(var(--r-in) - 2px);
-  background: linear-gradient(180deg, var(--glass-hi) 0, var(--glass) 60%);
-  box-shadow: inset 0 0 0 1px var(--sh-3), inset 0 6px 7px -3px var(--shadow), inset 0 -1px 0 var(--hi-1);
-  color: var(--glow);
-  text-shadow: 0 0 7px color-mix(in srgb, var(--glow) 42%, var(--clear));
-}
-/* one reflection: the lamp, faint, crossing the upper left of the glass */
-.lp-printer__glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(114deg, color-mix(in srgb, var(--light) 7%, var(--clear)) 0, color-mix(in srgb, var(--light) 3%, var(--clear)) 58%, var(--clear) 58.2%);
-  -webkit-mask-image: linear-gradient(180deg, var(--ink) 0, var(--clear) 92%);
-  mask-image: linear-gradient(180deg, var(--ink) 0, var(--clear) 92%);
-  pointer-events: none;
-}
+.lp-printer__glass { min-height: calc(3.5rem + 12px); }
 .lp-printer__read { display: flex; align-items: baseline; gap: 0 var(--space-3); white-space: nowrap; }
-.lp-printer__source { color: color-mix(in srgb, var(--glow) 62%, var(--glass)); }
 .lp-printer__status { text-wrap: balance; }
 /* on a phone the longest state line ("This date is full on this side right now. ...") takes three lines, so the glass
    keeps room for three at every state there; under 360 it also stacks the reading over its source, a line taller */
@@ -272,86 +128,8 @@
 @media (max-width: 359px) {
   .lp-printer__glass { min-height: calc(5.75rem + 12px); padding: 6px 10px; }
   .lp-printer__read { flex-direction: column; align-items: flex-start; }
-  .lp-printer__plate { padding: 0 12px; }
+  .lp-printer .hw-nameplate { padding: 0 12px; }
 }
 
-/* the key: one moulded cap, lit from behind, in a well with a gap all round */
-.lp-printer__key {
-  display: block;
-  width: 100%;
-  margin: 10px 0 0;
-  padding: var(--gap) var(--gap) calc(var(--gap) + 2px);
-  border: 0;
-  border-radius: var(--r-in);
-  background: color-mix(in srgb, var(--body-shade) 72%, var(--body));
-  box-shadow: inset 0 3px 3px var(--shadow), inset 0 0 0 1px var(--sh-3), 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
-  color: var(--ink);
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: manipulation;
-}
-/* The cap. From a little above you see its upper side as a thin bright facet, then its face: a low dome, lightest
-   across the upper third. Its edges are single pixels: lit on top, dark below and down the sides. */
-.lp-printer__cap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 0 var(--space-3);
-  border-radius: calc(var(--r-in) - var(--gap));
-  background-image:
-    radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--canary) 90%, var(--light)) 0,
-      var(--canary) 42%,
-      var(--cap-low) 100%);
-  box-shadow:
-    inset 0 1px 0 var(--hi-5),
-    inset 0 2px 0 color-mix(in srgb, var(--light) 34%, var(--clear)),
-    inset 0 -1px 0 color-mix(in srgb, var(--canary-hover) 70%, var(--shadow)),
-    inset 1px 0 0 var(--sh-1),
-    inset -1px 0 0 var(--sh-1);
-}
-/* the cap's shade on the floor of its well, drawn once and faded, so the press moves nothing but a transform */
-.lp-printer__cap::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 1px 1px var(--shadow), 0 2px 2px var(--sh-3);
-  pointer-events: none;
-}
-.lp-printer__legend { position: relative; color: color-mix(in srgb, var(--ink) 94%, var(--canary)); white-space: nowrap; }
-.lp-printer__key:active .lp-printer__cap, .lp-printer__key[data-held] .lp-printer__cap { transform: translateY(2px); }
-.lp-printer__key:active .lp-printer__cap::before, .lp-printer__key[data-held] .lp-printer__cap::before { opacity: .25; }
-/* unlit: the lamp behind the cap is off, and the key does not travel. A held key is lit and stays down. A key that is
-   a link stays a link when unlit (is-unlit). */
-.lp-printer__key:disabled { cursor: default; }
-.lp-printer__key:disabled:not([data-held]) .lp-printer__cap, .lp-printer__key.is-unlit .lp-printer__cap {
-  transform: none;
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--canary) 56%, var(--body)) 0, var(--cap-off) 100%);
-  box-shadow: inset 0 1px 0 var(--hi-3), inset 0 -1px 0 var(--sh-2), inset 1px 0 0 var(--sh-1), inset -1px 0 0 var(--sh-1);
-}
-.lp-printer__key:disabled:not([data-held]) .lp-printer__cap::before, .lp-printer__key.is-unlit .lp-printer__cap::before { opacity: 1; }
-
-/* ---- hover: a change of light, under a fine pointer only ---- */
-@media (hover: hover) and (pointer: fine) {
-  .lp-printer .lp-blank:hover { --f: var(--lp-line); }
-  .lp-printer__key:not(:disabled):not(.is-unlit):hover .lp-printer__cap {
-    background-image:
-      radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
-      linear-gradient(180deg, color-mix(in srgb, var(--canary-hover) 88%, var(--light)) 0, var(--canary-hover) 42%, var(--canary-hover) 100%);
-  }
-}
-
-/* ---- motion: the key's travel and the light. The value roll, the stepped feed and the tear are run from the
-        components (sentence.tsx, printer.tsx), which hold still under reduced motion. ---- */
-@media (prefers-reduced-motion: no-preference) {
-  .lp-printer__cap { transition: transform 120ms var(--ease-out); }
-  .lp-printer__cap::before { transition: opacity 120ms ease; }
-  .lp-printer__led { transition: color 120ms ease; }
-}
+/* Hover and the key's travel are the parts' own (hardware.css). The value roll, the stepped feed and the tear are run
+   from the components (sentence.tsx, printer.tsx), which hold still under reduced motion. */

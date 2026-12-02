@@ -8,6 +8,7 @@ import type { Quote, Side } from "../lib/api.ts";
 import { age, count, dateShort, hourUtc, lean, monthDay, pct, price, signedPct, timeLocal, timeUtc, usd, usdFloor, usdWhole, zoneName } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
+import { Key } from "./hardware.tsx";
 
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -105,7 +106,7 @@ export function StrikeSheet(p: {
       <input
         id="strike-range"
         ref={range}
-        className="range"
+        className="hw-slider"
         type="range"
         min={0}
         max={Math.max(0, last)}
@@ -142,7 +143,7 @@ export function StrikeSheet(p: {
           </span>
           <input
             id="strike-type"
-            className="lp-field__input"
+            className="lp-field__input hw-input"
             type="text"
             inputMode="decimal"
             enterKeyHint="done"
@@ -254,7 +255,7 @@ export function AmountSheet(p: {
           </span>
           <input
             id="amount"
-            className="lp-field__input"
+            className="lp-field__input hw-input"
             type="text"
             inputMode="decimal"
             enterKeyHint="done"
@@ -270,17 +271,17 @@ export function AmountSheet(p: {
       </form>
       <div className="presets">
         {[5, 10, 25, 50, 100].map((d) => (
-          <button
+          <Key
             key={d}
-            type="button"
-            className={btn("quiet")}
+            small
+            plain
+            lit={false}
+            label={usdWhole(BigInt(d) * 1_000_000n)}
             onClick={() => {
               p.onStake(BigInt(d) * 1_000_000n);
               p.onClose();
             }}
-          >
-            {usdWhole(BigInt(d) * 1_000_000n)}
-          </button>
+          />
         ))}
       </div>
       <p className="pair sub">
@@ -342,9 +343,12 @@ export function ConfirmSheet(p: {
               )}
             </>
           )}
-          <button type="button" className={btn()} disabled={p.step !== "idle" || q === null || !q.listed} onClick={p.onSign}>
-            {p.step === "idle" ? `Sign and put in ${usdWhole(p.stake)}` : LADDER[p.step]}
-          </button>
+          <Key
+            label={p.step === "idle" ? `Sign and put in ${usdWhole(p.stake)}` : LADDER[p.step]}
+            lit={p.step !== "idle" || (q !== null && q.listed)}
+            held={p.step !== "idle"}
+            onClick={p.onSign}
+          />
           <p className="sub">One wallet signature per position. No SOL needed, we pay the network fee.</p>
         </>
       }
@@ -369,7 +373,7 @@ export function ConfirmSheet(p: {
           <label htmlFor="tol" className="text">
             Tolerance
           </label>
-          <select id="tol" value={p.tol} onChange={(e) => p.onTol(Number(e.target.value))}>
+          <select id="tol" className="hw-input" value={p.tol} onChange={(e) => p.onTol(Number(e.target.value))}>
             {p.tols.map((t) => (
               <option key={t} value={t}>
                 {pct(t, t % 10_000 === 0 ? 0 : 1)}

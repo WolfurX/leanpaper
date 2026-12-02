@@ -1,12 +1,14 @@
 // The Position page (SPEC 7.5): the position is a receipt (components/receipt.tsx), at rest on the desk, with the chart
-// under it. A position that was just opened arrives from the Bet screen's printer with the record its receipt was
-// printed from, so the same receipt is there at once.
+// under it. A settled position still on chain has its claim as the key on a small plate under the receipt. A position
+// that was just opened arrives from the Bet screen's printer with the record its receipt was printed from, so the same
+// receipt is there at once.
 import { useEffect, useRef, useState } from "react";
 import { crank, history as getHistory, market, position, useNow, usePoll } from "../lib/api.ts";
 import type { History, PositionResponse, Row } from "../lib/api.ts";
 import { usd, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
-import { Receipt, subject } from "../components/receipt.tsx";
+import { Plate, Stage } from "../components/hardware.tsx";
+import { claimOf, Receipt, subject } from "../components/receipt.tsx";
 import { useAct, useWalletData } from "../components/wallet.tsx";
 
 /** What the Bet screen hands over with the route: the record its printer printed and the BTC price it showed. */
@@ -63,6 +65,7 @@ export function Position({ id }: { id: string }) {
   }
 
   const { side, strike, ts, stake, net } = subject(res);
+  const claim = claimOf(res);
   const runClaim = async () => {
     if (owner === null) return openList();
     setBusy(true);
@@ -75,14 +78,22 @@ export function Position({ id }: { id: string }) {
 
   return (
     <main>
-      <Receipt
-        id={id}
-        res={res}
-        spot={mk.data?.spot.price ?? printed?.spot ?? null}
-        params={mk.data?.params ?? null}
-        now={now}
-        claim={{ busy, failed, run: () => void runClaim() }}
-      />
+      <Receipt id={id} res={res} spot={mk.data?.spot.price ?? printed?.spot ?? null} params={mk.data?.params ?? null} now={now} />
+      {claim !== null && (
+        <>
+          {failed && (
+            <p className="text">
+              Couldn't claim this position. Nothing was sent.{" "}
+              <button type="button" className="link" onClick={() => void runClaim()}>
+                Try again
+              </button>
+            </p>
+          )}
+          <Stage>
+            <Plate keycap={{ label: claim, lit: true, held: busy, onClick: () => void runClaim() }} />
+          </Stage>
+        </>
+      )}
       {strike !== null && side !== null && (
         <Chart history={hist} strike={BigInt(strike)} endTs={ts} side={side} pays={net === null ? null : `Pays ${usd(net)}`} lose={`Lose ${usdWhole(stake)}`} ends />
       )}

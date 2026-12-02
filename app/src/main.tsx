@@ -39,7 +39,7 @@ export function usePath(): string {
   return path;
 }
 
-export function Link({ href, className, children, onClick }: { href: string; className?: string; children: ReactNode; onClick?: () => void }) {
+export function Link({ href, className, children, onClick, ariaLabel }: { href: string; className?: string; children: ReactNode; onClick?: () => void; ariaLabel?: string }) {
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -47,13 +47,19 @@ export function Link({ href, className, children, onClick }: { href: string; cla
     navigate(href);
   };
   return (
-    <a href={href} className={className} onClick={go}>
+    <a href={href} className={className} onClick={go} aria-label={ariaLabel}>
       {children}
     </a>
   );
 }
 
 // ---- shell ----
+/**
+ * The top bar: the wordmark, test money, the links, and the wallet as a small key of plain plastic. It is never lit:
+ * where connecting is the next step (the Bet screen, Positions, Stake, a claim) the screen's own key already leads to
+ * the wallet list lit, one lit key a screen; where it is not (How, a position with nothing to claim), a lit cap in the
+ * bar is seen before the page.
+ */
 function Header() {
   const { owner, data } = useWalletData();
   return (
@@ -65,9 +71,17 @@ function Header() {
         </Link>
         <span className="lp-topbar__rest">
           <span className="lp-topbar__money text">test money</span>
-          <Link href="/positions" className="lp-topbar__positions text">
-            {owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
-          </Link>
+          <nav className="lp-topbar__nav text" aria-label="Main">
+            <Link href="/positions" className="lp-topbar__link">
+              {owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
+            </Link>
+            <Link href="/stake" className="lp-topbar__link lp-topbar__stake">
+              Stake
+            </Link>
+            <Link href="/how" className="lp-topbar__link">
+              How
+            </Link>
+          </nav>
         </span>
         <HeaderWallet />
       </div>

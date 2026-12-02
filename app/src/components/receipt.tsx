@@ -1,12 +1,13 @@
 // A position as a receipt (SPEC 7.5): a live Position from the chain or an ended one from its claim record, printed in
 // its state: the head (when it was opened, Open or the stamp), the sentence, the big line, the lines of where each
-// number came from, the claim button on the paper and the transaction at the foot. The Position page shows it at
-// rest; the Bet screen's printer prints the same slip from the same record the moment a position is confirmed.
+// number came from and the transaction at the foot. The claim is not printed: the Position page sets its key on a
+// plate under the receipt. The Position page shows it at rest; the Bet screen's printer prints the same slip from the
+// same record the moment a position is confirmed.
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { ClaimRecord, Params, PositionResponse, Print, Row, Side } from "../lib/api.ts";
 import { countdown, dateShort, dateTime, explorerTx, hourUtc, lean, pct, price, signedPct, timeLocal, timeUtc, usd, usdWhole } from "../lib/format.ts";
-import { btn, Items, Stamp } from "./paper.tsx";
+import { Items, Stamp } from "./paper.tsx";
 import type { Item, StampKind } from "./paper.tsx";
 import { Trunc } from "./wallet.tsx";
 
@@ -47,10 +48,17 @@ export function subject(res: PositionResponse) {
   };
 }
 
-/** The claim of a settled position that is still on chain: the page owns the wallet, the receipt shows the button. */
-export type Claim = { busy: boolean; failed: boolean; run: () => void };
+/** What claiming a settled position that is still on chain gets: the key's words on the Position page, else null. */
+export function claimOf(res: PositionResponse): string | null {
+  const row = "position" in res ? res.position : null;
+  if (row === null) return null;
+  if (row.state === "won") return `Claim ${usd(row.net)}`;
+  if (row.state === "lost") return `Claim ${lean(row.mint ?? "0")} LEAN`;
+  if (row.state === "refunded") return `Claim ${usdWhole(row.stake)}`;
+  return null;
+}
 
-export function Receipt(p: { id: string; res: PositionResponse; spot: string | null; params: Params | null; now: number; claim?: Claim }) {
+export function Receipt(p: { id: string; res: PositionResponse; spot: string | null; params: Params | null; now: number }) {
   const [copied, setCopied] = useState(false);
   const { id, params } = p;
   const { row, rec, print, side, strike, ts, stake } = subject(p.res);
@@ -63,7 +71,6 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
   const subs: string[] = [];
   const facts: (Item | null)[] = [];
   let minted: string | null = null;
-  let claim: string | null = null;
   let foot: { label: string; sig: string } | null = null;
   if (row !== null) {
     const settled = printed(null, row.settle_price, row.settle_publish_time);
@@ -111,19 +118,16 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
       tone = "won";
       subs.push("Sending to your wallet.");
       facts.push(settled, settleTx);
-      claim = `Claim ${usd(row.net)}`;
     } else if (row.state === "lost") {
       big = `Lost ${usdWhole(row.stake)}`;
       tone = "lost";
       stamp = "lost";
       subs.push(`${lean(row.mint ?? "0")} LEAN on the way.`);
       facts.push(settled);
-      claim = `Claim ${lean(row.mint ?? "0")} LEAN`;
     } else {
       big = `Refunded ${usdWhole(row.stake)}`;
       stamp = "void";
       subs.push("No valid price for this date, so every position on it gets its stake back.", "Refund on the way.");
-      claim = `Claim ${usdWhole(row.stake)}`;
     }
   } else if (rec !== null) {
     const settled = printed(print);
@@ -206,21 +210,6 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
             <span className="display-sm">+{minted}</span>
           </div>
         </>
-      )}
-      {claim !== null && p.claim !== undefined && (
-        <div className="lp-receipt__act">
-          {p.claim.failed && (
-            <p className="text">
-              Couldn't claim this position. Nothing was sent.{" "}
-              <button type="button" className="link" onClick={p.claim.run}>
-                Try again
-              </button>
-            </p>
-          )}
-          <button type="button" className={btn("ink", true)} disabled={p.claim.busy} onClick={p.claim.run}>
-            {claim}
-          </button>
-        </div>
       )}
       {foot !== null && (
         <>

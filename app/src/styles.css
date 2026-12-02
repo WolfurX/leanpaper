@@ -98,6 +98,8 @@
   --cap-low: color-mix(in srgb, var(--canary) 55%, var(--canary-hover));
   --cap-off: color-mix(in srgb, var(--canary) 51%, var(--body));
   --glass-hi: color-mix(in srgb, var(--glass) 94%, var(--glow));
+  /* the darkest a plain key's cap (the body's plastic, no lamp behind it) gets under its legend */
+  --cap-plain-low: color-mix(in srgb, var(--body-hi) 62%, var(--body));
 
   /* grain of the moulded plastic, streak of the brushed steel, fibre of the paper: grey noise, blended in */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.24 0 0 0 .38 .24 0 0 0 .38 .24 0 0 0 .38 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -173,15 +175,17 @@ main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3
 .group > h2 { color: var(--lp-muted); }
 .rows > h2 { margin-top: var(--space-2); }
 
-/* ---- TopBar: wordmark, test money, positions, wallet. Under 480px of its own width it is two rows, wordmark and
-        wallet then money and positions; a wallet too long to sit beside the wordmark takes a row of its own. ---- */
+/* ---- TopBar: wordmark, test money, the links Positions, Stake and How, and the wallet key (hardware.css). Under
+        480px of its own width it is two rows, wordmark and wallet then money and links; a wallet too long to sit beside
+        the wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's list (its LEAN
+        row links to Stake); How stays. ---- */
 .lp-topbar { container-type: inline-size; border-bottom: 1px solid var(--lp-line); }
 .lp-topbar__in {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-5);
-  max-width: 640px;
+  max-width: 800px;
   margin: 0 auto;
   padding: var(--space-1) var(--space-4);
 }
@@ -201,11 +205,14 @@ main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3
 .lp-topbar__brand { margin-right: auto; }
 .lp-topbar__rest { display: flex; align-items: center; gap: 0 var(--space-5); }
 .lp-topbar__money { color: var(--lp-muted); white-space: nowrap; }
-.lp-topbar__positions {
+.lp-topbar__nav { display: flex; align-items: center; gap: 0; }
+.lp-topbar__link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
   min-width: 44px;
+  padding: 0 var(--space-2);
   color: var(--lp-fg);
   text-decoration: underline;
   text-underline-offset: .22em;
@@ -214,10 +221,15 @@ main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3
   -webkit-user-select: none;
   touch-action: manipulation;
 }
-.lp-topbar__positions:active { color: var(--lp-muted); }
+.lp-topbar__link:last-child { margin-right: calc(-1 * var(--space-2)); }
+.lp-topbar__link:active { color: var(--lp-muted); }
 .lp-topbar__wallet { min-width: 0; max-width: 100%; margin-left: auto; }
+.lp-topbar__wallet .hw-legend { display: inline-flex; max-width: 100%; }
 @container (max-width: 479px) {
-  .lp-topbar__rest { order: 1; flex: 1 0 100%; justify-content: space-between; }
+  .lp-topbar__rest { order: 1; flex: 1 0 100%; justify-content: space-between; gap: 0 var(--space-2); }
+}
+@container (max-width: 379px) {
+  .lp-topbar__stake { display: none; }
 }
 
 /* ---- Slip: the paper surface. The one implementation of the serrated edge. ---- */
@@ -326,7 +338,6 @@ main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3
 .lp-receipt__rule { width: 100%; height: 0; margin: 0; border: 0; border-top: 1px dashed var(--lp-edge); }
 .lp-receipt__lean { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-4); }
 .lp-receipt__lean-label { color: var(--lp-muted); }
-.lp-receipt__act { display: grid; gap: var(--space-2); }
 .lp-receipt__sig { display: grid; gap: var(--space-1); color: var(--lp-muted); }
 .lp-receipt__sig-value { display: block; min-height: 44px; overflow-wrap: anywhere; text-underline-offset: .22em; touch-action: manipulation; }
 .lp-receipt__sig-value:active { color: var(--lp-fg); }
@@ -474,37 +485,13 @@ select {
   color: var(--lp-fg);
 }
 .presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.presets > .lp-btn { flex: 1 1 3rem; padding-left: 0; padding-right: 0; }
-.range {
-  display: block;
-  width: 100%;
-  height: 44px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: none;
-  touch-action: pan-y;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.range::-webkit-slider-runnable-track { height: 2px; background: var(--lp-edge); }
-.range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 44px;
-  height: 44px;
-  margin-top: -21px;
-  border: 14px solid var(--clear);
-  border-radius: 18px;
-  background: var(--slip);
-  background-clip: padding-box;
-}
-.range::-moz-range-track { height: 2px; background: var(--lp-edge); }
-.range::-moz-range-thumb { width: 16px; height: 16px; border: 14px solid var(--clear); border-radius: 18px; background: var(--slip); background-clip: padding-box; }
 .ends { display: flex; justify-content: space-between; gap: var(--space-3); }
 
-/* ---- sheets: a raised desk surface from the bottom on a phone, centred on a wide screen ---- */
+/* ---- sheets: a tray of the body's graphite (hardware.css) that rises from the bottom edge on a phone and stands in
+        the middle on a wide screen; its rim is the body's top face seen from above, the chamfer one lit pixel under
+        it. What it holds lies flat on it. ---- */
 dialog.sheet {
-  --lp-raise: var(--desk);
+  --lp-raise: color-mix(in srgb, var(--body-hi) 45%, var(--body));
   position: fixed;
   inset: auto 0 0 0;
   width: 100%;
@@ -513,26 +500,58 @@ dialog.sheet {
   margin: 0;
   padding: 0;
   border: 0;
-  border-top: 1px solid var(--desk-line);
-  border-radius: 0;
-  background: var(--desk-raised);
+  border-radius: var(--r-body) var(--r-body) 0 0 / var(--r-body-y) var(--r-body-y) 0 0;
+  background-color: var(--body);
+  background-image:
+    var(--grain),
+    linear-gradient(90deg, var(--sh-2) 0, var(--clear) 6px, var(--clear) calc(100% - 6px), var(--sh-2) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--body) 58%, var(--body-hi)) var(--rim), var(--body) calc(var(--rim) + 26px), color-mix(in srgb, var(--body) 80%, var(--body-shade)) 100%);
+  background-blend-mode: overlay, normal, normal;
+  box-shadow: 0 -1px 0 var(--sh-3), 0 -10px 28px var(--sh-3);
   color: var(--slip);
   transform: translateY(100%);
   transition: transform 280ms var(--ease-sheet);
+  --rim: 10px;
+}
+/* the rim: the same plastic facing the lamp, and the chamfer under it */
+dialog.sheet::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--rim);
+  border-radius: inherit;
+  background-image:
+    var(--grain),
+    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 74%, var(--body)) 0, var(--body-hi) 62%, color-mix(in srgb, var(--body-hi) 93%, var(--light)) 100%);
+  background-blend-mode: overlay, normal;
+  box-shadow: 0 1px 0 var(--hi-3), inset 0 1px 0 var(--hi-2);
+  pointer-events: none;
 }
 dialog.sheet[open] { display: flex; flex-direction: column; transform: none; }
 @starting-style { dialog.sheet[open] { transform: translateY(100%); } }
 dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
-.sheet-in { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; padding: 0 var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
+.sheet-in { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; padding: var(--rim) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
 .sheet-in > h2 { margin-top: var(--space-4); text-wrap: balance; }
 /* Cloudflare's widget is a frame of its own: on a light scheme its box is clear while it loads, not a white slab */
 .turnstile { color-scheme: light; }
 .sheet-body { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.sheet-in > .hw-key { flex-shrink: 0; }
+.presets > .hw-key { flex: 1 1 3rem; }
+.presets > .hw-key .hw-cap { padding: 0; }
 @media (min-width: 640px) {
   dialog.sheet {
     inset: 50% auto auto 50%;
     width: 640px;
-    border: 1px solid var(--desk-line);
+    border-radius: var(--r-body) / var(--r-body-y);
+    background-image:
+      var(--grain),
+      linear-gradient(90deg, var(--sh-2) 0, var(--clear) 6px, var(--clear) calc(100% - 6px), var(--sh-2) 100%),
+      linear-gradient(0deg, var(--sh-2) 0, var(--clear) 6px),
+      linear-gradient(180deg, color-mix(in srgb, var(--body) 58%, var(--body-hi)) var(--rim), var(--body) calc(var(--rim) + 26px), color-mix(in srgb, var(--body) 80%, var(--body-shade)) 100%);
+    background-blend-mode: overlay, normal, normal, normal;
+    box-shadow: inset 0 -1px 0 var(--sh-3), 0 18px 40px var(--sh-4), 0 2px 4px var(--sh-3);
     opacity: 0;
     transform: translate(-50%, -46%);
     transition: transform 280ms var(--ease-sheet), opacity 280ms var(--ease-sheet);
@@ -608,7 +627,7 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
   .lp-btn:not(:disabled):hover { border-color: var(--canary-hover); background: var(--canary-hover); }
   .lp-btn--quiet:not(:disabled):hover { border-color: var(--desk-edge); background: var(--lp-raise); }
   .lp-btn--ink:not(:disabled):hover { border-color: var(--ink-hover); background: var(--ink-hover); }
-  .lp-brand:hover, .lp-topbar__positions:hover, .link:not(:disabled):hover, .inline:hover { color: var(--canary); }
+  .lp-brand:hover, .lp-topbar__link:hover, .link:not(:disabled):hover, .inline:hover { color: var(--canary); }
   .lp-slip .link:not(:disabled):hover { color: var(--lp-muted); }
   .lp-slip .link.info:not(:disabled):hover, .lp-receipt__sig-value:hover { color: var(--lp-fg); }
   a.lp-stub:hover .lp-stub__amount { background: var(--canary); }

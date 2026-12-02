@@ -5,10 +5,11 @@
 // nothing.
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { Link } from "../main.tsx";
+import { Body, Glass, Key, Nameplate } from "./hardware.tsx";
+import type { Light } from "./hardware.tsx";
 import "../printer.css";
 
-export type Light = "ready" | "busy" | "stopped" | "off";
+export type { Light };
 /** The glass: a figure, where it came from, the source's own age, and the state line under it (null leaves the row empty). */
 export type Display = { value: string; source: string; age: string; pending?: boolean; line: string | null };
 /** The key: lit or not; held is lit, down and not pressable. With an href it is a link, lit or not, and always pressable. */
@@ -125,11 +126,6 @@ export function Printer(p: {
   }, [printing, p.frame]);
 
   const k = p.keycap;
-  const cap = (
-    <span className="lp-printer__cap">
-      <span className="lp-printer__legend sentence-sm">{k.label}</span>
-    </span>
-  );
   return (
     <div className="lp-printer">
       <div className="lp-printer__rig" ref={rig} data-light={p.light}>
@@ -146,44 +142,29 @@ export function Printer(p: {
             </div>
           )}
         </div>
-        <div className="lp-printer__machine">
-          <div className="lp-printer__ground" />
-          <div className="lp-printer__body">
-            <div className="lp-printer__top">
+        <Body
+          top={
+            <>
               <div className="lp-printer__slot" />
               <div className="lp-printer__cast" />
-            </div>
-            <div className="lp-printer__front">
-              <div className="lp-printer__plate" aria-hidden="true">
-                <span className="lp-printer__mark label">lean paper</span>
-                <span className="lp-printer__led" />
-              </div>
-              <div className="lp-printer__well">
-                <div className="lp-printer__glass">
-                  <p className={`lp-printer__read${p.display.pending ? " ph" : ""}`}>
-                    <span className="sentence-sm">{p.display.value}</span>
-                    <span className="lp-printer__source text-sm">
-                      {p.display.source}, {p.display.age}
-                    </span>
-                  </p>
-                  <p className="lp-printer__status text-sm" role="status">
-                    {p.display.line}
-                  </p>
-                </div>
-              </div>
-              {k.href !== undefined ? (
-                <Link href={k.href} className={k.lit ? "lp-printer__key" : "lp-printer__key is-unlit"}>
-                  {cap}
-                </Link>
-              ) : (
-                <button type="button" className="lp-printer__key" disabled={!k.lit || k.held} data-held={k.held ? "" : undefined} onClick={k.onClick}>
-                  {cap}
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="lp-printer__bar" />
-        </div>
+            </>
+          }
+          after={<div className="lp-printer__bar" />}
+        >
+          <Nameplate mark="lean paper" light={p.light} />
+          <Glass className="lp-printer__glass">
+            <p className={`lp-printer__read${p.display.pending ? " ph" : ""}`}>
+              <span className="sentence-sm">{p.display.value}</span>
+              <span className="lp-printer__source hw-dim text-sm">
+                {p.display.source}, {p.display.age}
+              </span>
+            </p>
+            <p className="lp-printer__status text-sm" role="status">
+              {p.display.line}
+            </p>
+          </Glass>
+          <Key className="lp-printer__key" label={k.label} lit={k.lit} held={k.held} onClick={k.onClick} href={k.href} />
+        </Body>
       </div>
     </div>
   );

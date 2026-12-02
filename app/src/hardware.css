@@ -1,0 +1,376 @@
+/* The factory's parts (components/hardware.tsx), taken out of the receipt printer so every drawn object on the desk
+   is made of the same things and lit by the same lamp: straight above and a little in front, so lit top faces, dark
+   undersides, recesses dark at the upper lip and lit at the lower one. The printer (printer.css), the landing's gauges
+   and plate (landing.css) and the app's other objects are built from these. This file names no colour: the materials,
+   the lamp's steps (--hi-*, --sh-*) and the textures are tokens of styles.css. */
+
+/* ---- the body: one moulded shell of graphite on the desk. The box is its whole outline; the top face is laid over
+        its upper part (--top-h, from the object), the front holds the parts. ---- */
+.hw-machine { position: relative; }
+/* On the desk: the lamp's pool, the wide soft shade round the body, and the tight dark line where it touches. The box
+   ends where the desk does (--below in front of the foot); the pool and the shade are drawn at their full size inside
+   it and spread --pool past the body's sides, so whatever holds an object cuts them at the screen's edge. */
+.hw-ground {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  top: calc(100% - 150px);
+  height: calc(150px + var(--below, var(--space-3)));
+  overflow-x: visible;
+  overflow-y: clip;
+  pointer-events: none;
+}
+.hw-ground::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--pool, 220px));
+  right: calc(-1 * var(--pool, 220px));
+  top: 0;
+  height: 300px;
+  background:
+    radial-gradient(50% 50% at 50% 42%, var(--sh-4) 0, var(--sh-2) 46%, var(--clear) 100%) no-repeat calc(var(--pool, 220px) - 40px) 124px / calc(100% - 2 * var(--pool, 220px) + 80px) 64px,
+    radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--desk-raised) 62%, var(--desk)) 0, color-mix(in srgb, var(--desk-raised) 30%, var(--desk)) 45%, var(--clear) 100%);
+}
+.hw-ground::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 138px;
+  height: 14px;
+  border-radius: 0 0 var(--r-body) var(--r-body) / 0 0 var(--r-body-y) var(--r-body-y);
+  background: var(--shadow);
+  filter: blur(2px);
+}
+.hw-body {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--r-body) / var(--r-body-y);
+  background-image:
+    var(--grain),
+    linear-gradient(90deg, var(--sh-3) 0, var(--sh-1) 7px, var(--clear) calc(var(--r-body) + 4px), var(--clear) calc(100% - var(--r-body) - 4px), var(--sh-1) calc(100% - 7px), var(--sh-3) 100%),
+    linear-gradient(0deg, var(--sh-2) 0, var(--clear) 6px),
+    radial-gradient(64% 70% at 50% var(--top-h, 14px), var(--hi-1), var(--clear)),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--body) 58%, var(--body-hi)) var(--top-h, 14px),
+      var(--body) calc(var(--top-h, 14px) + 26px),
+      color-mix(in srgb, var(--body) 66%, var(--body-shade)) 100%);
+  background-blend-mode: overlay, normal, normal, normal, normal;
+  box-shadow: inset 0 -1px 0 var(--sh-3);
+}
+/* the top face: the same plastic facing the lamp. Its lower edge is the chamfer, one bright pixel. */
+.hw-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--top-h, 14px);
+  border-radius: var(--r-body) / var(--r-body-y);
+  background-image:
+    var(--grain),
+    radial-gradient(60% 130% at 50% 100%, var(--hi-1), var(--clear)),
+    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 74%, var(--body)) 0, var(--body-hi) 62%, color-mix(in srgb, var(--body-hi) 93%, var(--light)) 100%);
+  background-blend-mode: overlay, normal, normal;
+  box-shadow: 0 1px 0 var(--hi-3), inset 0 1px 0 var(--hi-2);
+}
+/* the chamfer catches the lamp hardest in the middle of its run */
+.hw-top::after {
+  content: "";
+  position: absolute;
+  left: var(--r-body);
+  right: var(--r-body);
+  top: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, var(--clear) 0, var(--hi-3) 22%, var(--hi-4) 50%, var(--hi-3) 78%, var(--clear) 100%);
+}
+.hw-front { display: grid; gap: 0; padding: calc(var(--top-h, 14px) + 10px) 16px 14px; }
+.hw-front > * + .hw-key { margin-top: 10px; }
+/* the nameplate row: the mark pressed into the body, and the light */
+.hw-nameplate { display: flex; align-items: center; justify-content: space-between; height: .875rem; margin-bottom: 6px; padding: 0 14px; }
+/* the mark: pressed into the body, so dark inside, a lit line on its lower lip */
+.hw-mark {
+  color: var(--body-shade);
+  text-shadow: 0 1px 0 var(--hi-2);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A holder for an object on a page whose column is padded: as wide as the screen, so the lamp's pool is cut at the
+   screen's edge and not at the column's, and never wider. */
+.hw-stage {
+  align-self: stretch;
+  width: auto;
+  max-width: none;
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  overflow-x: clip;
+  overflow-y: visible;
+  display: grid;
+  justify-items: center;
+}
+.hw-stage > * { width: 100%; max-width: var(--slip-max); min-width: 0; }
+/* An object in the middle of a page has desk on every side: its pool is not cut where the desk ends but fades out a
+   little below its foot, and what follows it on the desk starts past its shade. */
+.hw-stage { --below: 64px; padding-bottom: var(--space-6); }
+/* The pool and the shade lie on the desk: what else lies on the page (paper, text, a chart) is above them. */
+main:has(> .hw-stage) > :not(.hw-stage) { position: relative; z-index: 1; }
+.hw-stage .hw-ground::before {
+  -webkit-mask-image: linear-gradient(180deg, var(--ink) 150px, var(--clear) calc(150px + var(--below)));
+  mask-image: linear-gradient(180deg, var(--ink) 150px, var(--clear) calc(150px + var(--below)));
+}
+
+/* ---- the light: a small lens in its own hole, and what it throws on the plastic round it ---- */
+.hw-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  color: var(--won-desk);
+  background: radial-gradient(circle at 50% 34%, color-mix(in srgb, currentColor 45%, var(--light)) 0, currentColor 52%, color-mix(in srgb, currentColor 62%, var(--shadow)) 100%);
+  box-shadow:
+    0 0 0 2px var(--well),
+    0 1px 0 2px var(--hi-3),
+    0 0 9px 3px color-mix(in srgb, currentColor 28%, var(--clear));
+}
+.hw-led[data-light="busy"] { color: var(--canary); }
+.hw-led[data-light="stopped"] { color: var(--lost-desk); }
+/* off: the lens with no lamp behind it. It still takes the room's light on its upper half and throws none. */
+.hw-led[data-light="off"] {
+  color: color-mix(in srgb, var(--body-hi) 46%, var(--body-shade));
+  box-shadow: 0 0 0 2px var(--well), 0 1px 0 2px var(--hi-3), 0 0 9px 3px var(--clear);
+}
+
+/* ---- the glass: a well cut in a body or in the desk, glass a step down inside it, lit text behind the glass ---- */
+.hw-well {
+  padding: 2px;
+  border-radius: var(--r-in);
+  background: linear-gradient(180deg, var(--shadow) 0, var(--well) 40%, var(--body-shade) 100%);
+  box-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
+}
+.hw-glass {
+  position: relative;
+  display: grid;
+  align-content: center;
+  padding: 6px 12px;
+  overflow: clip;
+  border-radius: calc(var(--r-in) - 2px);
+  background: linear-gradient(180deg, var(--glass-hi) 0, var(--glass) 60%);
+  box-shadow: inset 0 0 0 1px var(--sh-3), inset 0 6px 7px -3px var(--shadow), inset 0 -1px 0 var(--hi-1);
+  color: var(--glow);
+  text-shadow: 0 0 7px color-mix(in srgb, var(--glow) 42%, var(--clear));
+}
+/* one reflection: the lamp, faint, crossing the upper left of the glass */
+.hw-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(114deg, color-mix(in srgb, var(--light) 7%, var(--clear)) 0, color-mix(in srgb, var(--light) 3%, var(--clear)) 58%, var(--clear) 58.2%);
+  -webkit-mask-image: linear-gradient(180deg, var(--ink) 0, var(--clear) 92%);
+  mask-image: linear-gradient(180deg, var(--ink) 0, var(--clear) 92%);
+  pointer-events: none;
+}
+/* glass over something lit behind it (a gauge's level): the lip's shade and the glass's own edge lie over it */
+.hw-glass--over { box-shadow: none; }
+.hw-glass--over::before, .hw-glass--over::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.hw-glass--over::before { box-shadow: inset 0 0 0 1px var(--sh-3), inset 0 6px 7px -3px var(--shadow), inset 0 -1px 0 var(--hi-1); }
+/* what the glass says: a dimmer glow for a source or a label, and the canary figure, lit the same way */
+.hw-dim { color: color-mix(in srgb, var(--glow) 62%, var(--glass)); }
+.hw-lit { color: var(--canary); text-shadow: 0 0 8px color-mix(in srgb, var(--canary) 40%, var(--clear)); }
+/* label and value rows on the glass */
+.hw-rows { display: grid; gap: 2px; margin: 0; }
+.hw-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--space-3); }
+.hw-rows dt { color: color-mix(in srgb, var(--glow) 62%, var(--glass)); }
+.hw-rows dd { margin: 0 0 0 auto; text-align: right; }
+
+/* ---- the key: one moulded cap in a well with a gap all round. Lit (canary, a lamp behind it) for the one thing a
+        screen is for; plain (the body's plastic, no lamp) for the keys beside it. ---- */
+.hw-key {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: var(--gap) var(--gap) calc(var(--gap) + 2px);
+  border: 0;
+  border-radius: var(--r-in);
+  background: color-mix(in srgb, var(--body-shade) 72%, var(--body));
+  box-shadow: inset 0 3px 3px var(--shadow), inset 0 0 0 1px var(--sh-3), 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+/* The cap. From a little above you see its upper side as a thin bright facet, then its face: a low dome, lightest
+   across the upper third. Its edges are single pixels: lit on top, dark below and down the sides. */
+.hw-cap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--r-in) - var(--gap));
+  background-image:
+    radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--canary) 90%, var(--light)) 0,
+      var(--canary) 42%,
+      var(--cap-low) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--hi-5),
+    inset 0 2px 0 color-mix(in srgb, var(--light) 34%, var(--clear)),
+    inset 0 -1px 0 color-mix(in srgb, var(--canary-hover) 70%, var(--shadow)),
+    inset 1px 0 0 var(--sh-1),
+    inset -1px 0 0 var(--sh-1);
+}
+/* the cap's shade on the floor of its well, drawn once and faded, so the press moves nothing but a transform */
+.hw-cap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 1px 1px var(--shadow), 0 2px 2px var(--sh-3);
+  pointer-events: none;
+}
+.hw-legend { position: relative; color: color-mix(in srgb, var(--ink) 94%, var(--canary)); white-space: nowrap; }
+.hw-key:active .hw-cap, .hw-key[data-held] .hw-cap { transform: translateY(2px); }
+.hw-key:active .hw-cap::before, .hw-key[data-held] .hw-cap::before { opacity: .25; }
+/* unlit: the lamp behind the cap is off, and the key does not travel. A held key is lit and stays down. A key that is
+   a link stays a link when unlit (is-unlit). */
+.hw-key:disabled { cursor: default; }
+.hw-key:disabled:not([data-held]) .hw-cap, .hw-key.is-unlit .hw-cap {
+  transform: none;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--canary) 56%, var(--body)) 0, var(--cap-off) 100%);
+  box-shadow: inset 0 1px 0 var(--hi-3), inset 0 -1px 0 var(--sh-2), inset 1px 0 0 var(--sh-1), inset -1px 0 0 var(--sh-1);
+}
+.hw-key:disabled:not([data-held]) .hw-cap::before, .hw-key.is-unlit .hw-cap::before { opacity: 1; }
+/* plain: the same cap moulded in the body's plastic, with no lamp behind it; its face takes the room's light */
+.hw-key--plain .hw-cap {
+  background-image:
+    var(--grain),
+    radial-gradient(70% 62% at 50% 0, var(--hi-2), var(--clear)),
+    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 88%, var(--light)) 0, var(--body-hi) 42%, var(--cap-plain-low) 100%);
+  background-blend-mode: overlay, normal, normal;
+  box-shadow:
+    inset 0 1px 0 var(--hi-4),
+    inset 0 -1px 0 var(--sh-3),
+    inset 1px 0 0 var(--sh-1),
+    inset -1px 0 0 var(--sh-1);
+}
+.hw-key--plain .hw-legend { color: var(--slip); }
+.hw-key--plain:disabled:not([data-held]) .hw-cap {
+  background-image: var(--grain), linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 70%, var(--body)) 0, var(--body) 100%);
+  background-blend-mode: overlay, normal;
+  box-shadow: inset 0 1px 0 var(--hi-2), inset 0 -1px 0 var(--sh-2), inset 1px 0 0 var(--sh-1), inset -1px 0 0 var(--sh-1);
+}
+.hw-key--plain:disabled .hw-legend { color: var(--desk-muted); }
+/* small: a key for a row of them, or for the top bar; still a 44 px target */
+.hw-key--sm { display: inline-block; width: auto; }
+.hw-key--sm .hw-cap { min-height: 36px; padding: 0 var(--space-2); }
+
+/* ---- the plate: a small body that holds one key and the mark ---- */
+.hw-plate { --top-h: 14px; position: relative; isolation: isolate; width: min(100%, 320px); }
+
+/* ---- the field. On paper: the shade a printed form gives the parts you fill in, a band a little shorter than the line
+        and a little wider than the value. On a body: a typed value sits in a well under the glass's lip and floor. ---- */
+.lp-blank.hw-field {
+  --f: var(--field);
+  background: linear-gradient(var(--f), var(--f)) no-repeat 50% 50% / calc(100% - 10px) 1.16em;
+}
+.lp-blank.hw-field:active { --f: var(--lp-line); background-color: var(--clear); }
+.lp-blank.hw-field.flash { --f: var(--lp-fg); background-color: var(--clear); }
+input.hw-input, select.hw-input {
+  border: 0;
+  border-radius: var(--r-in);
+  background: linear-gradient(180deg, var(--glass-hi) 0, var(--glass) 60%);
+  box-shadow: inset 0 0 0 1px var(--sh-3), inset 0 6px 7px -3px var(--shadow), inset 0 -1px 0 var(--hi-1), 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
+  color: var(--slip);
+}
+
+/* ---- the slider: a channel cut in the tray, and a cap like a key's, of the body's plastic, that rides in it ---- */
+.hw-slider {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: pan-y;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.hw-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, var(--shadow) 0, var(--well) 60%, var(--body-shade) 100%);
+  box-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
+}
+.hw-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 44px;
+  height: 44px;
+  margin-top: -18px;
+  border: 8px solid var(--clear);
+  border-width: 9px 6px 11px;
+  border-radius: 10px;
+  background-image:
+    linear-gradient(90deg, var(--clear) calc(50% - 1.5px), var(--sh-3) calc(50% - 1.5px), var(--sh-3) calc(50% - .5px), var(--hi-3) calc(50% - .5px), var(--hi-3) calc(50% + .5px), var(--clear) calc(50% + .5px)),
+    radial-gradient(70% 62% at 50% 0, var(--hi-2), var(--clear)),
+    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 88%, var(--light)) 0, var(--body-hi) 42%, var(--cap-plain-low) 100%);
+  background-origin: padding-box;
+  background-clip: padding-box;
+  background-size: 100% 50%, 100% 100%, 100% 100%;
+  background-position: 50% 50%, 0 0, 0 0;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 0 var(--clear);
+  filter: drop-shadow(0 1px 0 var(--hi-4)) drop-shadow(0 2px 2px var(--shadow));
+}
+.hw-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, var(--shadow) 0, var(--well) 60%, var(--body-shade) 100%);
+  box-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-3);
+}
+.hw-slider::-moz-range-thumb {
+  width: 32px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 88%, var(--light)) 0, var(--body-hi) 42%, var(--cap-plain-low) 100%);
+  box-shadow: inset 0 1px 0 var(--hi-4), 0 2px 2px var(--shadow);
+}
+.hw-slider:active::-webkit-slider-thumb { background-image:
+    linear-gradient(90deg, var(--clear) calc(50% - 1.5px), var(--sh-3) calc(50% - 1.5px), var(--sh-3) calc(50% - .5px), var(--hi-3) calc(50% - .5px), var(--hi-3) calc(50% + .5px), var(--clear) calc(50% + .5px)),
+    linear-gradient(180deg, var(--body-hi) 0, var(--cap-plain-low) 100%); }
+
+/* ---- hover: a change of light, under a fine pointer only ---- */
+@media (hover: hover) and (pointer: fine) {
+  .lp-blank.hw-field:hover { --f: var(--lp-line); }
+  .hw-key:not(:disabled):not(.is-unlit):not(.hw-key--plain):hover .hw-cap {
+    background-image:
+      radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
+      linear-gradient(180deg, color-mix(in srgb, var(--canary-hover) 88%, var(--light)) 0, var(--canary-hover) 42%, var(--canary-hover) 100%);
+  }
+  .hw-key--plain:not(:disabled):hover .hw-cap {
+    background-image:
+      var(--grain),
+      radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
+      linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 80%, var(--light)) 0, color-mix(in srgb, var(--body-hi) 92%, var(--light)) 42%, var(--body-hi) 100%);
+  }
+}
+
+/* ---- motion: the key's travel and the light ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .hw-cap { transition: transform 120ms var(--ease-out); }
+  .hw-cap::before { transition: opacity 120ms ease; }
+  .hw-led { transition: color 120ms ease; }
+}

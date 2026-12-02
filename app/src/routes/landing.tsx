@@ -11,6 +11,7 @@ import { house as getHouse, lineQuote, market as getMarket, useNow, usePoll } fr
 import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
 import { age, explorerAccount, lean, multiple, num, old, pct, price, timeUtc, usd, usdWhole } from "../lib/format.ts";
 import { Items, SourceLine } from "../components/paper.tsx";
+import { Glass, Plate } from "../components/hardware.tsx";
 import { Printer } from "../components/printer.tsx";
 import type { Light } from "../components/printer.tsx";
 import { useCue, useRolled } from "../components/sentence.tsx";
@@ -195,6 +196,8 @@ export function Landing() {
   const words = { side: "above", strike: v === null ? "a price" : v.a.k, date: v === null ? "a date" : v.date, amount: stake };
   const fields = [useRolled(words.side, false), useRolled(words.strike, false), useRolled(words.date, false), useRolled(words.amount, false)];
   const ready = status === "ready";
+  // Every way into the app carries the line on the paper: its side, strike (Pyth units) and date, as the API has them.
+  const to = ready && sel !== null ? `/app?side=Above&k=${strikeOf(sel.exp, sel.j)}&d=${sel.exp.ts}` : "/app";
   useCue(ready, fields);
   const light: Light = ready ? "ready" : loading ? "off" : "stopped";
 
@@ -223,10 +226,10 @@ export function Landing() {
           </div>
 
           <figure className="papers" aria-label="The app: the sentence you sign">
-            <Machine spot={spotS} readAt={spotAt} line={none} light={light} label={`Sign and put in ${stake}`}>
+            <Machine to={to} spot={spotS} readAt={spotAt} line={none} light={light} label={`Sign and put in ${stake}`}>
               <p className={`lp-sentence sentence${v === null || loading ? " lp-sentence--pending" : ""}`}>
-                I think BTC will be <Field r={fields[0]} v={words.side} /> <Field r={fields[1]} v={words.strike} ph={loading} /> on{" "}
-                <Field r={fields[2]} v={words.date} ph={loading} />. If I put <Field r={fields[3]} v={words.amount} /> I&nbsp;get{" "}
+                I think BTC will be <Field to={to} r={fields[0]} v={words.side} /> <Field to={to} r={fields[1]} v={words.strike} ph={loading} /> on{" "}
+                <Field to={to} r={fields[2]} v={words.date} ph={loading} />. If I put <Field to={to} r={fields[3]} v={words.amount} /> I&nbsp;get{" "}
                 <span className={`lp-mark${loading ? " ph" : ""}`}>{v === null ? "a payout" : v.a.get}</span>.
               </p>
               {v !== null && (
@@ -309,7 +312,7 @@ export function Landing() {
                   </tbody>
                 </table>
                 <CurveLine curveAge={sel === null ? null : sel.exp.curve_age_s} readAt={mk.fetchedAt} loading={loading} />
-                <Link href="/app" className="more text">
+                <Link href={to} className="more text">
                   See all {F(v.count)} prices
                 </Link>
               </>
@@ -379,7 +382,7 @@ export function Landing() {
             <h2 className="head" id="band-h">
               {w === null ? "Say where BTC will be." : <>Say where BTC will be on {F(w)}.</>}
             </h2>
-            <Plate />
+            <Plate className="lp-plate" keycap={{ label: "Make a prediction", lit: true, href: to }} />
           </div>
         </section>
       </main>
@@ -420,9 +423,9 @@ function CurveLine({ curveAge, readAt, loading }: { curveAge: string | null; rea
 }
 
 /** A value the app lets you change, on the shade of a field; its own box rolls inside it. It goes to the app. */
-function Field({ v, r, ph }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean }) {
+function Field({ v, r, ph, to }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean; to: string }) {
   return (
-    <Link href="/app" className="lp-blank">
+    <Link href={to} className="lp-blank hw-field">
       <span className={`lp-blank__v${ph ? " ph" : ""}`} ref={r}>
         {v}
       </span>
@@ -431,7 +434,7 @@ function Field({ v, r, ph }: { v: string; r: RefObject<HTMLSpanElement | null>; 
 }
 
 /** The hero's printer: its glass reads the BTC price with Pyth and the price's own age, and the page's state line. */
-function Machine({ spot, readAt, line, light, label, children }: { spot: Spot | null; readAt: number; line: string | null; light: Light; label: string; children: ReactNode }) {
+function Machine({ to, spot, readAt, line, light, label, children }: { to: string; spot: Spot | null; readAt: number; line: string | null; light: Light; label: string; children: ReactNode }) {
   const now = useNow();
   return (
     <Printer
@@ -441,7 +444,7 @@ function Machine({ spot, readAt, line, light, label, children }: { spot: Spot | 
           ? { value: "BTC $00,000", source: "Pyth", age: "000 s ago", pending: true, line }
           : { value: `BTC ${price(spot.price)}`, source: "Pyth", age: age(spot.age_s + Math.max(0, now - readAt) / 1000), line }
       }
-      keycap={{ label, lit: light === "ready", href: "/app" }}
+      keycap={{ label, lit: light === "ready", href: to }}
     >
       {children}
     </Printer>
@@ -460,46 +463,20 @@ function Gauge({ head, value, share, left, right }: { head: string; value: strin
         <span>{head}</span>
         <span>{value}</span>
       </p>
-      <div className="gauge" aria-hidden="true">
-        <div className="gauge__glass">
-          <span className="gauge__scale">
-            <span className="gauge__level" style={{ width: `${share}%` }} />
-          </span>
-          <span className="gauge__ticks">
-            {TICKS.map((i) => (
-              <i key={i} className={i % 5 === 0 ? "gauge__tick gauge__tick--major" : "gauge__tick"} style={{ left: `${i * 10}%` }} />
-            ))}
-          </span>
-        </div>
-      </div>
+      <Glass wellClassName="gauge" className="gauge__glass" over ariaHidden>
+        <span className="gauge__scale">
+          <span className="gauge__level" style={{ width: `${share}%` }} />
+        </span>
+        <span className="gauge__ticks">
+          {TICKS.map((i) => (
+            <i key={i} className={i % 5 === 0 ? "gauge__tick gauge__tick--major" : "gauge__tick"} style={{ left: `${i * 10}%` }} />
+          ))}
+        </span>
+      </Glass>
       <p className="meter__foot text-sm">
         <span>{left}</span>
         <span>{right}</span>
       </p>
-    </div>
-  );
-}
-
-/** The closing band's plate: the printer's plastic, its mark, and the printer's key going to the app. */
-function Plate() {
-  return (
-    <div className="lp-plate">
-      <div className="lp-printer__machine">
-        <div className="lp-printer__ground" />
-        <div className="lp-printer__body">
-          <div className="lp-printer__top" />
-          <div className="lp-printer__front">
-            <div className="lp-printer__plate" aria-hidden="true">
-              <span className="lp-printer__mark label">lean paper</span>
-            </div>
-            <Link href="/app" className="lp-printer__key">
-              <span className="lp-printer__cap">
-                <span className="lp-printer__legend sentence-sm">Make a prediction</span>
-              </span>
-            </Link>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

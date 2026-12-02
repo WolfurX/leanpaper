@@ -52,6 +52,18 @@ const defaultJ = (e: ExpiryRow, side: Side) => closest(candidates(e, side), (j) 
 /** The candidate on this ladder nearest the strike k. */
 const jFor = (e: ExpiryRow, side: Side, k: bigint) => closest(candidates(e, side), (j) => dist(strikeOf(e, j), k));
 
+/** The line the landing showed, read once from the address: side, strike in Pyth units and date in unix seconds. */
+type Asked = { side: Side; k: bigint; d: string };
+const ASKED = ["side", "k", "d"];
+function askedLine(): Asked | null {
+  const q = new URLSearchParams(location.search);
+  const side = q.get("side");
+  const k = q.get("k");
+  const d = q.get("d");
+  if ((side !== "Above" && side !== "Below") || k === null || d === null || !/^\d{1,20}$/.test(k) || !/^\d{1,12}$/.test(d)) return null;
+  return { side, k: BigInt(k), d };
+}
+
 function savedStake(): bigint {
   try {
     const v = localStorage.getItem("stake");
@@ -92,6 +104,7 @@ export function Bet() {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [dateQuotes, setDateQuotes] = useState<Record<string, Awaited<ReturnType<typeof getQuote>>>>({});
   const [print, setPrint] = useState<{ id: string; res: PositionResponse } | null>(null);
+  const [asked] = useState(askedLine);
   const dateRef = useRef(dateTs);
   dateRef.current = dateTs;
   const here = useRef(true);
@@ -133,9 +146,25 @@ export function Bet() {
   const cands = exp === null ? [] : candidates(exp, side);
   const K = exp !== null && j !== null ? strikeOf(exp, j) : null;
 
-  // Defaults: the first date at least 5 days out that prices anything, the strike nearest 25% on that side.
+  // The line the landing showed, when the address carries one: that side and date, and the listed strike of that side
+  // nearest the one shown (the same one unless it has left the list). Otherwise, or when that date or side lists
+  // nothing now, the defaults: the first date at least 5 days out that prices anything, the strike nearest 25% on that
+  // side. The address then drops the line, once it has been read.
   useEffect(() => {
     if (m === null || dateTs !== null) return;
+    const a = asked === null ? undefined : m.expiries.find((x) => x.ts === asked.d);
+    const aj = a === undefined ? null : closest(a.listed[asked!.side], (c) => dist(strikeOf(a, c), asked!.k));
+    if (asked !== null) {
+      const u = new URL(location.href);
+      ASKED.forEach((n) => u.searchParams.delete(n));
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    }
+    if (a !== undefined && aj !== null) {
+      setSide(asked!.side);
+      setDateTs(a.ts);
+      setJ(aj);
+      return;
+    }
     const nowS = Date.now() / 1000;
     const priced = m.expiries.filter((e) => candidates(e, "Above").length > 0);
     const e = priced.find((x) => Number(x.ts) - nowS >= 5 * DAY) ?? priced[priced.length - 1] ?? m.expiries[0];
