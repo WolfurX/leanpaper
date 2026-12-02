@@ -94,6 +94,15 @@ export function Printer(p: {
     const stepped: KeyframeAnimationOptions = { delay: START_MS, duration: FEED_MS, easing: `steps(${STEPS}, end)`, fill: "both" };
     const runs = [c.animate([{ transform: up(-h) }, { transform: up(feed - h) }], stepped), f.animate([{ transform: up(0) }, { transform: up(away) }], stepped)];
     let rest = 0;
+    // A confirmed position always reaches its page: if the feed never finishes (a hidden tab pauses it, a re-render
+    // cancels it), this fires anyway, once, a little after the print would have ended.
+    let fired = false;
+    const finish = () => {
+      if (fired) return;
+      fired = true;
+      done.current?.();
+    };
+    const backstop = window.setTimeout(finish, START_MS + FEED_MS + TEAR_MS + REST_MS + 1500);
     runs[0].finished.then(
       () => {
         // the tear: the receipt lifts off the bar and settles; a moment later the next slip's blank foot shows
@@ -101,12 +110,13 @@ export function Printer(p: {
           c.animate([{ transform: up(px("--tuck")) }, { transform: up(px("--tuck") + px("--lift")) }], { duration: TEAR_MS, easing: EASE_OUT, fill: "forwards" }),
           s.animate([{ transform: up(-px("--stub")) }, { transform: up(0) }], { duration: NOTCH_MS, easing: "steps(1, end)", fill: "forwards" }),
         );
-        rest = window.setTimeout(() => done.current?.(), TEAR_MS + REST_MS);
+        rest = window.setTimeout(finish, TEAR_MS + REST_MS);
       },
       () => {},
     );
     return () => {
       clearTimeout(rest);
+      clearTimeout(backstop);
       runs.forEach((a) => a.cancel());
     };
   }, [printing, p.frame]);
