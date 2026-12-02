@@ -94,7 +94,7 @@ positions.get("/api/positions/:owner", async (c) => {
     loadCore(conn),
     listAccounts(conn, program, "position", decodePosition, [{ memcmp: { offset: 8, bytes: owner.toBase58() } }]),
     // the daily KV list cap reads as no ended positions rather than a failed page
-    listClaims(c.env.LOG, owner.toBase58()).catch(() => []),
+    listClaims(c.env.LOG, owner.toBase58()).catch((): Awaited<ReturnType<typeof listClaims>> => []),
     conn.getMultipleAccountsInfo([pda.user(owner), pda.stake(owner), lean, ata(owner, pda.musdc())]),
   ]);
   const expiryKeys = [...new Set(mine.map((m) => m.account.expiry.toBase58()))].map((k) => new PublicKey(k));
