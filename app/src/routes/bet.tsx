@@ -95,12 +95,12 @@ export function Bet() {
   const dateRef = useRef(dateTs);
   dateRef.current = dateTs;
   const here = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    here.current = true;
+    return () => {
       here.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   // A fixture can run the print of one of its positions, or hold the printer on one frame of it (the shots).
   useEffect(() => {
     const id = fx?.print?.position;
@@ -283,7 +283,12 @@ export function Bet() {
     refresh();
     const id = r.position;
     // Nothing prints before this point. Under reduced motion nothing prints at all: confirm, then the route.
-    if (id === null || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // No id in the answer: the position exists but cannot be named here, so the list shows it.
+    if (id === null) {
+      setTimeout(() => navigate("/positions"), 600);
+      return;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setTimeout(() => navigate(`/p/${id}`), 600);
       return;
     }
