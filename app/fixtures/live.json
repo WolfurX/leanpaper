@@ -2114,5 +2114,57 @@
    },
    "print": null
   }
+ },
+ "lines": {
+  "2140243200:Above:22": {
+   "listed": true,
+   "reason": null,
+   "p_mid": "293372",
+   "w": "24813",
+   "q": "318185",
+   "y": "31428257",
+   "fee_win": "428566",
+   "net": "30999691",
+   "b": "979830",
+   "band_edge": "779830",
+   "carve_if_lost": "200000",
+   "mint_if_lost": "98151999",
+   "min_payout": "30680000",
+   "curve_age_s": "27",
+   "spot": {
+    "price": "8147000000000",
+    "conf": "4103250000",
+    "expo": -8,
+    "publish_time": "2139404448",
+    "age_s": 173,
+    "source": "Pyth push account",
+    "slot": 512345679
+   }
+  },
+  "2140243200:Above:23": {
+   "listed": true,
+   "reason": null,
+   "p_mid": "232980",
+   "w": "24850",
+   "q": "257830",
+   "y": "38785246",
+   "fee_win": "575705",
+   "net": "38209541",
+   "b": "1163814",
+   "band_edge": "963814",
+   "carve_if_lost": "200000",
+   "mint_if_lost": "116582133",
+   "min_payout": "37820000",
+   "curve_age_s": "27",
+   "spot": {
+    "price": "8147000000000",
+    "conf": "4103250000",
+    "expo": -8,
+    "publish_time": "2139404448",
+    "age_s": 174,
+    "source": "Pyth push account",
+    "slot": 512345680
+   }
+  }
  }
 }

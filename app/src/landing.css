@@ -1,0 +1,207 @@
+/* The landing (routes/landing.tsx), ported from app/sketches/landing5-night.html. It stands on the tokens and the
+   system's own rules in styles.css (slip, sentence, items, receipt, stamp, button, source line); this file holds the
+   page's layout only, every rule under .landing, and names no colour: a colour here is a token of styles.css. */
+
+/* the app's shell is a fixed-height grid with its own scroller; the landing scrolls as a document */
+html.on-landing #root { display: block; height: auto; }
+
+.landing {
+  --pad: var(--space-4);
+  --col: 640px;
+  --ease-feed: cubic-bezier(.2, .7, .2, 1);
+  --ease-enter: cubic-bezier(.23, 1, .32, 1);
+}
+.landing h3, .landing figure, .landing dl, .landing dd { margin: 0; }
+.landing a { text-underline-offset: .22em; }
+.landing .wrap {
+  width: 100%;
+  max-width: calc(1184px + 2 * var(--pad));
+  margin: 0 auto;
+  padding-left: max(var(--pad), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--pad), env(safe-area-inset-right, 0px));
+}
+.landing main.lpl-main { display: block; overflow: visible; padding: 0; }
+.landing main.lpl-main > .wrap { max-width: calc(1184px + 2 * var(--pad)); }
+.landing .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.landing .head { font-size: 1.75rem; line-height: 2rem; font-weight: 700; letter-spacing: -.03em; font-variation-settings: "wdth" 75; text-wrap: balance; }
+.landing .lp-btn { white-space: nowrap; }
+.landing .lp-blank { display: inline; margin: 0; padding: 0; cursor: default; }
+
+/* ---- top bar: the rule under it is where the hero's receipt feeds from ---- */
+.landing .top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; }
+.landing .top nav { display: flex; gap: var(--space-4); }
+.landing .top a, .landing .foot nav a, .landing .more { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+
+/* ---- hero ---- */
+.landing .hero { display: grid; gap: var(--space-8); padding-top: var(--space-8); padding-bottom: var(--space-12); }
+.landing .hero > * { min-width: 0; }
+.landing .lede { margin-top: var(--space-4); max-width: 44ch; color: var(--lp-muted); }
+.landing .act { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
+.landing .note { color: var(--lp-muted); }
+.landing .papers { display: grid; gap: var(--space-4); }
+.landing .form { display: grid; gap: var(--space-4); width: 100%; max-width: var(--slip-max); }
+.landing .form .lp-slip { display: grid; gap: var(--space-5); }
+.landing.is-loading .lp-slip .lp-mark { background: none; }
+.landing.is-loading .sw { opacity: .6; }
+/* A word the demo changes: both values share one cell, and the face is monospaced, so nothing reflows.
+   The underline is drawn again on the values because a decoration does not reach into a grid. */
+.landing .sw { display: inline-grid; }
+.landing .sw .o { grid-area: 1 / 1; transition: opacity 150ms linear; }
+.landing .sw .o.off { opacity: 0; }
+.landing .lp-blank .o { text-decoration: underline dashed; text-decoration-thickness: .06em; text-underline-offset: .22em; }
+
+/* The one entrance, once per load: headline, subtext, action, then the papers as one group. Only `from` is keyed,
+   so each rests on its own styles and shows in full if the animation never runs. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing .hero h1, .landing .lede, .landing .act, .landing .papers { animation: landing-enter var(--d, 500ms) var(--ease-enter) backwards; animation-delay: calc(120ms * var(--i, 0)); }
+  .landing .hero h1 { --d: 560ms; --dy: 14px; }
+  .landing .lede { --i: 1; }
+  .landing .act { --i: 2; }
+  .landing .papers { --i: 3; --d: 600ms; --dy: 16px; }
+}
+@keyframes landing-enter { from { opacity: 0; transform: translateY(var(--dy, 10px)); } }
+@media (prefers-reduced-motion: reduce) {
+  .landing .sw .o { transition: none; }
+}
+
+/* ---- the story: one chart on the desk, the control that picks its ending, three captions under its time axis ---- */
+.landing .story { padding-top: var(--space-12); }
+.landing .story .in { display: grid; gap: var(--space-4); padding-top: var(--space-12); border-top: 1px solid var(--lp-line); }
+.landing .story .in > * { min-width: 0; }
+.landing .story h2 { margin: 0 0 var(--space-2); text-wrap: balance; }
+.landing .switch { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
+.landing .switch button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lp-muted);
+  font-family: var(--font-mono);
+  text-align: left;
+  text-decoration: underline dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .3em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.landing .switch button[aria-pressed="true"] { color: var(--canary); text-decoration-style: solid; text-decoration-thickness: 2px; }
+.landing .legend { margin-top: calc(-1 * var(--space-2)); }
+.landing .chart { width: 100%; }
+.landing .chart svg { display: block; overflow: visible; }
+.landing .chart-ph { height: 300px; border-top: 1px solid var(--lp-line); border-bottom: 1px solid var(--lp-line); opacity: .6; }
+.landing .chart text { font-family: var(--font-mono); font-size: 12px; font-weight: 500; font-variation-settings: "wdth" 100; fill: var(--desk-muted); }
+.landing .chart text.st-lead { fill: var(--slip); }
+.landing .chart text.st-canary { fill: var(--canary); }
+.landing .chart text.st-won { fill: var(--lp-won); }
+.landing .chart text.st-lost { fill: var(--lp-lost); }
+.landing .chart .st-tag { fill: var(--desk); }
+.landing .chart .st-grid { stroke: var(--desk-line); }
+.landing .chart .st-axis { stroke: var(--desk-edge); }
+.landing .chart .st-vline { stroke: var(--desk-edge); }
+.landing .chart .st-line { fill: none; stroke: var(--slip); stroke-width: 1.5; stroke-linejoin: round; }
+.landing .chart .st-strike { stroke: var(--canary); stroke-width: 2; }
+.landing .chart .st-curve { fill: none; stroke: var(--slip); stroke-width: 2; stroke-dasharray: 5 4; }
+.landing .chart .st-dot { fill: var(--slip); }
+.landing .chart .st-end { transition: opacity 150ms linear; }
+.landing .chart .st-end.dim { opacity: .3; }
+.landing .caps { display: grid; gap: var(--space-4); }
+.landing .cap { display: grid; gap: var(--space-1); margin: 0; }
+.landing .cap .label { color: var(--lp-muted); }
+.landing .caps.wide { gap: 0 var(--space-4); }
+.landing .caps.wide .cap--now { text-align: right; }
+.landing .caps.wide .cap--date { text-align: right; }
+@media (min-width: 560px) {
+  .landing .chart-ph { height: 380px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .chart .st-end { transition: none; }
+}
+
+/* ---- sections on the desk ---- */
+.landing .sec { padding-top: calc(var(--space-12) + var(--space-4)); }
+.landing .sec h2 { margin: 0 0 var(--space-5); text-wrap: balance; }
+.landing .body { min-width: 0; max-width: var(--col); }
+.landing .item { display: grid; gap: var(--space-1); padding: var(--space-4) 0; border-top: 1px solid var(--lp-line); }
+.landing .item:last-child { border-bottom: 1px solid var(--lp-line); }
+.landing .item p { max-width: 62ch; color: var(--lp-muted); }
+
+/* ---- the board, in the Ladder look: 44 px rows, hairlines, the chosen row filled ---- */
+.landing .board { width: 100%; border-collapse: collapse; }
+.landing .board caption { padding: 0 0 var(--space-2); text-align: left; color: var(--lp-muted); }
+.landing .board th, .landing .board td { height: 44px; padding: 0 0 0 var(--space-3); border-top: 1px solid var(--lp-line); text-align: right; font-weight: 400; white-space: nowrap; }
+.landing .board thead th { height: auto; padding-bottom: var(--space-2); border-top: 0; color: var(--lp-muted); font-weight: 500; white-space: normal; vertical-align: bottom; }
+.landing .board th:first-child, .landing .board td:first-child { text-align: left; }
+.landing .board th:last-child, .landing .board td:last-child { padding-right: var(--space-3); }
+.landing .board .on th, .landing .board .on td { border-top-color: var(--canary); background: var(--canary); color: var(--ink); font-weight: 700; }
+.landing .board .on + tr th, .landing .board .on + tr td { border-top-color: var(--canary); }
+.landing .board .here td { height: auto; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--lp-edge); border-bottom: 1px solid var(--lp-edge); text-align: left; }
+.landing .board .here + tr th, .landing .board .here + tr td { border-top: 0; }
+.landing .board + .lp-source { margin-top: var(--space-2); }
+.landing .more { margin-top: var(--space-3); }
+
+/* ---- the house: what it has set aside, drawn on the desk ---- */
+.landing .pay { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
+.landing .pay figcaption { color: var(--lp-muted); }
+.landing .meter { display: grid; gap: var(--space-2); }
+.landing .meter__head, .landing .meter__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); }
+.landing .meter__foot { color: var(--lp-muted); }
+.landing .meter__track { height: 24px; border: 1px solid var(--desk-edge); background: var(--lp-raise); }
+/* the canary hatch of the system's chart, at its 8 px pitch */
+.landing .meter__fill { display: block; height: 100%; background: repeating-linear-gradient(135deg, var(--canary) 0 1px, var(--clear) 1px 8px); }
+.landing .ledger { gap: 0; border-bottom: 1px solid var(--lp-line); }
+.landing .ledger .lp-items__row { flex-wrap: wrap; gap: 0 var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--lp-line); }
+.landing .ledger .lp-items__value { flex: 1 1 auto; }
+.landing .ledger a { display: inline-block; padding: calc(var(--space-3) + 1px) 0; margin: calc(-1 * var(--space-3) - 1px) 0; }
+
+/* ---- questions ---- */
+.landing .faq { border-bottom: 1px solid var(--lp-line); }
+.landing .faq details { border-top: 1px solid var(--lp-line); }
+.landing .faq summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 48px; padding: var(--space-2) 0; cursor: pointer; list-style: none; touch-action: manipulation; }
+.landing .faq summary::-webkit-details-marker { display: none; }
+/* the disclosure mark is a glyph of the face: plus when shut, hyphen when open */
+.landing .faq summary::after { content: "+"; content: "+" / ""; flex: none; width: 2ch; text-align: center; color: var(--lp-muted); }
+.landing .faq details[open] summary::after { content: "-"; content: "-" / ""; }
+.landing .faq details p { max-width: 62ch; padding: 0 var(--space-6) var(--space-4) 0; color: var(--lp-muted); }
+
+/* ---- closing band and footer ---- */
+.landing .band { margin-top: calc(var(--space-12) + var(--space-4)); }
+.landing .band .in { display: grid; gap: var(--space-6); padding: var(--space-12) 0; border-top: 1px solid var(--lp-line); border-bottom: 1px solid var(--lp-line); }
+.landing .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-6); padding-top: var(--space-3); padding-bottom: var(--space-6); color: var(--lp-muted); }
+.landing .foot .prog { display: block; min-width: 0; padding: calc(var(--space-3) + 1px) 0; color: var(--lp-muted); text-decoration: none; }
+.landing .foot .id { color: var(--lp-fg); text-decoration: underline; overflow-wrap: anywhere; }
+.landing .foot nav { display: flex; gap: var(--space-5); }
+
+@media (max-width: 349px) {
+  .landing .top .how { display: none; }
+}
+@media (min-width: 700px) {
+  .landing { --pad: var(--space-6); }
+  .landing .head { font-size: 2.5rem; line-height: 2.75rem; }
+  .landing .act { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-5); }
+  .landing .band .in { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+}
+@media (min-width: 1000px) {
+  .landing .sec { display: grid; grid-template-columns: 320px minmax(0, 1fr); column-gap: calc(var(--space-12) + var(--space-4)); padding-top: calc(2 * var(--space-12)); }
+  .landing .sec h2 { margin: 0; }
+  .landing .band { margin-top: calc(2 * var(--space-12)); }
+  .landing .band .in { padding: calc(var(--space-12) + var(--space-4)) 0; }
+}
+@media (min-width: 1200px) {
+  .landing { --pad: var(--space-12); }
+  /* two columns: the pitch and the slip you sign */
+  .landing .hero { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-6); align-items: start; padding-top: 0; padding-bottom: calc(var(--space-12) + var(--space-4)); }
+  .landing .pitch, .landing .form { margin-top: calc(2 * var(--space-12)); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing .switch button:hover { color: var(--slip); }
+  .landing .switch button[aria-pressed="true"]:hover { color: var(--canary); }
+  .landing .top a:hover, .landing .more:hover, .landing .foot nav a:hover, .landing .ledger a:hover, .landing .foot .prog:hover .id { color: var(--canary); }
+}
+
+/* pressed: the system names no pressed state, so this one is the page's. Colours swap, nothing moves.
+   It sits after the hover rules so a press shows under a resting cursor too. */
+.landing a.lp-btn:active, .landing a.lp-btn.is-pressed { border-color: var(--canary); background: var(--ink); color: var(--canary); }

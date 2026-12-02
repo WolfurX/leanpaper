@@ -109,7 +109,7 @@ export function Positions() {
     return (
       <main>
         <p>No positions yet. Make one from the sentence.</p>
-        <Link href="/" className={btn()}>
+        <Link href="/app" className={btn()}>
           Make one
         </Link>
       </main>

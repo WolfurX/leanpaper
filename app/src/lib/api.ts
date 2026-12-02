@@ -122,6 +122,8 @@ export type Fixture = {
   market?: Market;
   quote?: Quote;
   quotes?: Record<string, Quote>;
+  /** The landing's two lines, keyed `expiry:side:j`; the Bet screen never reads them. */
+  lines?: Record<string, Quote>;
   positions?: PositionsResponse;
   house?: House;
   history?: History;
@@ -182,11 +184,12 @@ async function post<T>(path: string, body: unknown): Promise<T | Refusal> {
 export const spot = () => from((f) => f.spot, () => get<Spot>("/api/spot"));
 export const market = (expiry?: string) =>
   from((f) => f.market, () => get<Market>(expiry === undefined ? "/api/market" : `/api/market?expiry=${expiry}`));
-export const quote = (a: { expiry: string; side: Side; j: number; stake: string; tolPpm: number }) =>
-  from(
-    (f) => f.quotes?.[a.expiry] ?? f.quote,
-    () => get<Quote>(`/api/quote?expiry=${a.expiry}&side=${a.side}&j=${a.j}&stake=${a.stake}&tol_ppm=${a.tolPpm}`),
-  );
+type QuoteArgs = { expiry: string; side: Side; j: number; stake: string; tolPpm: number };
+const quoteUrl = (a: QuoteArgs) => `/api/quote?expiry=${a.expiry}&side=${a.side}&j=${a.j}&stake=${a.stake}&tol_ppm=${a.tolPpm}`;
+export const quote = (a: QuoteArgs) => from((f) => f.quotes?.[a.expiry] ?? f.quote, () => get<Quote>(quoteUrl(a)));
+/** The landing's quote for one named line: a fixture may hold one per line, else it answers as `quote` does. */
+export const lineQuote = (a: QuoteArgs) =>
+  from((f) => f.lines?.[`${a.expiry}:${a.side}:${a.j}`] ?? f.quotes?.[a.expiry] ?? f.quote, () => get<Quote>(quoteUrl(a)));
 export const positions = (owner: string) => from((f) => f.positions, () => get<PositionsResponse>(`/api/positions/${owner}`));
 export const position = (id: string) => from((f) => f.position?.[id], () => get<PositionResponse>(`/api/position/${id}`));
 export const house = () => from((f) => f.house, () => get<House>("/api/house"));

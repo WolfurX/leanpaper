@@ -453,9 +453,9 @@ Secrets (wrangler, `command cat <file> | cf personal npx wrangler@4 secret put N
 The client never encodes an instruction: it calls `/api/build`, the wallet signs, `/api/send` co-signs. Bundle: web3.js v1 and wallet-adapter only; no Anchor client.
 
 ### 7.1 Routes
-`/` Bet, `/positions`, `/p/:id`, `/stake`, `/how`. Sheets are in-page `<dialog>` bottom sheets on phones, centred on desktop (640 px column).
+`/` the landing (7.12), `/app` Bet (it was `/` until 2026-12-02), `/positions`, `/p/:id`, `/stake`, `/how`; an unknown path shows the landing. Sheets are in-page `<dialog>` bottom sheets on phones, centred on desktop (640 px column).
 
-### 7.2 Bet (`/`, 390 x 844, sentence bottom-weighted)
+### 7.2 Bet (`/app`, 390 x 844, sentence bottom-weighted)
 ```
 lean paper  test money              Positions 2   4xQ..9f $46
 
@@ -590,6 +590,10 @@ Rule (par): no number without a source and an age where the source has one; "opt
 - Pre-flight greps return 0: em and en dash characters, `maximum-scale|user-scalable`, bare `100vh`, `userAgent|ontouchstart|maxTouchPoints`, `data=worst`, `outline: *(none|0)` without `:focus-visible`, `word-break: *break-all`, `transition: all`.
 - Worst case: `?data=worst` at the data boundary with `app/fixtures/worst.json` (long and one-letter names, `example.com` addresses, every status including the three unclaimed ones, a count of exactly 1, 1,000 positions paginated at the Positions page size of 50, exactly 50 and 51 rows), checked with `bin/brave-eval` at 320 x 780 and 390: `scrollWidth <= clientWidth`, no rect past the viewport, then at root font-size 32 px no clipped `overflow: hidden` box; and at 360 x 780 the computed `font-size` of every `input`, `textarea` and `select` is 16 px or more (ui-craft step 5: iOS Safari zooms on focus below that and never zooms back) `[v4 minor 20]`.
 - Verify: `bin/brave-shot` at 390 and 1280 (viewport-only for the chart), every state in 7.2 and 7.5, every image viewed; the recap says motion and touch are verified from code only unless Rizki records on his phone.
+
+### 7.12 Landing (`/`, added 2026-12-02; brief `design-system/TASK-landing-route.md`)
+
+The page that says what the product is, on the desk, with its own top bar (no wallet header): hero (headline "A prediction market on where BTC will be.", the sentence slip as the one paper, its button to `/app`), "What happens to $10 between now and {weekday}" (one chart: the week's BTC history from `/api/history` to now, the chosen strike as the one canary line, the date's 08:00 UTC as a vertical line, two dashed endings that are drawings and carry no price, picked by the right and wrong control; three captions on the time axis), "Why it is not an order book", the date's board, "Every payout is reserved" (pool, reserved, free, the date's exposure against its cap, the caps, the last settlement, program and vault), questions, closing. Every figure is read through `app/src/lib/api.ts`: the date is the furthest open expiry of `/api/market`, the strike the listed Above line whose `p_mid` is nearest 30%, the stake $10, chance, price, payout, fee and LEAN from `/api/quote`; nothing is computed in the page beyond what the app's other screens already derive (the multiple, 1 minus the chance). With no open expiry the hero keeps its headline and buttons, the slip prints the sentence without figures and "No date is open right now. New dates open after 08:15 UTC.", the slip's button is not shown, and every section bound to a date reduces to its heading and that line. Not shown, because `/api/market` does not return it: the payout per settle-price band (the Expiry's `liab` array). The gates of 7.11 apply; `scripts/shot.sh` shoots the landing in the live, empty-market and loading fixtures at 320, 390 and 1280 and checks the chart for 12 px text and label overlaps.
 
 ## 8. Milestones (M0 plan changes applied: no sessions, Worker cron, user signs funding, Cloudflare personal `[M0 6]`)
 

@@ -29,7 +29,7 @@ Anchor 1.2.0 CLI, `anchor-lang =1.2.1`, `anchor-spl =1.2.1`, `pyth-solana-receiv
 - `program/` Anchor workspace: `programs/leanpaper/src/{lib,state,error,constants,events}.rs`; `src/math/{mod,ntab,curve,caps,supply,fees}.rs` pure functions, no Anchor types, unit-tested on the lib target; `src/instructions/*.rs` one file per instruction group; `tests/{world,fixtures,invariants,adversarial,flow,token,stake}.rs` litesvm, test names are behaviour sentences.
 - `vectors/` `gen.py` and the JSON it writes; `spec_numbers.py`, the source of every `[C]` figure in `SPEC.md`; `smile/curves-2026-10-17.json` from the spike.
 - `worker/` `wrangler.toml`, `src/index.ts` (routes and the scheduled handler), `src/routes/*.ts`, `src/lib/{pricing,caps,supply,fees,ladder,smile,program,allowlist,limits,log,pyth,relay,deribit}.ts`, `test/*.test.ts` (`node --test`).
-- `app/` Vite SPA: `src/routes/{bet,positions,position,stake,how}.tsx`, `src/components/{sentence,sheets,chart,wallet}.tsx`, `src/lib/{api,format}.ts`, `fixtures/worst.json`.
+- `app/` Vite SPA: `src/routes/{landing,story,bet,positions,position,stake,how}.tsx` (`/` is the landing, `/app` the Bet screen), `src/landing.css`, `src/components/{sentence,sheets,chart,wallet}.tsx`, `src/lib/{api,format}.ts`, `fixtures/worst.json`.
 - `scripts/` `init-devnet.mjs` (idempotent), `verify-smile.mjs`, `open-position.mjs`, `send-checks.mjs` (M4's `/api/send` and `/api/crank` checks from a test wallet), `check-invariants.mjs`, `forward-log.mjs`, `capture-fogo-push.py` (rewrites the relay's test fixture from one live push on Fogo, reads only), `shot.sh`; each hits devnet or live APIs and prints values a human can check against the source.
 
 ## Verification

@@ -1,5 +1,5 @@
 // Entry and shell (SPEC 7.1): the fixture settles first, then the wallet provider (Standard Wallets only, no
-// ConnectionProvider: the app never talks to an RPC), the wallet data and a router of five routes.
+// ConnectionProvider: the app never talks to an RPC), the wallet data and a router of six routes.
 import { useEffect, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +9,7 @@ import { num } from "./lib/format.ts";
 import { HeaderWallet, WalletData, useWalletData } from "./components/wallet.tsx";
 import { Bet } from "./routes/bet.tsx";
 import { How } from "./routes/how.tsx";
+import { Landing } from "./routes/landing.tsx";
 import { Position } from "./routes/position.tsx";
 import { Positions } from "./routes/positions.tsx";
 import { Stake } from "./routes/stake.tsx";
@@ -57,7 +58,7 @@ function Header() {
   return (
     <header className="lp-topbar">
       <div className="lp-topbar__in">
-        <Link href="/" className="lp-brand lp-topbar__brand">
+        <Link href="/app" className="lp-brand lp-topbar__brand">
           <img className="lp-brand__mark" src="/favicon.svg" alt="" width="24" height="24" />
           <span className="lp-brand__word display">lean paper</span>
         </Link>
@@ -83,15 +84,26 @@ function Route() {
   if (path === "/positions") return <Positions />;
   if (path === "/stake") return <Stake />;
   if (path === "/how") return <How />;
-  return <Bet />;
+  if (path === "/app") return <Bet />;
+  return <Landing />;
+}
+
+/** The landing has its own top bar; every other route sits under the app's wallet header. */
+function Shell() {
+  const path = usePath();
+  return (
+    <>
+      {/^\/(app|positions|stake|how|p\/[^/]+)$/.test(path) ? <Header /> : null}
+      <Route />
+    </>
+  );
 }
 
 await fixture;
 createRoot(document.getElementById("root")!).render(
   <WalletProvider wallets={[]} autoConnect>
     <WalletData>
-      <Header />
-      <Route />
+      <Shell />
     </WalletData>
   </WalletProvider>,
 );
