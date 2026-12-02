@@ -21,6 +21,9 @@ const START_MS = 120;
 const TEAR_MS = 280;
 const NOTCH_MS = 220;
 const REST_MS = 600;
+// The slip ahead travels this much faster than the receipt, so the two read as two sheets with the desk between them
+// even when the receipt is taller than the room above the slot (at the same speed their teeth would meet).
+const LEAD = 1.15;
 const EASE_OUT = "cubic-bezier(.23, 1, .32, 1)";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -60,12 +63,12 @@ export function Printer(p: {
     if (!printing || r === null || z === null || f === null || c === null || s === null) return;
     const px = (name: string) => parseFloat(getComputedStyle(r).getPropertyValue(name));
     const up = (y: number) => `translateY(${-y}px)`;
-    // The receipt travels its own height and the tuck behind the bar; the slip ahead of it travels at least as far,
-    // and far enough to be gone under the edge above.
+    // The receipt travels its own height and the tuck behind the bar; the slip ahead of it travels further (LEAD), and
+    // far enough to be gone under the edge above.
     const measure = () => {
       const h = c.offsetHeight;
       const feed = h + px("--tuck");
-      return { h, feed, away: Math.max(feed, z.getBoundingClientRect().bottom - exitTop(z) + 12) };
+      return { h, feed, away: Math.max(feed * LEAD, z.getBoundingClientRect().bottom - exitTop(z) + 12) };
     };
 
     if (p.frame !== undefined) {

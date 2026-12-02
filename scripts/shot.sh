@@ -62,6 +62,8 @@ wid=$(python3 -I -c 'import json; print(next(iter(json.load(open("app/fixtures/w
 rm -f "$OUT"/*.png
 for w in 390 1280 320; do
   for s in live spotstale stale keeper paused closed offband overmax nowallet loading empty; do shot "bet-$s" "/app?$D=$s" "$w"; done
+  # the print, held on two frames of the feed (4 and 11 of 14) and on the torn rest, from fixtures
+  for s in print4 print11 printed; do shot "bet-$s" "/app?$D=$s" "$w"; done
   shot bet-nofixture /app "$w" "" 5000
   for s in live empty; do shot "positions-$s" "/positions?$D=$s" "$w"; done
   shot positions-worst "/positions?$WORST" "$w" "" 2500
@@ -78,18 +80,18 @@ click() { echo "document.querySelector(\"$1\").click()"; }
 shot sheet-strike "/app?$D=live" 390 "$(click '[aria-label^=Strike]')"
 shot sheet-date "/app?$D=live" 390 "$(click '[aria-label^=Date]')"
 shot sheet-amount "/app?$D=live" 390 "$(click '[aria-label^=Amount]')"
-shot sheet-confirm "/app?$D=live" 390 "$(click '.bottom .btn')"
+shot sheet-confirm "/app?$D=live" 390 "$(click '.lp-printer__key')"
 shot sheet-info "/app?$D=live" 390 "$(click '[aria-label^=How]')"
 shot sheet-wallet "/app?$D=live" 390 "$(click '[aria-label=Wallet]')"
 shot sheet-overmax "/app?$D=overmax" 390 "$(click '[aria-label^=Amount]')"
-shot sheet-confirm "/app?$D=live" 1280 "$(click '.bottom .btn')"
+shot sheet-confirm "/app?$D=live" 1280 "$(click '.lp-printer__key')"
 got=$(ls "$OUT"/*.png 2>/dev/null | wc -l | tr -d ' ')
 gate "PNGs written to $OUT" "$got" "$want" "$([ "$got" -eq "$want" ] && echo 1 || echo 0)"
 
 # ---- measurements ----
 ev() { timeout 60 "$B/brave-eval" "$U$1" "$2" "$3" "${4:-1500}" 2>/dev/null | tr -d '"'; }
 
-FONT='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const s=[];const g=()=>document.querySelectorAll("input,textarea,select").forEach(e=>s.push(parseFloat(getComputedStyle(e).fontSize)));for(const q of ["[aria-label^=Strike]","[aria-label^=Date]","[aria-label^=Amount]",".bottom .btn"]){document.querySelector(q).click();await w(500);g();document.querySelector("dialog[open]")?.close();await w(300)}g();return s.length+" "+Math.min(...s)})()'
+FONT='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const s=[];const g=()=>document.querySelectorAll("input,textarea,select").forEach(e=>s.push(parseFloat(getComputedStyle(e).fontSize)));for(const q of ["[aria-label^=Strike]","[aria-label^=Date]","[aria-label^=Amount]",".lp-printer__key"]){document.querySelector(q).click();await w(500);g();document.querySelector("dialog[open]")?.close();await w(300)}g();return s.length+" "+Math.min(...s)})()'
 r=$(ev "/app?$D=live" 360x780 "$FONT")
 gate "font-size of inputs and selects, /app with the strike, date, amount and confirm sheets, 360 (count min)" "$r" ">= 16" "$(ge "${r#* }" 16)"
 r=$(ev "/stake?$D=live" 360x780 '(()=>{const s=[...document.querySelectorAll("input,textarea,select")].map(e=>parseFloat(getComputedStyle(e).fontSize));return s.length+" "+Math.min(...s)})()')
@@ -112,6 +114,37 @@ for p in /app /positions "/p/$first" /stake /how; do
   r=$(ev "$p?$D=live" 390x844 "$TAP")
   gate "targets under 44x44 at 390 on $p" "$r" "0" "$([ "${r%% *}" = 0 ] && echo 1 || echo 0)"
 done
+
+# The printer on the Bet screen. main is the scroller (the root is 100dvh), so the fit is measured on main.bet as well
+# as on the document. The glass is one height at each width: empty, and with the longest state line the screen has.
+MACH='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const d=document.documentElement;const m=document.querySelector("main.bet");const q=s=>document.querySelector(s).getBoundingClientRect();const g=document.querySelector(".lp-printer__glass");const st=document.querySelector(".lp-printer__status");const h0=g.getBoundingClientRect().height;st.textContent="This date is full on this side right now. Try a smaller amount or another date.";await w(100);const h1=g.getBoundingClientRect().height;return (d.scrollWidth-innerWidth)+" "+(m.scrollWidth-m.clientWidth)+" "+(m.scrollHeight-m.clientHeight)+" "+Math.round(q(".lp-printer").bottom-innerHeight)+" "+Math.round(q(".lp-printer__key").height)+" "+h0+" "+h1})()'
+for size in 320x780 390x844 1280x800; do
+  r=$(ev "/app?$D=live" "$size" "$MACH" 2500)
+  set -- $r
+  gate "printer /app at ${size%x*}: document scrollWidth - innerWidth" "${1:-none}" "<= 0" "$(le "${1:-1}" 0)"
+  gate "printer /app at ${size%x*}: main scrollWidth - clientWidth" "${2:-none}" "<= 0" "$(le "${2:-1}" 0)"
+  gate "printer /app at ${size%x*}: key height" "${5:-none}" ">= 44" "$(ge "${5:-0}" 44)"
+  gate "printer /app at ${size%x*}: glass height empty, with the longest state line" "${6:-none} ${7:-none}" "equal" "$([ -n "${6:-}" ] && [ "${6:-}" = "${7:-}" ] && echo 1 || echo 0)"
+  if [ "$size" = 390x844 ]; then
+    gate "ready /app at 390x844: main scrollHeight - clientHeight" "${3:-none}" "<= 0" "$(le "${3:-1}" 0)"
+    gate "ready /app at 390x844: printer bottom - innerHeight" "${4:-none}" "<= 0" "$(le "${4:-1}" 0)"
+  fi
+done
+# Contrast on the machine, colours as the page paints them (each resolved through a canvas pixel): the key's legend on
+# the darkest of its cap lit (--cap-low) and unlit (--cap-off), the display's value and its state line on the lightest
+# of the glass (--glass-hi).
+CONTRAST='(()=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const rig=document.querySelector(".lp-printer__rig");const bg=v=>{const s=document.createElement("span");s.style.background=v;rig.append(s);const r=getComputedStyle(s).backgroundColor;s.remove();return hex(r)};const fg=q=>hex(getComputedStyle(document.querySelector(q)).color);return [fg(".lp-printer__legend"),bg("var(--cap-low)"),bg("var(--cap-off)"),fg(".lp-printer__read > span:first-child"),fg(".lp-printer__status"),bg("var(--glass-hi)")].join(" ")})()'
+r=$(ev "/app?$D=live" 390x844 "$CONTRAST" 2500)
+set -- $r
+cr() { python3 -I design-system/tools/contrast.py ratio "$1" "$2" 2>/dev/null || echo 0; }
+if [ $# -eq 6 ]; then
+  x=$(cr "$1" "$2"); gate "contrast key legend lit $1 on $2" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$1" "$3"); gate "contrast key legend unlit $1 on $3" "$x" ">= 3" "$(ge "$x" 3)"
+  x=$(cr "$4" "$6"); gate "contrast display value $4 on $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$5" "$6"); gate "contrast display state line $5 on $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+else
+  gate "contrast probe on the printer" "${r:-none}" "6 colours" 0
+fi
 
 # The landing: no sideways scroll at 320, 390 and 1280 in each fixture, and its tap targets, in each fixture.
 LFIT='(async()=>{await new Promise(r=>setTimeout(r,800));const d=document.documentElement;return (d.scrollWidth-innerWidth)+" "+d.scrollWidth+" "+innerWidth})()'
@@ -156,6 +189,11 @@ gate "grep middle dots and arrows in the landing files" "$r" 0 "$([ "$r" = 0 ] &
 # Every :hover of the landing's styles sits inside the hover query.
 r=$(awk '/@media \(hover: hover\)/ { inb = 1; d = 0 } { line = $0; o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); if (!inb && $0 ~ /:hover/) bad++; if (inb) { d += o - c; if (d <= 0 && (o > 0 || c > 0)) inb = 0 } } END { print bad + 0 }' app/src/landing.css)
 gate "landing.css :hover outside the hover query" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
+# The same two for the printer and the screens it sits in.
+r=$(grep -nE -e "$DOT|$ARROWS" app/src/printer.css app/src/components/printer.tsx app/src/components/receipt.tsx app/src/components/sentence.tsx app/src/routes/bet.tsx app/src/routes/position.tsx | wc -l | tr -d ' ')
+gate "grep middle dots and arrows in the printer files" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
+r=$(awk '/@media \(hover: hover\)/ { inb = 1; d = 0 } { line = $0; o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); if (!inb && $0 ~ /:hover/) bad++; if (inb) { d += o - c; if (d <= 0 && (o > 0 || c > 0)) inb = 0 } } END { print bad + 0 }' app/src/printer.css)
+gate "printer.css :hover outside the hover query" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
 # Identifiers only are let through (the Bet route's import, its element, its CSS class); copy in routes/bet.tsx is checked.
 r=$(grep -rnE '\bbet\b|\btrade\b|\bodds\b' --include=*.tsx app/src | grep -vE 'from "\./routes/bet\.tsx"|<Bet />|className="bet"' | wc -l | tr -d ' ')
 gate "copy grep bet, trade, odds" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
