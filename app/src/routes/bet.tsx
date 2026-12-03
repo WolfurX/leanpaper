@@ -287,6 +287,8 @@ export function Bet() {
         return { line: "Not enough USDC in your wallet.", fix: { label: "Get test USDC", run: () => (setFailure(null), setSheet(null), openWallet()) } };
       case "Paused":
         return { line: "Opening is paused. Your open positions still settle.", fix: null };
+      case "WrongNetwork":
+        return { line: "Your wallet is on another Solana network. Switch it to Devnet. Nothing was opened.", fix: retry };
       case "WalletRejected":
         return { line: "You cancelled in your wallet. Nothing was opened.", fix: retry };
       case "Unconfirmed":

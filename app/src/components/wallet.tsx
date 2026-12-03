@@ -66,6 +66,9 @@ export function useAct(): (body: BuildBody, onStep?: (s: Step) => void, turnstil
           const err = e as { name?: string; message?: string } | null;
           // The failure line stays plain; the wallet's own words go to the console so a failed sign can be diagnosed.
           console.error("lean paper: the wallet did not sign", err?.name, err?.message, e);
+          // A wallet set to another Solana network refuses our devnet blockhash before it shows anything (Brave Wallet
+          // on mainnet: "Blockhash is invalid or can not be validated").
+          if (/blockhash/i.test(String(err?.message))) return { ok: false, error: "WrongNetwork" };
           const rejected = err?.name === "WalletSignTransactionError" || /reject|denied|cancel/i.test(String(err?.message));
           return { ok: false, error: rejected ? "WalletRejected" : "Other" };
         }
@@ -152,6 +155,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<"take" | "faucet" | null>(null);
+  const [wrongNet, setWrongNet] = useState(false);
   const [copied, setCopied] = useState(false);
 
   // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
@@ -175,7 +179,10 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     setBusy(false);
     if (kind === "faucet") setRound((x) => x + 1);
     if (r.ok) refresh();
-    else setFailed(kind);
+    else {
+      setWrongNet(r.error === "WrongNetwork");
+      setFailed(kind);
+    }
   };
   const copy = () => navigator.clipboard.writeText(owner).then(() => setCopied(true), () => setCopied(false));
 
@@ -207,7 +214,11 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       <Key label="Get 100 test USDC" lit={!busy && token !== null} onClick={() => run("faucet")} />
       {failed !== null && (
         <p>
-          {failed === "take" ? "Couldn't take the dividends. Nothing was sent." : "Couldn't get test USDC. Nothing was sent."}{" "}
+          {wrongNet
+            ? "Your wallet is on another Solana network. Switch it to Devnet. Nothing was sent."
+            : failed === "take"
+              ? "Couldn't take the dividends. Nothing was sent."
+              : "Couldn't get test USDC. Nothing was sent."}{" "}
           <button type="button" className="link" onClick={() => (failed === "take" ? run("take") : setFailed(null))}>
             Try again
           </button>
