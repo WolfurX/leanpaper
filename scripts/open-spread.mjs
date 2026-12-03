@@ -14,7 +14,8 @@ require("@solana/web3.js");
 const P = await import("../worker/src/lib/program.ts");
 const { evaluate, loadCore } = await import("../worker/src/routes/market.ts");
 
-// [side, target chance in ppm, stake in USDC], cycled over the open dates in order
+// [side, the curve's Above chance at the strike in ppm, stake in USDC], cycled over the open dates in order. Both sides
+// aim by the Above chance, so a pair with one target shares a strike and one of the two wins.
 const PLAN = [
   [["Above", 480_000, 10], ["Below", 480_000, 10]],
   [["Above", 300_000, 5], ["Below", 620_000, 20]],
@@ -73,7 +74,7 @@ for (const [n, { pubkey, account }] of dates.entries()) {
       continue;
     }
     const strike = (Number(ctx.expiry.base) + best.j * Number(ctx.expiry.step)) / 1e8;
-    const line = `${day} ${side} $${strike} stake $${dollars} chance ${(Number(best.ev.pMid) / 1e4).toFixed(1)}% net $${usd(best.ev.net)}`;
+    const line = `${day} ${side} $${strike} stake $${dollars} chance ${((side === "Above" ? Number(best.ev.pMid) : 1e6 - Number(best.ev.pMid)) / 1e4).toFixed(1)}% net $${usd(best.ev.net)}`;
     if (DRY) {
       console.log(`would open ${line}`);
       continue;
