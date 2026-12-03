@@ -64,6 +64,8 @@ export function useAct(): (body: BuildBody, onStep?: (s: Step) => void, turnstil
           signed = await sign(built.message);
         } catch (e) {
           const err = e as { name?: string; message?: string } | null;
+          // The failure line stays plain; the wallet's own words go to the console so a failed sign can be diagnosed.
+          console.error("lean paper: the wallet did not sign", err?.name, err?.message, e);
           const rejected = err?.name === "WalletSignTransactionError" || /reject|denied|cancel/i.test(String(err?.message));
           return { ok: false, error: rejected ? "WalletRejected" : "Other" };
         }
@@ -72,7 +74,8 @@ export function useAct(): (body: BuildBody, onStep?: (s: Step) => void, turnstil
         if (!("signature" in sent)) return { ok: false, error: sent.error ?? "Other" };
         if (!sent.confirmed) return { ok: false, error: sent.error ?? (sent.err === undefined ? "Unconfirmed" : "Other") };
         return { ok: true, signature: sent.signature, position: built.position };
-      } catch {
+      } catch (e) {
+        console.error("lean paper: the send failed", e);
         return { ok: false, error: "Other" };
       }
     },

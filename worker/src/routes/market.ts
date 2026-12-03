@@ -366,6 +366,8 @@ market.get("/api/market", (c) =>
     const want = c.req.query("expiry");
     let lazy: PostOutcome | null = null;
     if (want !== undefined && /^\d+$/.test(want)) lazy = await lazyPost(c.env, conn, pda.expiry(pda.market(), BigInt(want)));
+    // A post that did not land is the cause of a stale chance on screen: keep its reason in the Worker's log.
+    if (lazy !== null && "skipped" in lazy && lazy.skipped !== "curve fresh" && lazy.skipped !== "posted by another isolate") console.warn("lazy post", want, lazy.skipped);
     const [core, all] = await Promise.all([loadCore(conn), listAccounts(conn, program, "expiry", decodeExpiry)]);
     const now = BigInt(nowSec());
     const cp = caps(core.pool.eRef, core.config.params.gammaPpm, core.config.params.kappaPpm, core.config.params.alphaPpm, core.config.params.betaPpm);
