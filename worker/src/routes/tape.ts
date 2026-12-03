@@ -183,7 +183,9 @@ tape.get("/api/tape", async (c) => {
   // A burst takes turns: the first reads, the rest find its answer.
   if (stale()) {
     await inTurn("tape", READ_MS, async () => {
-      if (stale()) memo = { at: Date.now(), tape: await readTape(io.connect(c.env), c.env.LOG, Date.now()) };
+      if (!stale()) return;
+      const t = await readTape(io.connect(c.env), c.env.LOG, Date.now());
+      memo = { at: Date.now(), tape: t };
     });
   }
   const t = memo!.tape;

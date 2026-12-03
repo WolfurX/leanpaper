@@ -114,5 +114,35 @@ test("two sends that arrive together are admitted one after the other, the secon
   const keys = sendKeys("c", "h", "2026-12-03");
   const [first, second] = await Promise.all([reserveSend(kv, keys, OPEN, env), reserveSend(kv, keys, OPEN, env)]);
   assert.equal(first, "ok");
-  assert.notEqual(second, "ok");
+  assert.deepEqual(second, { refusal: "Budget", which: "wallet-sends" });
+});
+
+// Review of 517c67b (2026-12-03): an admission that was alive but slower than its turn was taken over, and when its
+// writes landed they put its old reading plus one over the counters, in KV and in the isolate's own record: the
+// global counter went back by every send admitted while it ran. Here the global count stands at 997 of 1,000, the
+// first send's writes take 3.5 s, and three sends from other wallets are admitted meanwhile (998, 999, 1,000).
+test("an admission that outlives its turn fails closed and its late write does not undo the sends admitted meanwhile", { timeout: 15_000 }, async () => {
+  const day = "2026-12-03";
+  const { kv, store } = memoryKv({ [`rl:g:${day}`]: JSON.stringify({ n: 997, lamports: 0 }) });
+  let delay = 0;
+  const slowKv = {
+    ...kv,
+    get: kv.get,
+    async put(key: string, value: string, opts?: { expirationTtl?: number }) {
+      const d = delay; // the delay in force when this write was issued
+      if (d > 0) await new Promise((r) => setTimeout(r, d));
+      return kv.put(key, value, opts);
+    },
+  } as unknown as KVNamespace;
+  const go = (w: string) => reserveSend(slowKv, sendKeys(w, `ip-${w}`, day), OPEN, env);
+
+  delay = 3_500;
+  const slow = go("w1");
+  await new Promise((r) => setTimeout(r, 50));
+  delay = 0;
+  assert.deepEqual([await go("w2"), await go("w3"), await go("w4")], ["ok", "ok", "ok"]);
+  assert.equal(await slow, "FailClosed");
+  const full = { refusal: "Budget", which: "global-sends" };
+  assert.deepEqual([await go("w5"), await go("w6")], [full, full]);
+  assert.equal(JSON.parse(store.get(`rl:g:${day}`)!).n, 1_000);
 });

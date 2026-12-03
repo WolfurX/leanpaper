@@ -139,8 +139,10 @@ export function fitExpiry(expiry: Expiry, config: Config, mkt: Market, spot: Spo
 
 // ---- the lazy post ----
 export type PostOutcome = { posted: string } | { skipped: string };
-// A fit, a post and its confirmation take a few seconds. An attempt still marked after this long went with its request
-// (lib/turn.ts); a live one that slow gets a second attempt beside it, which the re-read at processed below skips.
+// A fit, a post and its confirmation usually take a few seconds. An attempt still marked after this long went with its
+// request (lib/turn.ts), or is a live post waiting on its confirmation: then a second attempt runs beside it, skipped by
+// the re-read at processed below once the first has landed, and otherwise a second post at one fee, the cost 6.1 already
+// accepts across isolates.
 const POST_MS = 8_000;
 
 /**
