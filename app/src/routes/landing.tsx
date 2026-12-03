@@ -199,7 +199,9 @@ export function Landing() {
   const minStake = P === null ? null : usdWhole(P.min_stake);
   const stake = usdWhole(STAKE);
   // the house section is about the date its book is drawn for: the one with the most stakes, else the sentence's own
-  const w = v === null ? null : bookExp === null ? v.weekday : weekday(Number(bookExp.ts));
+  // The board is the sentence's date; the reserve and its book are the busiest date's, which can be another day.
+  const w = v === null ? null : v.weekday;
+  const wBook = v === null ? null : bookExp === null ? v.weekday : weekday(Number(bookExp.ts));
   const empty = v === null;
 
   // The four values on the paper are its fields: each goes to the app, and they roll as the cue under the ready light.
@@ -340,7 +342,7 @@ export function Landing() {
 
         <section className="sec wrap" aria-labelledby="house-h">
           <h2 className="display-sm" id="house-h">
-            {w === null ? "Every payout is reserved." : <>Every payout is reserved. Here is {F(`${w}'s`)}.</>}
+            {wBook === null ? "Every payout is reserved." : <>Every payout is reserved. Here is {F(`${wBook}'s`)}.</>}
           </h2>
           <div className="body">
             {v === null && <p className="text note">{none}</p>}
