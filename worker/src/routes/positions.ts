@@ -138,6 +138,7 @@ positions.get("/api/positions/:owner", async (c) => {
     token: {
       lean: leanBalance,
       // When faucet() accepts this owner again: User.faucet_at plus the cooldown, 0 for an owner who never took any.
+      faucet_amount: core.config.params.faucetAmount,
       faucet_next_ts: user === null || user.faucetAt === 0n ? 0n : user.faucetAt + core.config.params.faucetCooldownS,
       staked: stake?.amount ?? 0n,
       pending: stake === null ? 0n : sync(stake.amount, core.pool.accRewardPerToken, stake.accSnapshot, stake.pending)[0],

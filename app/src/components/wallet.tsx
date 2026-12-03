@@ -6,7 +6,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { VersionedMessage, VersionedTransaction } from "@solana/web3.js";
 import { build, fixtureNow, positions, send, usePoll } from "../lib/api.ts";
 import type { BuildBody, PositionsResponse } from "../lib/api.ts";
-import { dateShort, lean, timeLocal, trunc, usd, usdWhole } from "../lib/format.ts";
+import { dateShort, lean, num, timeLocal, trunc, usd, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
 import { Key } from "./hardware.tsx";
@@ -180,6 +180,8 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [cooled, setCooled] = useState(false);
   const nextTs = Number(data?.token.faucet_next_ts ?? 0);
   const cooling = nextTs > Date.now() / 1000;
+  // What one take gives, as the chain has it (a fixture older than the field reads 100).
+  const take = num(Number(BigInt(data?.token.faucet_amount ?? "100000000") / 1_000_000n));
 
   // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
   useEffect(() => {
@@ -251,12 +253,12 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         </button>
       </div>
       <div ref={box} className="turnstile" />
-      <Key label="Get 100 test USDC" lit={sending === "faucet" || (!busy && !cooling && token !== null)} held={sending === "faucet"} onClick={() => run("faucet")} />
+      <Key label={data === null ? "Get test USDC" : `Get ${take} test USDC`} lit={sending === "faucet" || (!busy && !cooling && token !== null)} held={sending === "faucet"} onClick={() => run("faucet")} />
       <p className="sub" role="status">
         {added
-          ? "Added 100 test USDC"
+          ? `Added ${take} test USDC`
           : cooling
-            ? `Each wallet gets 100 test USDC a day. The next is ready at ${timeLocal(nextTs)}, ${dateShort(nextTs)}.`
+            ? `The next ${take} test USDC is ready at ${timeLocal(nextTs)}, ${dateShort(nextTs)}.`
           : busy || failed !== null
             ? ""
             : token !== null
@@ -276,7 +278,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       {failed !== null && !(cooled && cooling) && (
         <p>
           {cooled
-            ? "This wallet took its 100 test USDC in the last 24 hours. Nothing was sent."
+            ? "This wallet took test USDC too recently. Nothing was sent."
             : unsure
             ? "Couldn't confirm it. Check your balance before trying again."
             : wrongNet

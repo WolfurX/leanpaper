@@ -360,7 +360,7 @@ export function Landing() {
           <div className="body faq">
             <details>
               <summary className="sentence-sm">Is it real money?</summary>
-              <p>No. It is test USDC on Solana devnet for now; the faucet gives 100 a day.</p>
+              <p>No. It is test USDC on Solana devnet for now, free from the faucet in the wallet menu.</p>
             </details>
             <details>
               <summary className="sentence-sm">Who is on the other side?</summary>

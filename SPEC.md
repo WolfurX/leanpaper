@@ -580,7 +580,7 @@ Top `2 open · $20 in · up to $70.74 back` and `LEAN 124` (every LEAN figure in
 
 ### 7.7 Wallet sheet (tap the address)
 
-The faucet gives once per `faucet_cooldown_s` per wallet (6.5). `/api/positions/:owner` carries `token.faucet_next_ts` (`User.faucet_at` plus the cooldown, 0 for a wallet that never took any); while that is ahead the faucet key is unlit, no check is rendered and the line reads "Each wallet gets 100 test USDC a day. The next is ready at 9:54 am, Fri, Dec 4."; a `FaucetCooldown` refusal says "This wallet took its 100 test USDC in the last 24 hours. Nothing was sent." (2026-12-03, from Rizki's screenshot: the tray had said only "Couldn't get test USDC").
+The faucet gives once per `faucet_cooldown_s` per wallet (6.5). `/api/positions/:owner` carries `token.faucet_next_ts` (`User.faucet_at` plus the cooldown, 0 for a wallet that never took any); while that is ahead the faucet key is unlit, no check is rendered and the line reads "The next 1,000 test USDC is ready at 1:52 pm, Thu, Dec 3."; a `FaucetCooldown` refusal says "This wallet took test USDC too recently. Nothing was sent."; the amount on the key and in the lines is `token.faucet_amount`, read from the chain (1,000 USDC per hour since 2026-12-03, Rizki: `scripts/set-faucet.mjs`, was 100 per day) (2026-12-03, from Rizki's screenshot: the tray had said only "Couldn't get test USDC").
 
 Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): under the faucet key: "Waiting for the check" until Turnstile answers, "The check failed. Try again." (Try again renders the check anew), and "Added 100 test USDC" on success with the balance read again; the tray stays open.
 
@@ -711,7 +711,7 @@ Total: about 18 sessions to a soaked devnet product. Blockers only Rizki clears 
 | `h_flat` | 2,000 USDC | micro-USDC | Config | immutable after first mint | 0 to 1,000,000 USDC | `[PT 1.3]` scaled 2% `[R 6d]` |
 | `s_p` | 120,000 USDC | micro-USDC | Config | immutable after first mint | 1,000 to 10,000,000 USDC (`r0 x s_p x H` inside u128 and `cap` inside u64 at the bounds `[C 6]`) | `[PT 1.3]` scaled 120% `[R 6d]` |
 | `seed_amount` | 100,000 USDC | micro-USDC | `initialize`, `test-money` only | Rizki before M4 | 0 to 10,000,000 USDC; 0 on the mainnet build | `[memo 1.2]` |
-| `faucet_amount` / `faucet_cooldown_s` | 100 USDC / 86,400 | | Config, `test-money` | admin | 1 to 10,000 USDC / 3,600 to 604,800 | `[memo 1.6]` |
+| `faucet_amount` / `faucet_cooldown_s` | 1,000 USDC / 3,600 (since 2026-12-03; 100 USDC / 86,400 before) | | Config, `test-money` | admin | 1 to 10,000 USDC / 3,600 to 604,800 | `[memo 1.6]` |
 | band `u` | 5% | | Worker | code constant, M1 vectors | | `[memo 1.3]` |
 | Lazer `delta` | 5 bp | | Worker | code constant | | `[memo 1.3]` |
 | conf floor in `delta` | 5 bp | | Worker | code constant | | parameter, default 5 bp |
