@@ -2,7 +2,7 @@
 
 Track "Perps and Prediction Markets". The form has five steps: project info (name, short description up to 280 characters, full description in Markdown up to 5,000), links (GitHub, demo, pitch video, technical video), team and contact (seen by judges only), bounty tracks (Helius ticked, nothing judged there; the pm-AMM bounty is not our product), review. Edits are allowed until submissions close, 2026-12-08 21:00 UTC.
 
-**Not on the form yet (2026-12-03 20:40 WIB):** the full description below carries the evening's edit (item 8, the guest key in "Try it", "Path to mainnet"). The site had signed him out ("Wallet changed. Please sign in again."), so the form still shows the 16:25 text until he signs in and it is saved.
+The full description below was saved on the form on 2026-12-03 at about 22:45 WIB (item 8, the guest key in "Try it", "Path to mainnet"); the project page shows it.
 
 ## Project name
 
