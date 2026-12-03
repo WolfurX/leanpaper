@@ -3,7 +3,8 @@
 // on the public record (Rizki, 2026-12-03: daily until 2026-12-08). For each open date that is still before its entry
 // cutoff it opens the lines of PLAN: a side, the listed strike nearest a target chance, a stake. Above and Below near
 // the middle on one date guarantee one won and one lost receipt at that date's settlement. Sends on devnet only:
-// post_curve from the vol authority when a date's curve is older than 30 s, open_position from the test wallet.
+// post_curve from the vol authority when a date's curve is older than 30 s, open_position from the test wallet, and
+// the faucet for the test wallet when it holds less than the plan costs.
 // DRY=1 prints what it would open and sends nothing.
 import { createRequire } from "node:module";
 import { connection, ensureFreshCurve, loadKey, readState } from "./open-position.mjs";
@@ -35,6 +36,19 @@ const dates = (await P.listAccounts(conn, program, "expiry", P.decodeExpiry))
 const bal = await conn.getTokenAccountBalance(P.ata(wallet.publicKey, P.pda.musdc())).catch(() => null);
 let left = bal === null ? 0n : BigInt(bal.value.amount);
 console.log(`test wallet ${wallet.publicKey.toBase58()} holds ${usd(left)} USDC, ${(await conn.getBalance(wallet.publicKey)) / 1e9} SOL; ${dates.length} date(s) open before cutoff`);
+// the whole plan costs about $25 a date; under that the wallet takes the faucet's 1,000 first (self-paid, once an hour)
+if (!DRY && left < BigInt(dates.length) * 25_000_000n) {
+  const tx = await P.legacyTx(conn, wallet.publicKey, [await P.faucet(program, { feePayer: wallet.publicKey, owner: wallet.publicKey })]);
+  tx.sign([wallet]);
+  const sim = await conn.simulateTransaction(tx, { sigVerify: false, commitment: "processed" });
+  if (sim.value.err !== null) console.log(`faucet refused: ${JSON.stringify(sim.value.err)} ${(sim.value.logs ?? []).slice(-2).join(" | ")}`);
+  else {
+    const { sig, status } = await P.sendAndConfirm(conn, tx, [wallet]);
+    const after = await conn.getTokenAccountBalance(P.ata(wallet.publicKey, P.pda.musdc()));
+    left = BigInt(after.value.amount);
+    console.log(`faucet ${status} ${sig}; the wallet holds ${usd(left)} USDC`);
+  }
+}
 
 let opened = 0;
 for (const [n, { pubkey, account }] of dates.entries()) {
