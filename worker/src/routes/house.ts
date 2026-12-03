@@ -110,7 +110,8 @@ house.get("/api/house", async (c) => {
     if (tx === null && acct !== undefined && lookups++ < 5) tx = await settleSig(conn, acct.pubkey);
     settlements.push({
       ts,
-      status: acct === undefined ? "closed" : acct.account.status === 1n ? "settled" : "voided",
+      // a print the record pass wrote for a date that is still open has not settled anything yet
+      status: acct !== undefined ? (acct.account.status === 1n ? "settled" : "voided") : all.some(({ account }) => Number(account.ts) === ts) ? "recorded" : "closed",
       price: print?.price ?? acct?.account.settlePrice,
       publish_time: print?.publish_time ?? acct?.account.settlePublishTime,
       i_star: print?.i_star ?? acct?.account.iStar,

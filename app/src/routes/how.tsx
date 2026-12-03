@@ -131,7 +131,7 @@ export function How() {
                   {dateShort(s.ts)}
                   <br />
                   <span className="sub">
-                    {s.status === "voided" ? "Refunded, no price" : s.price === undefined ? s.status : `${price(s.price)}`}
+                    {s.status === "voided" ? "Refunded, no price" : s.price === undefined ? s.status : s.status === "recorded" ? `${price(s.price)}, settling` : `${price(s.price)}`}
                     {s.publish_time === undefined || s.publish_time === "0" ? "" : `, published ${atBothSec(s.publish_time)}`}
                   </span>
                 </span>

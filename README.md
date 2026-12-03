@@ -66,3 +66,5 @@ Open source: Anchor, `pyth-solana-receiver-sdk`, litesvm, `@solana/web3.js`, Sol
 Services and data: Pyth price updates (through Fogo's public RPC), Deribit's public options API, Helius RPC, Cloudflare Workers, KV, Pages and Turnstile.
 
 Devnet only. The money is test money and LEAN on devnet never converts to anything.
+
+MIT licence, see `LICENSE`.
