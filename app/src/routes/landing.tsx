@@ -12,7 +12,7 @@ import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
 import { age, ago, atBoth, atBothSec, dateShort, explorerAccount, lean, multiple, num, old, pct, price, usd, usdWhole, weekday } from "../lib/format.ts";
 import { Items, SourceLine } from "../components/paper.tsx";
 import { Glass, Key, Plate } from "../components/hardware.tsx";
-import { PayoutBook } from "../components/book.tsx";
+import { PayoutBook, busiest } from "../components/book.tsx";
 import { Printer } from "../components/printer.tsx";
 import { Spike, useTape } from "../components/spike.tsx";
 import type { Light } from "../components/printer.tsx";
@@ -149,6 +149,7 @@ export function Landing() {
   const H: House | null = hs.data;
   const tp = useTape();
   const farExp = m === null || latest === null ? null : (m.expiries.find((e) => e.ts === latest) ?? null);
+  const bookExp = m === null ? null : busiest(m.expiries, farExp);
   const sel = m === null ? null : pick(m);
   const k1 = sel === null ? null : `${sel.exp.ts}|${sel.j}`;
   const ask = (k: string) => () => {
@@ -197,7 +198,8 @@ export function Landing() {
   const P = m?.params ?? null;
   const minStake = P === null ? null : usdWhole(P.min_stake);
   const stake = usdWhole(STAKE);
-  const w = v === null ? null : v.weekday;
+  // the house section is about the date its book is drawn for: the one with the most stakes, else the sentence's own
+  const w = v === null ? null : bookExp === null ? v.weekday : weekday(Number(bookExp.ts));
   const empty = v === null;
 
   // The four values on the paper are its fields: each goes to the app, and they roll as the cue under the ready light.
@@ -343,11 +345,11 @@ export function Landing() {
           <div className="body">
             {v === null && <p className="text note">{none}</p>}
             {v !== null && sel !== null && m !== null ? (
-              <Reserve m={m} exp={sel.exp} date={v.date} readAt={mk.fetchedAt}>
-                {farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dateShort(farExp.ts)} readAt={mk.fetchedAt} sourced={false} />}
+              <Reserve m={m} exp={bookExp ?? sel.exp} date={bookExp === null ? v.date : dateShort(bookExp.ts)} readAt={mk.fetchedAt}>
+                {bookExp !== null && <PayoutBook exp={bookExp} spot={spotS?.price ?? null} day={dateShort(bookExp.ts)} readAt={mk.fetchedAt} sourced={false} />}
               </Reserve>
             ) : (
-              farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dateShort(farExp.ts)} readAt={mk.fetchedAt} />
+              bookExp !== null && <PayoutBook exp={bookExp} spot={spotS?.price ?? null} day={dateShort(bookExp.ts)} readAt={mk.fetchedAt} />
             )}
             {m !== null && <Ledger m={m} H={H} />}
           </div>

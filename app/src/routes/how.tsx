@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
 import { age, atBothSec, dateShort, lean, monthDay, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
-import { PayoutBook } from "../components/book.tsx";
+import { PayoutBook, busiest } from "../components/book.tsx";
 import { Glass } from "../components/hardware.tsx";
 import { Trunc } from "../components/wallet.tsx";
 import "../desk.css";
@@ -51,6 +51,7 @@ export function How() {
   const H = h.data;
   const m = mk.data;
   const e = m === null ? null : (m.expiries.find((x) => Number(x.ts) - now / 1000 >= 5 * 86_400) ?? m.expiries[0] ?? null);
+  const bookExp = m === null ? null : busiest(m.expiries, e);
   const ph = (v: string | null | undefined, f: (x: string) => string, holder: string) => (v === null || v === undefined ? <span className="ph">{holder}</span> : f(v));
   const window = m === null ? null : Number(m.params.settle_window_s) / 60;
   return (
@@ -108,7 +109,7 @@ export function How() {
         <li>The numbers below, read from the chain and the house's own log through our server.</li>
       </ol>
 
-      {e !== null && m !== null && <PayoutBook exp={e} spot={m.spot.price} day={dateShort(e.ts)} readAt={mk.fetchedAt} />}
+      {bookExp !== null && m !== null && <PayoutBook exp={bookExp} spot={m.spot.price} day={dateShort(bookExp.ts)} readAt={mk.fetchedAt} />}
 
       {H !== null && (
         <>

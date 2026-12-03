@@ -19,6 +19,12 @@ const dollars = (pyth: bigint) => Number(pyth) / 1e8;
 const cents = (micro: bigint) => Number(micro) / 1e6;
 const ADV = 8.4; // the face's advance at 12 px and wdth 100 (8.2 px measured), a little over, for the tags behind labels
 
+/** The date whose book is worth showing first: the one that has taken the most in stakes; `fallback` when none has any. */
+export function busiest(expiries: ExpiryRow[], fallback: ExpiryRow | null): ExpiryRow | null {
+  const top = expiries.reduce<ExpiryRow | null>((a, e) => (BigInt(e.premiums ?? "0") > BigInt(a?.premiums ?? "0") ? e : a), null);
+  return top ?? fallback;
+}
+
 export function bandText(b: Band): string {
   if (b.lo === null && b.hi === null) return "anywhere";
   if (b.lo === null) return `below ${price(b.hi!)}`;
