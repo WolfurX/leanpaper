@@ -1,6 +1,8 @@
-# Submission text (as entered on hackathons.solana.com, 2026-12-03)
+# Submission text (as entered on hackathons.solana.com, 2026-12-03; edited the same evening)
 
 Track "Perps and Prediction Markets". The form has five steps: project info (name, short description up to 280 characters, full description in Markdown up to 5,000), links (GitHub, demo, pitch video, technical video), team and contact (seen by judges only), bounty tracks (Helius ticked, nothing judged there; the pm-AMM bounty is not our product), review. Edits are allowed until submissions close, 2026-12-08 21:00 UTC.
+
+**Not on the form yet (2026-12-03 20:40 WIB):** the full description below carries the evening's edit (item 8, the guest key in "Try it", "Path to mainnet"). The site had signed him out ("Wallet changed. Please sign in again."), so the form still shows the 16:25 text until he signs in and it is saved.
 
 ## Project name
 
@@ -17,7 +19,7 @@ Say where BTC will be on a date, sign one sentence, get a printed receipt. A pre
 - Pitch video: https://leanpaper-video.leanpaper.workers.dev/pitch
 - Technical video: https://leanpaper-video.leanpaper.workers.dev/technical
 
-## Full description (3951 characters)
+## Full description (4606 characters)
 
 ## What it is
 
@@ -49,10 +51,15 @@ The baseline before 2026-12-01 13:30 UTC was the Anchor program, the pricing mat
 5. **A full UX pass from an independent audit:** wallet install and open-in-wallet links, keys that name what they do in every state, receipts that are truthful for owner and stranger, one rule for time, feedback after every action.
 6. **An adversarial review of the money path** with a regression test per fix, and spend guards on the API.
 7. **A faucet people can use:** 1,000 test USDC per wallet per hour, with the wait shown.
+8. **A guest key:** a visitor with no wallet gets a key made and kept in the browser, so the whole flow runs in a minute with nothing installed.
 
 ## Try it
 
-Open the demo, connect a devnet wallet (Phantom, Solflare or Backpack set to devnet), take test USDC from the wallet menu, and sign the sentence. Program `FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn` on devnet. `SPEC.md` in the repo is the full specification and `deployments/devnet.md` logs every deploy and on-chain action.
+No wallet needed: open the demo, press Connect a wallet, then Use a guest key, take test USDC from the wallet menu, and sign the sentence. Phantom, Solflare and Backpack work too, set to devnet. Program `FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn` on devnet. `SPEC.md` in the repo is the full specification and `deployments/devnet.md` logs every deploy and on-chain action.
+
+## Path to mainnet
+
+The mainnet oracle modes are already in the program and tested on fixtures: spot from Pyth Lazer, and settlement on the one Pyth print at or after 08:00 UTC, where nobody can pick the print. The relay is a devnet-only part and goes away. A mainnet build compiles out the faucet and the test mint. The gate before real USDC is named in the spec: an external audit, a multisig with a timelock on the admin key, a seeded pool and a Pyth plan.
 
 ## Open source used
 
