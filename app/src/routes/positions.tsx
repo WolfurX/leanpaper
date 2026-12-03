@@ -1,13 +1,15 @@
 // Positions (SPEC 7.6): a column of stubs, each a receipt in a list. Open from the owner's Position accounts first,
-// Ended from the claim records, 50 stubs a page. The summary reads on a small glass set in the desk, and beside it the
-// spike holds as many slips as have ended: the screen's one drawn object, the stubs flat on the desk.
+// Ended from the claim records, 50 stubs a page. The summary reads on a small glass set in the desk. Beside your stubs
+// (under them on a phone) everyone's latest receipts stand on the spike (components/spike.tsx, /api/tape): the screen's
+// one drawn object, with or without a wallet.
 import { useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { ClaimRecord, Row } from "../lib/api.ts";
 import { count, dateShort, lean, pct, price, usd, usdWhole } from "../lib/format.ts";
 import { btn, Stamp } from "../components/paper.tsx";
 import type { StampKind } from "../components/paper.tsx";
 import { Glass, Plate, Stage } from "../components/hardware.tsx";
+import { Spike, useTape } from "../components/spike.tsx";
 import { Trunc, useWalletData } from "../components/wallet.tsx";
 import { Link } from "../main.tsx";
 import "../desk.css";
@@ -89,24 +91,22 @@ function Group({ title, rows }: { title: string; rows: Stub[] }) {
   );
 }
 
-/** The ended receipts on the spike, drawn: as many slips as have ended, up to six, each laid on a little askew. */
-const LAY = [
-  [0, -2],
-  [3, 3],
-  [-2, -4],
-  [2, 2],
-  [-3, -1],
-  [1, 4],
-];
-function Spike({ n }: { n: number }) {
+/** Your stubs, and everyone's on the spike. */
+function Page({ children }: { children: ReactNode }) {
+  const tp = useTape();
+  const { owner } = useWalletData();
   return (
-    <span className="spike" aria-hidden="true">
-      <span className="spike__foot" />
-      <span className="spike__rod" />
-      {LAY.slice(0, Math.min(n, LAY.length)).map(([dx, r], i) => (
-        <span key={i} className="spike__slip" style={{ "--i": i, "--dx": `${dx}px`, "--r": `${r}deg` } as CSSProperties} />
-      ))}
-    </span>
+    <main>
+      <div className="pos">
+        <div className="pos__mine">{children}</div>
+        <section className="pos__all" aria-labelledby="all-h">
+          <h2 className="label" id="all-h">
+            Everyone, latest
+          </h2>
+          <Spike polled={tp} not={owner} />
+        </section>
+      </div>
+    </main>
   );
 }
 
@@ -114,35 +114,35 @@ export function Positions() {
   const { owner, data, openList } = useWalletData();
   if (owner === null) {
     return (
-      <main>
+      <Page>
         <p>Connect a wallet to see your positions.</p>
         <Stage>
           <Plate keycap={{ label: "Connect", lit: true, onClick: openList }} />
         </Stage>
-      </main>
+      </Page>
     );
   }
   if (data === null) {
     return (
-      <main>
+      <Page>
         <p className="ph">0 open, $00 in, up to $00.00 back</p>
-      </main>
+      </Page>
     );
   }
   if (data.open.length === 0 && data.ended.length === 0) {
     return (
-      <main>
+      <Page>
         <p>No positions yet. Make one from the sentence.</p>
         <Stage>
           <Plate keycap={{ label: "Make one", lit: true, href: "/app" }} />
         </Stage>
-      </main>
+      </Page>
     );
   }
   const stakes = data.open.reduce((a, r) => a + BigInt(r.stake), 0n);
   const back = data.open.reduce((a, r) => a + BigInt(r.net), 0n);
   return (
-    <main>
+    <Page>
       <div className="tally">
         <Glass className="tally__glass">
           <p className="text">
@@ -150,10 +150,9 @@ export function Positions() {
           </p>
           <p className="text-sm hw-dim">LEAN {lean(data.token.lean)}</p>
         </Glass>
-        <Spike n={data.ended.length} />
       </div>
       <Group title="Open" rows={data.open.map(openStub)} />
       <Group title="Ended (30 days)" rows={data.ended.map(endedStub)} />
-    </main>
+    </Page>
   );
 }

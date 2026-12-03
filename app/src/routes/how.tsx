@@ -3,8 +3,9 @@
 // desk below, where the list says they are.
 import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
-import { age, dateShort, lean, monthDay, pct, price, sol, timeUtc, usd, usdWhole } from "../lib/format.ts";
+import { age, dateShort, dayUtc, lean, monthDay, pct, price, sol, timeUtc, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
+import { PayoutBook } from "../components/book.tsx";
 import { Glass } from "../components/hardware.tsx";
 import { Trunc } from "../components/wallet.tsx";
 import "../desk.css";
@@ -97,6 +98,8 @@ export function How() {
         </li>
         <li>The numbers below, read from the chain and the house's own log through the Worker.</li>
       </ol>
+
+      {e !== null && m !== null && <PayoutBook exp={e} spot={m.spot.price} day={dayUtc(e.ts)} readAt={mk.fetchedAt} />}
 
       {H !== null && (
         <>

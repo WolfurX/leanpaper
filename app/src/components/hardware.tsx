@@ -85,13 +85,14 @@ export function Key(k: KeyProps) {
   );
 }
 
-/** A small body that holds one key and the mark, standing on the desk. */
-export function Plate(p: { className?: string; mark?: string; keycap: KeyProps }) {
+/** A small body that holds one key and the mark, standing on the desk; `also` sets a plain key under it. */
+export function Plate(p: { className?: string; mark?: string; keycap: KeyProps; also?: KeyProps }) {
   return (
     <div className={cx("hw-plate", p.className)}>
       <Body>
         <Nameplate mark={p.mark ?? "lean paper"} />
         <Key {...p.keycap} />
+        {p.also !== undefined && <Key {...p.also} plain />}
       </Body>
     </div>
   );

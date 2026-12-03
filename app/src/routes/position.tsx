@@ -1,7 +1,8 @@
 // The Position page (SPEC 7.5): the position is a receipt (components/receipt.tsx), at rest on the desk, with the chart
-// under it. A settled position still on chain has its claim as the key on a small plate under the receipt. A position
-// that was just opened arrives from the Bet screen's printer with the record its receipt was printed from, so the same
-// receipt is there at once.
+// under it. Under the receipt a small plate holds "Save receipt", a plain key that makes a PNG of the receipt as drawn
+// (lib/snap.ts) for the share sheet or a download, and above it the claim as the lit key while a settled position is
+// still on chain. A position that was just opened arrives from the Bet screen's printer with the record its receipt was
+// printed from, so the same receipt is there at once.
 import { useEffect, useRef, useState } from "react";
 import { crank, history as getHistory, market, position, useNow, usePoll } from "../lib/api.ts";
 import type { History, PositionResponse, Row } from "../lib/api.ts";
@@ -9,6 +10,7 @@ import { usd, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
 import { Plate, Stage } from "../components/hardware.tsx";
 import { claimOf, Receipt, subject } from "../components/receipt.tsx";
+import { receiptPng, shareOrSave } from "../lib/snap.ts";
 import { useAct, useWalletData } from "../components/wallet.tsx";
 
 /** What the Bet screen hands over with the route: the record its printer printed and the BTC price it showed. */
@@ -24,6 +26,8 @@ export function Position({ id }: { id: string }) {
   const [hist, setHist] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const cranked = useRef(false);
   // The hand-over belongs to the arrival, not to the address: it leaves the history entry once it is read, so a
   // reload or a walk back and forward reads the position afresh.
@@ -76,24 +80,39 @@ export function Position({ id }: { id: string }) {
     else setFailed(true);
   };
 
+  const save = async () => {
+    const el = document.querySelector<HTMLElement>("main .lp-receipt");
+    if (el === null) return;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await shareOrSave(await receiptPng(el), `lean-paper-${id.slice(0, 6)}.png`);
+    } catch {
+      setSaveFailed(true);
+    }
+    setSaving(false);
+  };
+  const saveKey = { label: "Save receipt", lit: false, held: saving, onClick: () => void save() };
+
   return (
     <main>
       <Receipt id={id} res={res} spot={mk.data?.spot.price ?? printed?.spot ?? null} params={mk.data?.params ?? null} now={now} />
-      {claim !== null && (
-        <>
-          {failed && (
-            <p className="text">
-              Couldn't claim this position. Nothing was sent.{" "}
-              <button type="button" className="link" onClick={() => void runClaim()}>
-                Try again
-              </button>
-            </p>
-          )}
-          <Stage>
-            <Plate keycap={{ label: claim, lit: true, held: busy, onClick: () => void runClaim() }} />
-          </Stage>
-        </>
+      {claim !== null && failed && (
+        <p className="text">
+          Couldn't claim this position. Nothing was sent.{" "}
+          <button type="button" className="link" onClick={() => void runClaim()}>
+            Try again
+          </button>
+        </p>
       )}
+      {saveFailed && <p className="text">Couldn't make the image of this receipt.</p>}
+      <Stage>
+        {claim !== null ? (
+          <Plate keycap={{ label: claim, lit: true, held: busy, onClick: () => void runClaim() }} also={saveKey} />
+        ) : (
+          <Plate keycap={{ ...saveKey, plain: true }} />
+        )}
+      </Stage>
       {strike !== null && side !== null && (
         <Chart history={hist} strike={BigInt(strike)} endTs={ts} side={side} pays={net === null ? null : `Pays ${usd(net)}`} lose={`Lose ${usdWhole(stake)}`} ends />
       )}

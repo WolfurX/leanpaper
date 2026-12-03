@@ -12,7 +12,9 @@ import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
 import { age, explorerAccount, lean, multiple, num, old, pct, price, timeUtc, usd, usdWhole } from "../lib/format.ts";
 import { Items, SourceLine } from "../components/paper.tsx";
 import { Glass, Plate } from "../components/hardware.tsx";
+import { PayoutBook } from "../components/book.tsx";
 import { Printer } from "../components/printer.tsx";
+import { Spike, useTape } from "../components/spike.tsx";
 import type { Light } from "../components/printer.tsx";
 import { useCue, useRolled } from "../components/sentence.tsx";
 import { Link } from "../main.tsx";
@@ -141,6 +143,8 @@ export function Landing() {
     if (latest !== null) setFar(latest);
   }, [latest]);
   const H: House | null = hs.data;
+  const tp = useTape();
+  const farExp = m === null || latest === null ? null : (m.expiries.find((e) => e.ts === latest) ?? null);
   const sel = m === null ? null : pick(m);
   const k1 = sel === null ? null : `${sel.exp.ts}|${sel.j}`;
   const ask = (k: string) => () => {
@@ -225,6 +229,8 @@ export function Landing() {
             <p className="act note text-sm">Test money on Solana devnet.</p>
           </div>
 
+          <Spike polled={tp} limit={3} more="/positions" className="tape--hero" />
+
           <figure className="papers" aria-label="The app: the sentence you sign">
             <Machine to={to} spot={spotS} readAt={spotAt} line={none} light={light} label={`Sign and put in ${stake}`}>
               <p className={`lp-sentence sentence${v === null || loading ? " lp-sentence--pending" : ""}`}>
@@ -244,6 +250,12 @@ export function Landing() {
             </Machine>
           </figure>
         </div>
+
+        <section className="tapesec wrap" aria-label="Everyone's latest positions">
+          <div className="in">
+            <Spike polled={tp} limit={3} more="/positions" />
+          </div>
+        </section>
 
         <Story data={story} loading={loading} none={none} />
 
@@ -326,7 +338,13 @@ export function Landing() {
           </h2>
           <div className="body">
             {v === null && <p className="text note">{none}</p>}
-            {v !== null && sel !== null && m !== null && <Reserve m={m} exp={sel.exp} date={v.date} readAt={mk.fetchedAt} />}
+            {v !== null && sel !== null && m !== null ? (
+              <Reserve m={m} exp={sel.exp} date={v.date} readAt={mk.fetchedAt}>
+                {farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dayFmt.format(when(Number(farExp.ts)))} readAt={mk.fetchedAt} sourced={false} />}
+              </Reserve>
+            ) : (
+              farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dayFmt.format(when(Number(farExp.ts)))} readAt={mk.fetchedAt} />
+            )}
             {m !== null && <Ledger m={m} H={H} />}
           </div>
         </section>
@@ -481,8 +499,11 @@ function Gauge({ head, value, share, left, right }: { head: string; value: strin
   );
 }
 
-/** The reserve, from the fields /api/market returns: the pool's reserved and free, and this date's exposure against its cap. */
-function Reserve({ m, exp, date, readAt }: { m: Market; exp: ExpiryRow; date: string; readAt: number }) {
+/**
+ * The reserve, from the fields /api/market returns: the pool's reserved and free, and this date's exposure against its
+ * cap; then the date's payout book (children), and the one source line of the read they all come from.
+ */
+function Reserve({ m, exp, date, readAt, children }: { m: Market; exp: ExpiryRow; date: string; readAt: number; children?: ReactNode }) {
   const now = useNow();
   const e = BigInt(m.pool.e);
   const share = e === 0n ? 0 : Number((BigInt(m.pool.r) * 10_000n) / e) / 100;
@@ -497,6 +518,7 @@ function Reserve({ m, exp, date, readAt }: { m: Market; exp: ExpiryRow; date: st
         left={`${pct(exp.utilisation_ppm, 1)} of the cap`}
         right={`Cap ${usd(m.caps.cap3)}`}
       />
+      {children}
       <SourceLine source="Read from the chain through /api/market" age={age(Math.max(0, now - readAt) / 1000)} />
     </figure>
   );

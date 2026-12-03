@@ -16,6 +16,7 @@ import { fitExpiry, loadCore, market } from "./routes/market.ts";
 import type { App } from "./routes/market.ts";
 import { positions } from "./routes/positions.ts";
 import { send } from "./routes/send.ts";
+import { tape } from "./routes/tape.ts";
 
 export const app = new Hono<App>();
 app.use("*", (c, next) => {
@@ -28,7 +29,7 @@ app.use("/api/*", async (c, next) => {
   if (!admit(client)) return reply({ error: "Too many requests. Try again in a minute." }, 429);
   await next();
 });
-for (const r of [market, build, send, crank, positions, house]) app.route("/", r);
+for (const r of [market, build, send, crank, positions, house, tape]) app.route("/", r);
 app.onError((err) => {
   console.error("onError", err);
   return reply({ error: "internal" }, 500);

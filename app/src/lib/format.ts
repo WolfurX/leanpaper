@@ -70,6 +70,7 @@ export function countdown(s: number): string {
 
 const at = (ts: Num) => new Date(Number(ts) * 1000);
 const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+const dayUtcFmt = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
 const monthDayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const dateTimeFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
@@ -79,6 +80,8 @@ const lower = (f: Intl.DateTimeFormat, ts: Num) =>
 
 /** `Fri, Oct 23` in the viewer's zone. */
 export const dateShort = (ts: Num): string => dayFmt.format(at(ts));
+/** `Fri, Oct 23` on the UTC calendar: the day of an 08:00 UTC settlement wherever the viewer is. */
+export const dayUtc = (ts: Num): string => dayUtcFmt.format(at(ts));
 /** `Oct 23`. */
 export const monthDay = (ts: Num): string => monthDayFmt.format(at(ts));
 /** `Oct 17, 11:04 am`. */

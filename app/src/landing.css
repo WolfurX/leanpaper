@@ -48,6 +48,15 @@ html.on-landing #root { display: block; height: auto; }
 }
 .landing .papers .lp-printer { overflow-x: visible; }
 
+/* The receipt spike (instruments.css): under the machine on a phone, the machine's foot on the rule that opens its
+   section; under the pitch beside the machine from 1200 px. One poll feeds both; the one not laid out is not shown. */
+.landing .tape--hero { display: none; }
+.landing .tapesec { padding-top: var(--space-12); }
+.landing .tapesec .in { display: grid; justify-items: center; padding-top: var(--space-8); border-top: 1px solid var(--lp-line); }
+@media (max-width: 1199.98px) {
+  .landing .tapesec + .story { padding-top: var(--space-8); }
+}
+
 /* The one entrance, once per load: headline, subtext, note, then the machine. Only `from` is keyed, so each rests on
    its own styles and shows in full if the animation never runs. */
 @media (prefers-reduced-motion: no-preference) {
@@ -217,8 +226,11 @@ html.on-landing #root { display: block; height: auto; }
   .landing { --pad: var(--space-12); }
   /* two columns: the pitch, and the printer standing on the rule */
   .landing .hero { grid-template-columns: minmax(0, 1fr) 528px; column-gap: var(--space-12); align-items: end; padding-top: calc(2 * var(--space-12)); }
-  .landing .pitch { align-self: center; }
-  .landing .papers { margin: 0 0 calc(-1 * var(--space-12)); }
+  .landing .hero { grid-template-rows: auto auto; }
+  .landing .pitch { grid-column: 1; grid-row: 1; align-self: end; }
+  .landing .papers { grid-column: 2; grid-row: 1 / span 2; margin: 0 0 calc(-1 * var(--space-12)); }
+  .landing .tape--hero { display: grid; grid-column: 1; grid-row: 2; align-self: start; margin-top: var(--space-4); }
+  .landing .tapesec { display: none; }
 }
 
 @media (hover: hover) and (pointer: fine) {

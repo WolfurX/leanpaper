@@ -1,0 +1,108 @@
+/* Two drawn objects of the site pass's factory (hardware.css), under the same lamp: the receipt spike (components/
+   spike.tsx), a steel rod on a graphite foot with paper stubs on it, and the house's payout book (components/book.tsx),
+   a chart lit behind a glass set in the desk. The stubs are paper and stay flat. This file names no colour. */
+
+/* ---- the spike: the rod stands in the middle of the column, from its point above the newest stub to the foot under
+        the oldest; each stub hangs on it by a hole punched at its top, a little askew. ---- */
+.tape { display: grid; gap: var(--space-3); width: 100%; max-width: 340px; margin: 0; }
+.tape__spike { position: relative; padding: 30px 0 24px; overflow-y: clip; overflow-x: visible; }
+.tape__rod {
+  position: absolute;
+  z-index: 0;
+  left: calc(50% - 2px);
+  top: 6px;
+  bottom: 16px;
+  width: 4px;
+  background-image: var(--brush), linear-gradient(90deg, var(--metal-shade) 0, var(--metal-hi) 35%, var(--metal) 62%, var(--metal-shade) 100%);
+  background-size: 4px 24px, 100% 100%;
+  background-blend-mode: overlay, normal;
+  clip-path: polygon(0 10px, 50% 0, 100% 10px, 100% 100%, 0 100%);
+}
+.tape__stubs { position: relative; z-index: 1; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.tape__item { transform: rotate(var(--r, 0deg)); transform-origin: 50% 10px; }
+.tape__stub { position: relative; }
+/* the hole the rod passes through: the steel seen through the paper, its torn lip a ring of shade */
+.tape__stub::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 3px);
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--metal-shade) 0, var(--metal-hi) 40%, var(--metal) 70%, var(--metal-shade) 100%);
+  box-shadow: 0 0 0 1px var(--slip-line), inset 0 1px 1px var(--sh-3);
+}
+.tape__stub.ph::before { opacity: .6; }
+.tape__stub .trunc { white-space: nowrap; }
+.tape__none { position: relative; z-index: 1; margin: 0; padding: var(--space-6) 0; color: var(--desk-muted); text-align: center; }
+/* the foot: a low puck of the body's plastic, its top face toward the lamp, its shade on the desk */
+.tape__foot {
+  position: absolute;
+  z-index: 0;
+  left: calc(50% - 36px);
+  bottom: 4px;
+  width: 72px;
+  height: 16px;
+  border-radius: 0 0 50% 50% / 0 0 8px 8px;
+  background-image: var(--grain), linear-gradient(180deg, var(--body) 0, color-mix(in srgb, var(--body) 66%, var(--body-shade)) 100%);
+  background-blend-mode: overlay, normal;
+  box-shadow: inset 0 -1px 0 var(--sh-3), 0 4px 7px var(--shadow);
+}
+.tape__foot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -7px;
+  height: 14px;
+  border-radius: 50%;
+  background-image: var(--grain), radial-gradient(60% 80% at 50% 70%, color-mix(in srgb, var(--body-hi) 93%, var(--light)), var(--body-hi) 60%, color-mix(in srgb, var(--body-hi) 74%, var(--body)) 100%);
+  background-blend-mode: overlay, normal;
+  box-shadow: 0 1px 0 var(--hi-3), inset 0 1px 0 var(--hi-2);
+}
+/* where the rod meets the foot: a collar of the same steel */
+.tape__foot::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  top: -5px;
+  width: 10px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(60% 70% at 40% 40%, var(--metal-hi), var(--metal) 60%, var(--metal-shade));
+}
+.tape__cap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); }
+.tape__more { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; text-underline-offset: .22em; touch-action: manipulation; }
+/* a stub a poll brought slides on from the top, once */
+@media (prefers-reduced-motion: no-preference) {
+  .tape__item.is-new { animation: tape-on 220ms var(--ease-out) backwards; }
+}
+@keyframes tape-on { from { transform: translateY(-100%) rotate(var(--r, 0deg)); } }
+
+/* ---- the payout book: a chart lit behind glass, the readout on the same glass, the slider in the desk under it ---- */
+.book { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
+.book figcaption { color: var(--desk-muted); }
+.book__glass { display: grid; gap: var(--space-3); padding: 12px 10px 12px; }
+.book__plot { position: relative; min-width: 0; }
+.book svg { display: block; overflow: visible; touch-action: manipulation; }
+.book text { font-family: var(--font-mono); font-size: 12px; font-weight: 500; font-variation-settings: "wdth" 100; fill: color-mix(in srgb, var(--glow) 62%, var(--glass)); text-shadow: none; }
+.book text.on { fill: var(--glow); }
+.book text.res { font-size: 15px; font-weight: 600; font-variation-settings: "wdth" 75; fill: var(--canary); }
+.book .bk-tag { fill: var(--glass); }
+.book .bk-grid { stroke: color-mix(in srgb, var(--glow) 9%, var(--glass)); }
+.book .bk-axis { stroke: color-mix(in srgb, var(--glow) 34%, var(--glass)); }
+.book .bk-now { stroke: color-mix(in srgb, var(--glow) 62%, var(--glass)); }
+.book .bk-bar { fill: color-mix(in srgb, var(--glow) 13%, var(--glass)); }
+.book .bk-bar.on { fill: color-mix(in srgb, var(--glow) 26%, var(--glass)); }
+.book .bk-step { fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-linejoin: miter; }
+.book .bk-level { stroke: var(--glow); }
+.book .bk-level.dash { stroke-dasharray: 5 4; }
+.book .bk-pick { fill: none; stroke: var(--glow); stroke-width: 2; }
+.book .bk-hatch { fill: none; stroke: var(--canary); stroke-width: 1; }
+.book .bk-brace { fill: none; stroke: var(--canary); stroke-width: 2; }
+.book .bk-hit { fill: var(--clear); cursor: pointer; }
+.book .bk-none { fill: var(--glow); font-size: 13px; font-weight: 400; font-variation-settings: "wdth" 85; }
+.book__read { margin: 0; color: var(--glow); text-wrap: pretty; }
+.book__read.ph { color: color-mix(in srgb, var(--glow) 62%, var(--glass)); }
+.book .hw-slider { margin-top: calc(-1 * var(--space-1)); }

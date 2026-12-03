@@ -394,6 +394,10 @@ market.get("/api/market", (c) =>
           f_win_ppm: e.fWinPpm,
           c_loss_ppm: e.cLossPpm,
           exposure: e.exposure,
+          // the house's payout book: gross micro-USDC owed if the print lands in interval i of the ladder (SPEC 2.1),
+          // and the stakes taken in
+          liab: e.liab,
+          premiums: e.premiums,
           utilisation_ppm: cp.cap3 === 0n ? 0n : (e.exposure * PPM) / cp.cap3,
         };
       });

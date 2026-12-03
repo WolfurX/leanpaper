@@ -25,6 +25,10 @@ export type ExpiryRow = {
   f_win_ppm: string;
   c_loss_ppm: string;
   exposure: string;
+  /** The house's payout book: gross micro-USDC owed if the print lands in interval i (65), and the stakes taken in;
+   *  absent from a Worker deployed before them. */
+  liab?: string[];
+  premiums?: string;
   utilisation_ppm: string;
 };
 export type Market = {
@@ -110,6 +114,21 @@ export type House = {
   program: { id: string; upgrade_authority: string | null; vault: { key: string; amount: string }; keys: Record<string, string> };
   token: { supply: string; staked: string; cap: string; h: string; l_star: string };
 };
+/** One receipt on the spike: an open or settled position from its account, or an ended one from its claim record. */
+export type TapeRow = {
+  position: string;
+  owner: string;
+  side: Side | null;
+  strike: string | null;
+  expiry_ts: string | null;
+  stake: string;
+  net: string;
+  mint: string | null;
+  state: "open" | "settling" | "won" | "lost" | "refunded";
+  ended: boolean;
+  at: string;
+};
+export type Tape = { source: string; read_at: number; age_s: number; rows: TapeRow[] };
 export type History = { ticks: number[]; close: number[]; source: string };
 export type BuildBody = { kind: string; owner: string; feePayer: "house" | "self"; args?: Record<string, string | number>; turnstileToken?: string };
 
@@ -127,6 +146,7 @@ export type Fixture = {
   positions?: PositionsResponse;
   house?: House;
   history?: History;
+  tape?: Tape;
   position?: Record<string, PositionResponse>;
   stake?: string;
   j?: number;
@@ -196,6 +216,7 @@ export const lineQuote = quote;
 export const positions = (owner: string) => from((f) => f.positions, () => get<PositionsResponse>(`/api/positions/${owner}`));
 export const position = (id: string) => from((f) => f.position?.[id], () => get<PositionResponse>(`/api/position/${id}`));
 export const house = () => from((f) => f.house, () => get<House>("/api/house"));
+export const tape = () => from((f) => f.tape, () => get<Tape>("/api/tape"));
 export const history = () => from((f) => f.history, () => get<History>("/api/history"));
 export const build = (body: BuildBody) => (fx === null ? post<BuildOk>("/api/build", body) : refused<BuildOk | Refusal>());
 export const send = (tx: string, turnstileToken?: string) =>

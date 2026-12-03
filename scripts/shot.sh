@@ -4,19 +4,23 @@
 # with their drawn objects, the sheets as trays and the landing's line carried into /app) through
 # bin/brave-shot against the dev server and its fixtures, then the bin/brave-eval measurements and the pre-flight
 # greps, each gate printed as `check | got | expected | ok`. Exits non-zero when any gate fails.
-# usage: sh scripts/shot.sh (OUT=dir writes the PNGs elsewhere than app/shots)
+# Since the features pass (2026-12-03): the receipt spike, the payout book (with a picked interval, its figures checked
+# against worker/test/book.py on the fixture's tickets) and the saved receipt PNG, viewed beside the receipt it was made
+# from.
+# usage: sh scripts/shot.sh (OUT=dir writes the PNGs elsewhere than app/shots; PORT=n serves the app on another port)
 set -u
 cd "$(dirname "$0")/.." || exit 1
 OUT=${OUT:-app/shots}
 mkdir -p "$OUT"
 B=/home/rizki/wiki/bin
-U=http://127.0.0.1:5199
+PORT=${PORT:-5199}
+U=http://127.0.0.1:$PORT
 # The fixture param, assembled from two parts so this file passes its own grep.
 D=data
 W=worst
 WORST="$D=$W"
 
-(cd app && exec node_modules/.bin/vite --port 5199 --strictPort --host 127.0.0.1 >/dev/null 2>&1) &
+(cd app && exec node_modules/.bin/vite --port "$PORT" --strictPort --host 127.0.0.1 >/dev/null 2>&1) &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null' EXIT
 trap 'exit 130' INT TERM
@@ -63,7 +67,14 @@ shot() { # name path width [eval] [wait]
   want=$((want + 1))
 }
 
+# Scroll the visible object into view; pick the last band of the book by a tap on its bar.
+BOOKVIEW='document.querySelector(".book").scrollIntoView({block:"center"})'
+BOOKPICK='(()=>{const h=document.querySelectorAll(".book .bk-hit");h[h.length-1].dispatchEvent(new MouseEvent("click",{bubbles:true}));document.querySelector(".book").scrollIntoView({block:"center"})})()'
+SPIKEVIEW='[...document.querySelectorAll(".tape")].find(e=>e.offsetParent!==null).scrollIntoView({block:"start"})'
+PLATEVIEW='document.querySelector(".hw-plate").scrollIntoView({block:"center"})'
 ids=$(python3 -I -c 'import json; print(" ".join(json.load(open("app/fixtures/live.json"))["position"]))')
+first=$(echo $ids | cut -d' ' -f1)
+claimable=$(python3 -I -c 'import json; print(next(k for k, v in json.load(open("app/fixtures/live.json"))["position"].items() if "position" in v and v["position"]["state"] == "won"))')
 wid=$(python3 -I -c 'import json; print(next(iter(json.load(open("app/fixtures/worst.json"))["position"])))')
 rm -f "$OUT"/*.png
 for w in 390 1280 320; do
@@ -80,7 +91,24 @@ for w in 390 1280 320; do
   # the landing's line (live fixture: the latest date, the Above strike nearest 30%) carried into the Bet screen
   shot bet-fromlanding "/app?$D=live&side=Above&k=8400000000000&d=2140243200" "$w"
   for s in right wrong; do sshot "$s" "$w"; done
-  for s in live empty-market unlisted loading; do lshot "landing-$s" "/?$D=$s" "$w"; hshot "landing-hero-$s" "/?$D=$s" "$w"; done
+  for s in live empty-market unlisted loading book-empty; do lshot "landing-$s" "/?$D=$s" "$w"; hshot "landing-hero-$s" "/?$D=$s" "$w"; done
+  # the payout book on the landing and on How, scrolled into view: as it opens, with its last band picked, and empty
+  shot book-landing "/?$D=live" "$w" "$BOOKVIEW" 2500
+  shot book-landing-picked "/?$D=live" "$w" "$BOOKPICK" 2500
+  shot book-landing-empty "/?$D=book-empty" "$w" "$BOOKVIEW" 2500
+  shot book-how-picked "/how?$D=live" "$w" "$BOOKPICK" 2500
+  shot book-how-worst "/how?$WORST" "$w" "$BOOKVIEW" 2500
+  # the receipt spike: on the landing (the hero at 1280, under the machine below that), and on Positions, scrolled to it
+  shot spike-landing "/?$D=live" "$w" "$SPIKEVIEW" 2500
+  shot spike-positions "/positions?$D=live" "$w" "$SPIKEVIEW" 2500
+  shot spike-positions-worst "/positions?$WORST" "$w" "$SPIKEVIEW" 2500
+  shot spike-positions-nowallet "/positions?$D=nowallet" "$w" "$SPIKEVIEW" 2500
+  # the Position page's plate: Save receipt alone (an open position), and under the lit claim (a won one not yet claimed)
+  shot plate-save "/p/$first?$D=live" "$w" "$PLATEVIEW" 2500
+  shot plate-claim-save "/p/$claimable?$D=live" "$w" "$PLATEVIEW" 2500
+  # Positions with no wallet and with none yet: the plate's pool and the spike beside or under it
+  shot positions-nowallet-full "/positions?$D=nowallet" "$w" "" 2500
+  shot positions-empty-full "/positions?$D=empty" "$w" "" 2500
   shot how-live "/how?$D=live" "$w"
   shot how-worst "/how?$WORST" "$w"
   for id in $ids; do shot "position-$id" "/p/$id?$D=live" "$w"; done
@@ -99,6 +127,23 @@ shot sheet-strike "/app?$D=live" 1280 "$(click '[aria-label^=Strike]')"
 shot sheet-amount "/app?$D=live" 1280 "$(click '[aria-label^=Amount]')"
 shot sheet-wallet "/app?$D=live" 1280 "$(click '[aria-label=Wallet]')"
 shot sheet-date "/app?$D=live" 1280 "$(click '[aria-label^=Date]')"
+# Save receipt: the key on a fixture receipt makes the PNG (caught at URL.createObjectURL: headless Brave on Linux has no
+# share sheet, so it takes the download path), written here and shot beside the receipt it was drawn from.
+SAVE='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));let got=null;URL.createObjectURL=b=>{got=b;return "about:blank"};HTMLAnchorElement.prototype.click=function(){};[...document.querySelectorAll(".hw-key")].find(e=>e.textContent.includes("Save receipt")).click();for(let i=0;i<50&&got===null;i++)await w(100);if(got===null)return "none";const u=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(got)});const rc=document.querySelector(".lp-receipt").getBoundingClientRect();return Math.round(rc.width)+" "+Math.round(rc.height)+" "+u})()'
+SIDE='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));let got=null;URL.createObjectURL=b=>{got=b;return "about:blank"};HTMLAnchorElement.prototype.click=function(){};[...document.querySelectorAll(".hw-key")].find(e=>e.textContent.includes("Save receipt")).click();for(let i=0;i<50&&got===null;i++)await w(100);const u=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(got)});const im=new Image();im.src=u;await im.decode();const rc=document.querySelector(".lp-receipt").getBoundingClientRect();im.style.cssText="position:fixed;z-index:99;width:"+im.naturalWidth/2+"px;top:"+(rc.top-32)+"px;left:"+(rc.right+8)+"px";document.body.append(im)})()'
+for id in $ids; do
+  r=$(timeout 60 "$B/brave-eval" "$U/p/$id?$D=live" 390x1500 "$SAVE" 2500 2>/dev/null | tr -d '"')
+  set -- $r
+  printf '%s' "${3:-}" | sed 's/^data:image\/png;base64,//' | base64 -d > "$OUT/saved-receipt-$id.png" 2>/dev/null
+  want=$((want + 1))
+  dims=$(python3 -I -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print(*struct.unpack(">II", b[16:24]))' "$OUT/saved-receipt-$id.png" 2>/dev/null)
+  # 2x of the receipt, a 32 px margin each side, and the 20 px line of small type under it
+  ew=$(( (${1:-0} + 64) * 2 )); eh=$(( (${2:-0} + 64 + 20) * 2 ))
+  okw=$(python3 -I -c 'import sys; a=sys.argv[1].split(); print(int(len(a)==2 and abs(int(a[0])-int(sys.argv[2]))<=2 and abs(int(a[1])-int(sys.argv[3]))<=4))' "$dims" "$ew" "$eh" 2>/dev/null || echo 0)
+  gate "saved receipt PNG of $id: pixels (2x the receipt, margin, small type)" "${dims:-none}" "$ew $eh" "$okw"
+  timeout 60 "$B/brave-shot" "$U/p/$id?$D=live" "$OUT/saved-side-by-side-$id.png" 1400x1500 4500 "--eval=$SIDE" >/dev/null 2>&1
+  want=$((want + 1))
+done
 got=$(ls "$OUT"/*.png 2>/dev/null | wc -l | tr -d ' ')
 gate "PNGs written to $OUT" "$got" "$want" "$([ "$got" -eq "$want" ] && echo 1 || echo 0)"
 
@@ -123,7 +168,6 @@ for size in 320x780 390x844 1280x800; do
 done
 
 TAP='(()=>{const bad=[...document.querySelectorAll("button,a[href]")].filter(e=>e.getClientRects().length>0).filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44}).map(e=>(e.getAttribute("aria-label")||e.textContent).trim().slice(0,24));return bad.length+" "+bad.join("|")})()'
-first=$(echo $ids | cut -d' ' -f1)
 for p in /app /positions "/p/$first" /stake /how; do
   r=$(ev "$p?$D=live" 390x844 "$TAP")
   gate "targets under 44x44 at 390 on $p" "$r" "0" "$([ "${r%% *}" = 0 ] && echo 1 || echo 0)"
@@ -172,7 +216,7 @@ fi
 
 # The landing: no sideways scroll at 320, 390 and 1280 in each fixture, and its tap targets, in each fixture.
 LFIT='(async()=>{await new Promise(r=>setTimeout(r,800));const d=document.documentElement;return (d.scrollWidth-innerWidth)+" "+d.scrollWidth+" "+innerWidth})()'
-for fx in live empty-market unlisted loading; do
+for fx in live empty-market unlisted loading book-empty; do
   for size in 320x780 390x844 1280x800; do
     r=$(ev "/?$D=$fx" "$size" "$LFIT" 2500)
     set -- $r
@@ -185,7 +229,7 @@ done
 # has scrolled away (its bottom less the pitch's bottom fits the screen), at 1280 the machine to the right of the pitch;
 # at every width the machine's foot on the rule that opens the next section, and the hero as tall loading as ready
 # (the layout is reserved) and the glass as tall with the state line as without. The plate's key a full target.
-HERO='(async()=>{await new Promise(r=>setTimeout(r,800));const q=s=>document.querySelector(s).getBoundingClientRect();const k=q(".papers .lp-printer__key"),p=q(".pitch"),m=q(".papers .lp-printer__rig"),l=q(".story .in"),g=q(".papers .lp-printer__glass"),f=q(".papers");return [Math.round(k.height),Math.round(k.bottom-p.bottom),innerHeight,Math.round(m.left-p.right),Math.round(Math.abs(m.bottom-l.top)),Math.round(f.height),g.height,Math.round(q(".lp-plate .hw-key").height)].join(" ")})()'
+HERO='(async()=>{await new Promise(r=>setTimeout(r,800));const q=s=>document.querySelector(s).getBoundingClientRect();const k=q(".papers .lp-printer__key"),p=q(".pitch"),m=q(".papers .lp-printer__rig"),l=[...document.querySelectorAll(".tapesec .in,.story .in")].find(e=>e.offsetParent!==null).getBoundingClientRect(),g=q(".papers .lp-printer__glass"),f=q(".papers");return [Math.round(k.height),Math.round(k.bottom-p.bottom),innerHeight,Math.round(m.left-p.right),Math.round(Math.abs(m.bottom-l.top)),Math.round(f.height),g.height,Math.round(q(".lp-plate .hw-key").height)].join(" ")})()'
 for size in 320x780 390x844 1280x800; do
   w=${size%x*}
   r=$(ev "/?$D=live" "$size" "$HERO" 2500); set -- $r
@@ -234,6 +278,56 @@ for size in 320x780 390x844 1280x800; do
   done
   gate "landing chart at ${size%x*}: right|wrong (labels, min font px, overlaps)" "$r" ">= 12 px, 0 overlaps" "$ok"
 done
+# The payout book: its text is 12 px or more, inside the chart, and no two of its labels overlap, as it opens and with each band picked, on
+# the landing and on How, live and worst, at each width.
+BCHART='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const m=()=>{const t=[...document.querySelectorAll(".book svg text")];const fs=Math.min(...t.map(e=>parseFloat(getComputedStyle(e).fontSize)));const b=t.map(e=>e.getBoundingClientRect());const s=document.querySelector(".book svg").getBoundingClientRect();let o=b.filter(r=>r.left<s.left-.5||r.right>s.right+.5).length;for(let a=0;a<b.length;a++)for(let c=a+1;c<b.length;c++){const x=b[a],y=b[c];if(x.left<y.right-.5&&y.left<x.right-.5&&x.top<y.bottom-.5&&y.top<x.bottom-.5)o++}return [t.length,fs,o]};let worst=m();const n=document.querySelectorAll(".book .bk-hit").length;for(let i=0;i<n;i++){document.querySelectorAll(".book .bk-hit")[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));await w(60);const r=m();if(r[2]>worst[2]||r[1]<worst[1])worst=r}return worst.join(" ")+" "+n})()'
+for page in "/?$D=live" "/how?$D=live" "/how?$WORST" "/?$D=book-empty"; do
+  for size in 320x780 390x844 1280x800; do
+    r=$(ev "$page" "$size" "$BCHART" 2500)
+    set -- $r
+    gate "payout book $page at ${size%x*} (labels, min font px, overlaps, bands)" "$r" ">= 12 px, 0 overlaps" "$([ "$(ge "${2:-0}" 12)" = 1 ] && [ "${3:-1}" = 0 ] && echo 1 || echo 0)"
+  done
+done
+# The book's figures, read off the page, against the same figures computed in Python from the fixture's liab, premiums
+# and exposure (the band bounds from base + j x step, money rounded half up to the cent, the worst case the largest
+# liab), plus the relation of the worst case to exposure + premiums within the carve.
+BEXP='import json,sys
+f=json.load(open(sys.argv[1])); ts=sys.argv[2]
+e=[x for x in f["market"]["expiries"] if x["ts"]==ts][0]
+L=[int(v) for v in e["liab"]]; P=int(e["premiums"]); X=int(e["exposure"]); b=int(e["base"]); s=int(e["step"]); c=int(e["c_loss_ppm"])
+def usd(m):
+    k=(m+5000)//10000; return "$%s.%02d" % (format(k//100,","), k%100)
+def price(p):
+    k=(p+500000)//1000000; return "$"+format(k//100,",") if k%100==0 else "$%s.%02d" % (format(k//100,","), k%100)
+bands=[]
+for i,v in enumerate(L):
+    if bands and bands[-1][2]==v: bands[-1][1]=i
+    else: bands.append([i,i,v])
+def said(f0,t0,v):
+    lo=None if f0==0 else b+(f0-1)*s; hi=None if t0==64 else b+t0*s
+    w="below "+price(hi) if lo is None else ("at "+price(lo)+" or above" if hi is None else "from "+price(lo)+" to under "+price(hi))
+    return "If BTC settles %s, the house pays %s." % (w, usd(v))
+W=max(L); within=(0 <= X+P-W <= -(-c*P//10**6)) if X>0 else W<=P
+print(json.dumps({"worst":"Worst case "+usd(W),"stakes":"Stakes taken in "+usd(P),"res":usd(X)+" reserved" if X>0 else None,"reads":[said(*x) for x in bands],"within":within}))'
+BREAD='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const tx=[...document.querySelectorAll(".book svg text")].map(e=>e.textContent);const reads=[];for(const h of document.querySelectorAll(".book .bk-hit")){h.dispatchEvent(new MouseEvent("click",{bubbles:true}));await w(60);reads.push(document.querySelector(".book__read").textContent)}return JSON.stringify({texts:tx,reads})})()'
+for pair in "/?$D=live live 2140243200" "/how?$D=live live 2139897600" "/how?$WORST worst 2139897600"; do
+  set -- $pair
+  page=$1 fx=$2 ts=$3
+  want_json=$(python3 -I -c "$BEXP" "app/fixtures/$fx.json" "$ts")
+  got_json=$(timeout 60 "$B/brave-eval" "$U$page" 390x844 "$BREAD" 2500 2>/dev/null)
+  r=$(python3 -I -c 'import json,sys
+w=json.loads(sys.argv[1]); g=json.loads(json.loads(sys.argv[2]))
+ok=w["within"] and w["worst"] in g["texts"] and w["stakes"] in g["texts"] and (w["res"] is None or w["res"] in g["texts"]) and g["reads"]==w["reads"]
+print(("ok" if ok else "MISMATCH")+" "+str(len(g["reads"]))+" bands, "+w["worst"]+(", "+w["res"] if w["res"] else "")+(", within the carve" if w["within"] else ", OUTSIDE the carve"))' "$want_json" "$got_json" 2>/dev/null || echo "MISMATCH unreadable")
+  gate "payout book figures on $page vs Python ($fx.json, expiry $ts)" "$r" "ok" "$(case "$r" in ok*) echo 1 ;; *) echo 0 ;; esac)"
+done
+# The spike: on the landing three stubs and See all, under the machine on a phone and under the pitch at 1280; on Positions
+# every row of the tape but the wallet's own; the stubs open their receipts.
+SP='(()=>{const t=[...document.querySelectorAll(".tape")].find(e=>e.offsetParent!==null);if(!t)return "none";const a=[...t.querySelectorAll(".tape__stub")];return a.length+" "+(t.querySelector(".tape__more")?"more":"nomore")+" "+a.every(e=>/^\/p\//.test(e.getAttribute("href")||""))})()'
+r=$(ev "/?$D=live" 390x844 "$SP" 2500); gate "spike on the landing at 390 (stubs, See all, links)" "$r" "3 more true" "$([ "$r" = "3 more true" ] && echo 1 || echo 0)"
+r=$(ev "/?$D=live" 1280x800 "$SP" 2500); gate "spike on the landing at 1280 (stubs, See all, links)" "$r" "3 more true" "$([ "$r" = "3 more true" ] && echo 1 || echo 0)"
+n=$(python3 -I -c 'import json; f=json.load(open("app/fixtures/live.json")); print(sum(1 for r in f["tape"]["rows"] if r["owner"]!=f["wallet"]["owner"]))')
+r=$(ev "/positions?$D=live" 390x844 "$SP" 2500); gate "spike on Positions at 390 (stubs, See all, links)" "$r" "$n nomore true" "$([ "$r" = "$n nomore true" ] && echo 1 || echo 0)"
 r=$(BRAVE_FLAGS=--force-prefers-reduced-motion timeout 60 "$B/brave-eval" "$U/?$D=live" 390x844 'matchMedia("(prefers-reduced-motion: reduce)").matches' 1500 2>/dev/null | tr -d '"')
 gate "landing shots run under reduced motion" "$r" "true" "$([ "$r" = true ] && echo 1 || echo 0)"
 
@@ -241,7 +335,7 @@ gate "landing shots run under reduced motion" "$r" "true" "$([ "$r" = true ] && 
 # selector) or a token (var(...)), then the ground it is read against, always a token: the darkest the cap gets under a
 # legend (lit --cap-low, plain --cap-plain-low, unlit --cap-off), the lightest of the glass (--glass-hi), the body's
 # plastic (--body) and the lightest of a tray's rim that text can sit on (the body 58% toward --body-hi).
-P='(pairs=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const tok=v=>{const s=document.createElement("span");s.style.color=v;document.body.append(s);const r=getComputedStyle(s).color;s.remove();return hex(r)};const col=q=>q.startsWith("var(")||q.startsWith("color-mix(")?tok(q):(e=>e===null?"none":hex(getComputedStyle(e).color))(document.querySelector(q));return pairs.map(([f,b])=>col(f)+","+col(b)).join(" ")})'
+P='(pairs=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const tok=v=>{const s=document.createElement("span");s.style.color=v;document.body.append(s);const r=getComputedStyle(s).color;s.remove();return hex(r)};const col=q=>q.startsWith("var(")||q.startsWith("color-mix(")?tok(q):(e=>e===null?"none":hex(e instanceof SVGElement?getComputedStyle(e).fill:getComputedStyle(e).color))(document.querySelector(q));return pairs.map(([f,b])=>col(f)+","+col(b)).join(" ")})'
 TRAY='color-mix(in srgb, var(--body) 58%, var(--body-hi))'
 objc() { # path "fg|bg|min;..." : one line per pair, the ratio, the minimum, the two colours and the text named
   path=$1; spec=$2
@@ -261,6 +355,9 @@ done <<EOF2
 $(objc "/stake?$D=live" ".card .hw-key:not(.hw-key--plain) .hw-legend|var(--cap-low)|4.5;.card__keys .hw-legend|var(--cap-plain-low)|4.5;var(--desk-muted)|var(--body)|3;.card__glass dt|var(--glass-hi)|4.5;.card__glass dd|var(--glass-hi)|4.5;.card__glass .hw-lit|var(--glass-hi)|4.5;.card__field > label|var(--body)|4.5")
 $(objc "/how?$D=live" ".board-glass dt|var(--glass-hi)|4.5;.board-glass dd|var(--glass-hi)|4.5;.board-glass .hw-dim|var(--glass-hi)|4.5;.lp-topbar__wallet .hw-legend|var(--cap-plain-low)|4.5")
 $(objc "/how?$D=nowallet" ".lp-topbar__wallet .hw-legend|var(--cap-plain-low)|4.5")
+$(objc "/how?$D=live" ".book__read|var(--glass-hi)|4.5;.book svg text.on|var(--glass-hi)|4.5;.book svg text.res|var(--glass-hi)|4.5;.book svg text:not(.on):not(.res)|var(--glass-hi)|4.5;.book figcaption|var(--desk)|4.5")
+$(objc "/positions?$D=live" ".pos__all .lp-stub__what|var(--slip)|4.5;.pos__all .lp-stub__sub|var(--slip)|4.5;.pos__all .lp-source|var(--desk)|4.5")
+$(objc "/p/$first?$D=live" ".hw-plate .hw-key--plain .hw-legend|var(--cap-plain-low)|4.5")
 $(objc "/positions?$D=live" ".tally__glass p:first-child|var(--glass-hi)|4.5;.tally__glass .hw-dim|var(--glass-hi)|4.5")
 $(objc "/app?$D=live" "var(--slip)|$TRAY|4.5;var(--desk-muted)|var(--body)|4.5;var(--canary)|var(--body)|3")
 EOF2
@@ -301,10 +398,10 @@ gate "grep middle dots and arrows in the printer files" "$r" 0 "$([ "$r" = 0 ] &
 r=$(awk '/@media \(hover: hover\)/ { inb = 1; d = 0 } { line = $0; o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); if (!inb && $0 ~ /:hover/) bad++; if (inb) { d += o - c; if (d <= 0 && (o > 0 || c > 0)) inb = 0 } } END { print bad + 0 }' app/src/printer.css)
 gate "printer.css :hover outside the hover query" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
 # The factory's parts and the screens built from them: no middle dot or arrow (Positions' arrow is SPEC 7.6's, its
-# own file is left out), every :hover inside the hover query.
-r=$(grep -nE -e "$DOT|$ARROWS" app/src/hardware.css app/src/desk.css app/src/styles.css app/src/components/hardware.tsx app/src/components/sheets.tsx app/src/components/wallet.tsx app/src/routes/stake.tsx app/src/routes/how.tsx app/src/main.tsx | wc -l | tr -d ' ')
+# own file is left out, and so is the spike's, whose stubs are Positions' stubs), every :hover inside the hover query.
+r=$(grep -nE -e "$DOT|$ARROWS" app/src/instruments.css app/src/components/book.tsx app/src/lib/book.ts app/src/lib/snap.ts app/src/hardware.css app/src/desk.css app/src/styles.css app/src/components/hardware.tsx app/src/components/sheets.tsx app/src/components/wallet.tsx app/src/routes/stake.tsx app/src/routes/how.tsx app/src/main.tsx | wc -l | tr -d ' ')
 gate "grep middle dots and arrows in the parts and the screens built from them" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
-for f in app/src/hardware.css app/src/desk.css app/src/styles.css; do
+for f in app/src/hardware.css app/src/desk.css app/src/styles.css app/src/instruments.css; do
   r=$(awk '/@media \(hover: hover\)/ { inb = 1; d = 0 } { line = $0; o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); if (!inb && $0 ~ /:hover/) bad++; if (inb) { d += o - c; if (d <= 0 && (o > 0 || c > 0)) inb = 0 } } END { print bad + 0 }' "$f")
   gate "$(basename "$f") :hover outside the hover query" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
 done
