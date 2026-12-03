@@ -1,6 +1,6 @@
 # Submission text (as entered on hackathons.solana.com, 2026-12-03)
 
-Track "Perps and Prediction Markets". The form has five steps: project info (name, short description up to 280 characters, full description in Markdown up to 5,000), links (GitHub, demo, pitch video, technical video), team and contact (seen by judges only), bounty tracks (none taken: the pm-AMM bounty is not our product), review. Edits are allowed until submissions close, 2026-12-08 21:00 UTC.
+Track "Perps and Prediction Markets". The form has five steps: project info (name, short description up to 280 characters, full description in Markdown up to 5,000), links (GitHub, demo, pitch video, technical video), team and contact (seen by judges only), bounty tracks (Helius ticked, nothing judged there; the pm-AMM bounty is not our product), review. Edits are allowed until submissions close, 2026-12-08 21:00 UTC.
 
 ## Project name
 
@@ -14,8 +14,8 @@ Say where BTC will be on a date, sign one sentence, get a printed receipt. A pre
 
 - GitHub: https://github.com/WolfurX/leanpaper
 - Demo: https://leanpaper.pages.dev
-- Pitch video: (link once hosted)
-- Technical video: (link once hosted)
+- Pitch video: https://leanpaper-video.leanpaper.workers.dev/pitch
+- Technical video: https://leanpaper-video.leanpaper.workers.dev/technical
 
 ## Full description (3951 characters)
 

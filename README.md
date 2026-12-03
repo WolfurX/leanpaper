@@ -7,6 +7,8 @@ A prediction market for one question: where will BTC be on a date?
 You pick a side, a price, a date and an amount, sign once, and a receipt prints. The receipt is your position. On the date, one Pyth price at 08:00 UTC decides it, and the house pays you without being asked.
 
 - Live demo: https://leanpaper.pages.dev (Solana devnet, test money, a faucet in the wallet menu)
+- Pitch video (2:23): https://leanpaper-video.leanpaper.workers.dev/pitch
+- Technical video (3:19): https://leanpaper-video.leanpaper.workers.dev/technical
 - Program on devnet: `FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn`
 
 ## Why it is different
