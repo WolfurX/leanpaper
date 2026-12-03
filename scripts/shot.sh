@@ -7,6 +7,10 @@
 # Since the features pass (2026-12-03): the receipt spike, the payout book (with a picked interval, its figures checked
 # against worker/test/book.py on the fixture's tickets) and the saved receipt PNG, viewed beside the receipt it was made
 # from.
+# Since the UX fixes (2026-12-03, brief design-system/TASK-ux-fixes.md): the date tray as a desk calendar (fixture
+# calendar.json, with 3x crops of a leaf beside the printer's paper and key), every focus ring whole inside the box that
+# cuts it, every tray closed by its key, Escape, a press outside and the browser's back with focus returned, the bar's
+# Predict key, the Position page's way back, and no paper over the monitor's glass while a receipt prints.
 # usage: sh scripts/shot.sh (OUT=dir writes the PNGs elsewhere than app/shots; PORT=n serves the app on another port)
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -119,6 +123,8 @@ for w in 390 1280 320; do
   BRAVE_FLAGS=--force-prefers-reduced-motion timeout 60 "$B/brave-shot" "$U/?$D=loading" "$OUT/monitor-story-loading-$w.png" "${w}x844" 2500 '--eval=document.querySelector(".story").scrollIntoView()' >/dev/null 2>&1
   want=$((want + 1))
   shot glass-position "/p/$first?$D=live" "$w" 'document.querySelector(".lp-chart").scrollIntoView({block:"center"})' 2500
+  # the date tray as a desk calendar: closed, priced, pricing and paused leaves, the chosen one under the canary band
+  shot sheet-calendar "/app?$D=calendar" "$w" 'document.querySelector("[aria-label^=Date]").click()' 2500
   for id in $ids; do shot "position-$id" "/p/$id?$D=live" "$w"; done
   shot worst-position "/p/$wid?$WORST" "$w"
 done
@@ -135,6 +141,15 @@ shot sheet-strike "/app?$D=live" 1280 "$(click '[aria-label^=Strike]')"
 shot sheet-amount "/app?$D=live" 1280 "$(click '[aria-label^=Amount]')"
 shot sheet-wallet "/app?$D=live" 1280 "$(click '[aria-label=Wallet]')"
 shot sheet-date "/app?$D=live" 1280 "$(click '[aria-label^=Date]')"
+# The calendar's chosen leaf at 3x beside the printer's paper and key at 3x, each drawn at that scale (a transform about
+# the point, moved to the middle of the screen), set side by side.
+ZOOM='(z=>{const f=(el,x,y)=>{el.style.transition="none";const b=el.getBoundingClientRect();el.style.transformOrigin=(x-b.left)+"px "+(y-b.top)+"px";el.style.transform="translate("+(innerWidth/2-x)+"px,"+(innerHeight/2-y)+"px) scale(3)"};if(z==="leaf"){const l=document.querySelector(".lp-cal__leaf[aria-checked=true]").getBoundingClientRect();f(document.querySelector("dialog[open]"),l.left+l.width/2,l.top+l.height/2)}else{const k=document.querySelector(".lp-printer__key").getBoundingClientRect(),t=document.querySelector(".lp-printer__slot").getBoundingClientRect();f(document.querySelector(".lp-printer"),k.left+70,(t.top+k.top)/2)}})'
+CROPS=$(mktemp -d)
+timeout 60 "$B/brave-shot" "$U/app?$D=calendar" "$CROPS/leaf.png" 390x844 2500 "--eval=document.querySelector(\"[aria-label^=Date]\").click();new Promise(r=>setTimeout(r,700)).then(()=>$ZOOM(\"leaf\"))" >/dev/null 2>&1
+timeout 60 "$B/brave-shot" "$U/app?$D=calendar" "$CROPS/printer.png" 390x844 2500 "--eval=$ZOOM(\"printer\")" >/dev/null 2>&1
+magick "$CROPS/leaf.png" "$CROPS/printer.png" +append "$OUT/calendar-leaf-printer-3x.png" 2>/dev/null
+rm -rf "$CROPS"
+want=$((want + 1))
 # Save receipt: the key on a fixture receipt makes the PNG (caught at URL.createObjectURL: headless Brave on Linux has no
 # share sheet, so it takes the download path), written here and shot beside the receipt it was drawn from.
 SAVE='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));let got=null;URL.createObjectURL=b=>{got=b;return "about:blank"};HTMLAnchorElement.prototype.click=function(){};[...document.querySelectorAll(".hw-key")].find(e=>e.textContent.includes("Save receipt")).click();for(let i=0;i<50&&got===null;i++)await w(100);if(got===null)return "none";const u=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(got)});const rc=document.querySelector(".lp-receipt").getBoundingClientRect();return Math.round(rc.width)+" "+Math.round(rc.height)+" "+u})()'
@@ -314,8 +329,8 @@ for size in 320x780 390x844 1280x800; do
   w=${size%x*}
   hh=56; [ "$w" -lt 480 ] && hh=100
   stk=stake; [ "$w" -lt 380 ] && stk=nostake
-  for pg in positions stake how; do
-    case $pg in positions) want_c=Positions ;; stake) want_c=Stake ;; *) want_c=How ;; esac
+  for pg in app positions stake how; do
+    case $pg in app) want_c=Predict ;; positions) want_c=Positions ;; stake) want_c=Stake ;; *) want_c=How ;; esac
     r=$(ev "/$pg?$D=live" "$size" "$BAR" 2500)
     exp="$hh $want_c 1 $stk 0"
     gate "bar on /$pg at $w (height, current, keys down, Stake, lit)" "$r" "$exp" "$([ "$r" = "$exp" ] && echo 1 || echo 0)"
@@ -429,6 +444,84 @@ q=${lpath#/app?}
 r=$(ev "/app?$D=live&$q" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,600));return document.querySelector("[aria-label^=Strike]").textContent+" "+document.querySelector(".lp-printer .lp-mark").textContent+" "+(/[?&](side|k|d)=/.test(location.search)?"kept":"dropped")})()' 2500)
 set -- $r
 gate "Bet screen from the landing's line: strike, payout, address" "$*" "$lk $lget dropped" "$([ "${1:-}" = "$lk" ] && [ "${2:-}" = "$lget" ] && [ "${3:-}" = dropped ] && echo 1 || echo 0)"
+
+# ---- the UX fixes (2026-12-03) ----
+# Focus rings. A headless run has no keyboard, so :focus-visible never matches: each of its rules is copied in place under
+# a probe class, which is set on each control while it is measured. Every input, select, textarea, button, link and
+# tabindex control (in the open tray, or on the page), focused and scrolled to as focus scrolls it, has a ring (outline
+# not none) whose box (the control's box grown by outline-offset plus outline-width) lies inside the nearest ancestor
+# that cuts what lies past it (overflow other than visible on that axis, a clip-path inset, a mask), at its padding box.
+RING='(async(q)=>{const w=t=>new Promise(r=>setTimeout(r,t));const walk=p=>{const rs=p.cssRules;for(let i=rs.length-1;i>=0;i--){const r=rs[i];if(r.selectorText&&r.selectorText.includes(":focus-visible"))p.insertRule(r.cssText.replaceAll(":focus-visible",".__ring"),i+1);else if(r.cssRules)walk(r)}};for(const sh of document.styleSheets){try{walk(sh)}catch(e){}}if(q){document.querySelector(q).click();await w(700)}const root=q?document.querySelector("dialog[open]"):document;if(!root)return "notray";const els=[...root.querySelectorAll("input,select,textarea,button,a[href],[tabindex]")].filter(e=>e.getClientRects().length>0&&!e.disabled&&getComputedStyle(e).visibility!=="hidden"&&!e.closest("[inert]"));const bad=[];let n=0;for(const e of els){e.focus();if(document.activeElement!==e)continue;await w(40);n++;e.classList.add("__ring");const s=getComputedStyle(e);const none=s.outlineStyle==="none"||parseFloat(s.outlineWidth)===0;const o=parseFloat(s.outlineOffset)+parseFloat(s.outlineWidth);e.classList.remove("__ring");const name=(e.getAttribute("aria-label")||e.textContent||e.id||e.tagName).trim().slice(0,16).replace(/\s+/g,"_");if(none){bad.push("noring:"+name);continue}const r=e.getBoundingClientRect();const g={l:r.left-o,r:r.right+o,t:r.top-o,b:r.bottom+o};for(let a=e.parentElement;a&&a!==document.documentElement;a=a.parentElement){const as=getComputedStyle(a);const cx=as.overflowX!=="visible",cy=as.overflowY!=="visible",cp=as.clipPath!=="none",mk=!!as.maskImage&&as.maskImage!=="none";if(!cx&&!cy&&!cp&&!mk)continue;const ar=a.getBoundingClientRect();let b={l:ar.left+a.clientLeft,t:ar.top+a.clientTop,r:ar.left+a.clientLeft+a.clientWidth,b:ar.top+a.clientTop+a.clientHeight},ix=cx,iy=cy;if(cp||mk){b={l:ar.left,t:ar.top,r:ar.right,b:ar.bottom};ix=iy=true;const m=as.clipPath.match(/^inset\(([^)]*)\)/);if(m){const v=m[1].split(/\s+/).map(parseFloat);b={t:ar.top+v[0],r:ar.right-(v[1]??v[0]),b:ar.bottom-(v[2]??v[0]),l:ar.left+(v[3]??v[1]??v[0])}}}if((ix&&(g.l<b.l-.5||g.r>b.r+.5))||(iy&&(g.t<b.t-.5||g.b>b.b+.5)))bad.push(name+"@"+String(a.className||a.tagName).split(" ")[0]);break}}return n+" "+bad.length+(bad.length?" "+bad.join("|"):"")})'
+for size in 320x844 390x844 1280x800; do
+  w=${size%x*}
+  for c in Strike Date Amount Confirm Info Wallet Connect; do
+    case $c in Confirm) sel=.lp-printer__key fx=live ;; Info) sel='[aria-label^=How]' fx=live ;; Wallet) sel='[aria-label=Wallet]' fx=live ;; Connect) sel=.lp-printer__key fx=nowallet ;; Date) sel='[aria-label^=Date]' fx=calendar ;; *) sel="[aria-label^=$c]" fx=live ;; esac
+    r=$(ev "/app?$D=$fx" "$size" "$RING(\"$sel\")" 2500); set -- $r
+    gate "focus rings whole in the $c tray at $w (controls, cut or missing)" "$r" "n 0" "$([ "${1:-0}" -gt 0 ] 2>/dev/null && [ "${2:-1}" = 0 ] && echo 1 || echo 0)"
+  done
+  for p in "/app?$D=live" "/positions?$D=live" "/p/$first?$D=live" "/stake?$D=live" "/how?$D=live" "/how?$WORST" "/?$D=live"; do
+    r=$(ev "$p" "$size" "$RING(\"\")" 2500); set -- $r
+    gate "focus rings whole on ${p%%\?*} (${p#*\?}) at $w (controls, cut or missing)" "$r" "n 0" "$([ "${1:-0}" -gt 0 ] 2>/dev/null && [ "${2:-1}" = 0 ] && echo 1 || echo 0)"
+  done
+done
+# Every tray closes by its key, by Escape (requestClose: the path the Escape key takes), by a press outside and by the
+# browser's back, and after each the tray is shut, focus is on the control that opened it, the tray's history entry is
+# gone and the page is still /app; the history grows by one entry at most however many trays open and close.
+CLOSE='(async(qs)=>{const w=t=>new Promise(r=>setTimeout(r,t));const out=[];const len0=history.length;for(const q of qs)for(const how of ["key","escape","outside","back"]){const o=document.querySelector(q);if(!o){out.push(q+":missing");continue}o.focus();o.click();await w(500);const d=document.querySelector("dialog[open]");if(!d){out.push(how+":noopen");continue}const pushed=history.state!==null&&history.state.lpTray===true;if(how==="key")d.querySelector(".sheet-head .hw-key").click();if(how==="escape")d.requestClose();if(how==="outside")d.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:2,clientY:2}));if(how==="back")history.back();await w(600);const ok=document.querySelector("dialog[open]")===null&&document.activeElement===o&&!(history.state&&history.state.lpTray)&&pushed&&location.pathname==="/app";if(!ok)out.push(how)}return out.length+" "+(history.length-len0)+(out.length?" "+out.join("|"):"")})'
+for pair in "live [aria-label^=Strike],[aria-label^=Date],[aria-label^=Amount],.lp-printer__key,[aria-label^=How],[aria-label=Wallet]" "nowallet .lp-printer__key"; do
+  set -- $pair
+  js=$(echo "$2" | python3 -I -c 'import sys,json; print(json.dumps(sys.stdin.read().strip().split(",")))')
+  r=$(ev "/app?$D=$1" 390x844 "$CLOSE($js)" 2500); set -- $r
+  gate "trays on /app ($pair): key, Escape, outside, back each close with focus back (failed, history growth)" "$r" "0 <= 1" "$([ "${1:-1}" = 0 ] && [ "$(le "${2:-9}" 1)" = 1 ] && echo 1 || echo 0)"
+done
+# The calendar (fixture calendar.json): eight leaves in the fixture's states (closed, priced, paused after its curve was
+# asked for, two pricing, priced, paused by the keeper, priced off the strike), no sideways scroll in the tray or the
+# page, every leaf a 44 px target, the chosen leaf's band canary, and the arrows: right, left, then down a row.
+CAL='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));document.querySelector("[aria-label^=Date]").click();await w(900);const d=document.querySelector("dialog[open]");const b=d.querySelector(".sheet-body");const L=[...d.querySelectorAll(".lp-cal__leaf")];const st=L.map(l=>({closed:"c",pricing:"w",priced:"p",paused:"x"})[l.dataset.state]).join("");const small=L.filter(l=>{const r=l.getBoundingClientRect();return r.width<44||r.height<44}).length;const cols=L.filter(l=>l.offsetTop===L[0].offsetTop).length;const on=L.findIndex(l=>l.getAttribute("aria-checked")==="true");L[on].focus();const key=k=>{document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:k,bubbles:true}));return L.indexOf(document.activeElement)};const r1=key("ArrowRight"),r2=key("ArrowLeft"),r3=key("ArrowDown");const c=document.createElement("canvas").getContext("2d");c.fillStyle=getComputedStyle(L[on].querySelector(".lp-cal__band")).backgroundColor;const can=getComputedStyle(document.documentElement).getPropertyValue("--canary").trim().toLowerCase();return [L.length,st,b.scrollWidth-b.clientWidth,document.documentElement.scrollWidth-innerWidth,small,cols,on,r1,r2,r3,c.fillStyle===can?"canary":c.fillStyle].join(" ")})()'
+for size in 320x844 390x844 1280x800; do
+  r=$(ev "/app?$D=calendar" "$size" "$CAL" 2500); set -- $r
+  down=$(( ${7:-0} + ${6:-0} )); [ "$down" -ge "${1:-0}" ] && down=${7:-0}
+  exp="8 cpxwwpxp 0 0 0 ${6:-?} 1 2 1 $down canary"
+  gate "calendar at ${size%x*} (leaves, states, tray and page sideways scroll, small, columns, chosen, right, left, down, band)" "$r" "$exp" "$([ "$r" = "$exp" ] && echo 1 || echo 0)"
+  case ${size%x*} in 1280) gate "calendar at 1280: one row" "${6:-none}" "8" "$([ "${6:-0}" = 8 ] && echo 1 || echo 0)" ;; *) gate "calendar at ${size%x*}: four to a row" "${6:-none}" "4" "$([ "${6:-0}" = 4 ] && echo 1 || echo 0)" ;; esac
+done
+r=$(ev "/app?$D=live" 390x844 "$STAP(\"[aria-label^=Date]\")" 2500)
+gate "targets under 44x44 at 390 in the Date sheet" "$r" "0" "$([ "${r%% *}" = 0 ] && echo 1 || echo 0)"
+# Contrast on the calendar's paper, colours as the page paints them: the band's ink on the band (grey and the chosen
+# canary), the day, the month and a closed leaf's line on the paper; and the tray's Close key legend on its cap.
+CALC='(async()=>{document.querySelector("[aria-label^=Date]").click();await new Promise(r=>setTimeout(r,900));const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const tok=v=>{const s=document.createElement("span");s.style.color=v;document.body.append(s);const r=getComputedStyle(s).color;s.remove();return hex(r)};const d=document.querySelector("dialog[open]");const fg=q=>hex(getComputedStyle(d.querySelector(q)).color);const bg=q=>hex(getComputedStyle(d.querySelector(q)).backgroundColor);return [fg(".lp-cal__leaf:not([aria-checked=true]) .lp-cal__band"),tok("var(--slip-line)"),fg(".lp-cal__leaf[aria-checked=true] .lp-cal__band"),tok("var(--canary)"),fg(".lp-cal__leaf[aria-checked=true] .lp-cal__day"),tok("var(--slip)"),fg(".lp-cal__leaf[aria-checked=true] .lp-cal__month"),fg(".lp-cal__leaf:disabled .lp-cal__foot"),fg(".sheet-head .hw-legend"),tok("var(--cap-plain-low)")].join(" ")})()'
+r=$(ev "/app?$D=calendar" 390x844 "$CALC" 2500); set -- $r
+if [ $# -eq 10 ]; then
+  x=$(cr "$1" "$2"); gate "contrast calendar band $1 on $2" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$3" "$4"); gate "contrast calendar chosen band $3 on $4" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$5" "$6"); gate "contrast calendar day $5 on the paper $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$7" "$6"); gate "contrast calendar month $7 on the paper $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$8" "$6"); gate "contrast calendar closed leaf $8 on the paper $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+  x=$(cr "$9" "${10}"); gate "contrast tray Close legend $9 on ${10}" "$x" ">= 4.5" "$(ge "$x" 4.5)"
+else
+  gate "contrast probe on the calendar" "${r:-none}" "10 colours" 0
+fi
+# Movement without the browser's own back: on every app page the wordmark goes to the landing and the bar holds a key to
+# every page (Stake from 380 px of bar width, else in the wallet sheet), and the Position page has its key to Positions.
+NAVJ='(async()=>{await new Promise(r=>setTimeout(r,600));const h=document.querySelector("header.lp-topbar");const v=e=>e.getClientRects().length>0;const keys=[...h.querySelectorAll(".lp-topbar__nav a[href]")].filter(v).map(e=>e.getAttribute("href")).join(",");const back=[...document.querySelectorAll("main a.hw-key[href=\"/positions\"]")].filter(v).length;return [h.querySelector("a.lp-brand").getAttribute("href"),keys,back].join(" ")})()'
+for size in 320x780 390x844 1280x800; do
+  w=${size%x*}
+  ks=/app,/positions,/stake,/how; [ "$w" -lt 380 ] && ks=/app,/positions,/how
+  for p in /app /positions "/p/$first" /stake /how; do
+    bk=0; case $p in /p/*) bk=1 ;; esac
+    r=$(ev "$p?$D=live" "$size" "$NAVJ" 2500)
+    gate "ways on $p at $w (wordmark, bar keys, key to Positions in the page)" "$r" "/ $ks $bk" "$([ "$r" = "/ $ks $bk" ] && echo 1 || echo 0)"
+  done
+done
+# The print: at each frame the shots hold (feed advance 4 and 11 of 14, the torn rest), no paper (the slip ahead, the
+# receipt, the next slip's foot) lies over the monitor's glass, which has moved (transform only) with the slip ahead.
+PRINTJ='(async()=>{await new Promise(r=>setTimeout(r,900));const m=document.querySelector("main.bet > .lp-chart");const g=m.querySelector(".hw-monitor__glass").getBoundingClientRect();const ps=[...document.querySelectorAll(".lp-printer__form, .lp-printer__rcpt, .lp-printer__stub")].filter(e=>e.getClientRects().length>0);const hit=ps.filter(e=>{const r=e.getBoundingClientRect();return r.left<g.right&&g.left<r.right&&r.top<g.bottom&&g.top<r.bottom}).length;return ps.length+" "+hit+" "+(getComputedStyle(m).transform==="none"?"still":"moved")})()'
+for size in 320x844 390x844 1280x800; do
+  for f in print4 print11 printed; do
+    r=$(ev "/app?$D=$f" "$size" "$PRINTJ" 2500)
+    gate "print $f at ${size%x*}: paper over the monitor's glass (papers, over, monitor)" "$r" "3 0 moved" "$([ "$r" = "3 0 moved" ] && echo 1 || echo 0)"
+  done
+done
 
 # ---- pre-flight greps over the shipped sources ----
 EM=$(printf '\342\200\224')

@@ -136,6 +136,8 @@ export type BuildBody = { kind: string; owner: string; feePayer: "house" | "self
 export type Fixture = {
   base?: "live";
   loading?: boolean;
+  /** Dates whose curve is asked for (`/api/market?expiry=`) and never answers: the date tray's pricing leaves. */
+  hang?: string[];
   wallet?: { owner: string | null };
   spot?: Spot;
   market?: Market;
@@ -205,7 +207,9 @@ async function post<T>(path: string, body: unknown): Promise<T | Refusal> {
 
 export const spot = () => from((f) => f.spot, () => get<Spot>("/api/spot"));
 export const market = (expiry?: string) =>
-  from((f) => f.market, () => get<Market>(expiry === undefined ? "/api/market" : `/api/market?expiry=${expiry}`));
+  expiry !== undefined && fx?.hang?.includes(expiry) === true
+    ? never<Market>()
+    : from((f) => f.market, () => get<Market>(expiry === undefined ? "/api/market" : `/api/market?expiry=${expiry}`));
 type QuoteArgs = { expiry: string; side: Side; j: number; stake: string; tolPpm: number };
 const quoteUrl = (a: QuoteArgs) => `/api/quote?expiry=${a.expiry}&side=${a.side}&j=${a.j}&stake=${a.stake}&tol_ppm=${a.tolPpm}`;
 /** A fixture may hold a quote per named line, else per date, else one for every line. */

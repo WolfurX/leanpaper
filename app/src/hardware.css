@@ -416,9 +416,78 @@ input.hw-input, select.hw-input {
     linear-gradient(90deg, var(--clear) calc(50% - 1.5px), var(--sh-3) calc(50% - 1.5px), var(--sh-3) calc(50% - .5px), var(--hi-3) calc(50% - .5px), var(--hi-3) calc(50% + .5px), var(--clear) calc(50% + .5px)),
     linear-gradient(180deg, var(--body-hi) 0, var(--cap-plain-low) 100%); }
 
+/* ---- the desk calendar (the date tray): a leaf of paper per date, bound at its head by two steel rings through two
+        holes in its band. The leaves lie flat on the tray as paper does; the chosen one's band is the canary, the mark
+        the system gives the chosen row of a list. A leaf four to a row on a phone, eight to a row on a wide tray. ---- */
+.lp-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: var(--space-3) var(--space-2); }
+.lp-cal__leaf {
+  --ring-x: 24%;
+  position: relative;
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.lp-cal__leaf .lp-cal__paper {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  max-width: none;
+  padding: 0 0 calc(var(--space-2) + var(--lp-depth));
+  background-image: var(--fibre);
+  background-blend-mode: multiply;
+}
+/* the band: printed across the leaf's head, the two holes punched in it */
+.lp-cal__band {
+  justify-self: stretch;
+  padding: calc(var(--lp-depth) + 9px) 2px 3px;
+  background:
+    radial-gradient(circle at calc(var(--ring-x) + 2.5px) calc(var(--lp-depth) + 4px), var(--well) 0 2.5px, var(--clear) 3px),
+    radial-gradient(circle at calc(100% - var(--ring-x) - 2.5px) calc(var(--lp-depth) + 4px), var(--well) 0 2.5px, var(--clear) 3px),
+    var(--b, var(--slip-line));
+  color: var(--ink);
+}
+.lp-cal__leaf[aria-checked="true"] .lp-cal__band { --b: var(--canary); font-weight: 700; }
+.lp-cal__day { margin-top: var(--space-1); }
+.lp-cal__month { color: var(--lp-muted); }
+.lp-cal__rule { justify-self: stretch; height: 0; margin: 6px 6px; border-top: 1px dashed var(--lp-edge); }
+.lp-cal__foot { display: grid; justify-items: center; padding: 0 3px; text-wrap: balance; }
+.lp-cal__from { color: var(--lp-muted); }
+.lp-cal__leaf:disabled { cursor: default; }
+.lp-cal__leaf:disabled .lp-cal__paper { color: var(--lp-muted); }
+.lp-cal__leaf:not(:disabled):not([aria-checked="true"]):active .lp-cal__band { --b: color-mix(in srgb, var(--canary) 45%, var(--slip-line)); }
+/* the rings: steel wire seen from the front, lit down its middle, each from over the head into its hole, whose far
+   half shows under the wire's end */
+.lp-cal__leaf::before, .lp-cal__leaf::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  width: 5px;
+  height: calc(5px + var(--lp-depth) + 4px);
+  border-radius: 3px 3px 2px 2px;
+  background: linear-gradient(90deg, var(--metal-shade) 0, var(--metal-hi) 42%, var(--metal) 70%, var(--metal-shade) 100%);
+  box-shadow: 0 1px 1px var(--sh-3);
+  pointer-events: none;
+}
+.lp-cal__leaf::before { left: var(--ring-x); }
+.lp-cal__leaf::after { right: var(--ring-x); }
+
 /* ---- hover: a change of light, under a fine pointer only ---- */
 @media (hover: hover) and (pointer: fine) {
   .lp-blank.hw-field:hover { --f: var(--lp-line); }
+  .lp-cal__leaf:not(:disabled):not([aria-checked="true"]):hover .lp-cal__band { --b: color-mix(in srgb, var(--canary) 45%, var(--slip-line)); }
   .hw-key:not(:disabled):not(.is-unlit):not(.hw-key--plain):hover .hw-cap {
     background-image:
       radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),

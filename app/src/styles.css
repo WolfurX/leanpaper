@@ -179,8 +179,9 @@ main > * { width: 100%; max-width: var(--slip-max); flex-shrink: 0; }
    thing on the screen, its foot on the bottom inset. The monitor is as wide as the printer on a phone and wider than
    it on a wide screen; it takes the room that is left, from a floor up to a cap, and stands right behind the paper,
    which hides the middle of its chin. Its box is the screen's width and cuts the lamp's pool there, as the printer's
-   does. Under the floor the page scrolls. Paper that leaves the printer passes over the
-   monitor and is cut by this box's upper edge, under the top bar. */
+   does. Under the floor the page scrolls. While a receipt prints the monitor goes up with the slip ahead of it
+   (components/printer.tsx), so paper never lies over the glass; both are cut by this box's upper edge, under the top
+   bar. */
 main.bet { padding: var(--space-3) 0 0; gap: var(--space-3); }
 main.bet > .lp-chart {
   position: relative;
@@ -204,11 +205,11 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
 .group > h2 { color: var(--lp-muted); }
 .rows > h2 { margin-top: var(--space-2); }
 
-/* ---- TopBar: the bar (hardware.css), with the wordmark debossed in it, test money engraved, the links Positions,
-        Stake and How as small latching keys (the page you are on stays down), and the wallet key. Under 480px of its
-        own width it is two rows, wordmark and wallet then money and links; a wallet too long to sit beside the
-        wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's list (its LEAN row
-        links to Stake); How stays. ---- */
+/* ---- TopBar: the bar (hardware.css), with the wordmark debossed in it and test money engraved beside it, the page
+        keys Predict, Positions, Stake and How as small latching keys (the page you are on stays down), and the wallet
+        key. Under 480px of its own width it is two rows, wordmark, money and wallet then the page keys; a wallet too
+        long to sit beside the wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's
+        list (its LEAN row links to Stake) and test money is set in two short lines. ---- */
 .lp-topbar { container-type: inline-size; }
 .lp-topbar__in {
   display: flex;
@@ -230,17 +231,17 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
 }
 .lp-brand__word { font-size: 1.125rem; line-height: 1; white-space: nowrap; }
 .lp-brand:active { color: var(--engrave-quiet); }
-.lp-topbar__brand { margin-right: auto; }
-.lp-topbar__rest { display: flex; align-items: center; gap: 0 var(--space-5); }
-.lp-topbar__money { color: var(--engrave-quiet); text-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-1); white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.lp-topbar__money { margin-right: auto; color: var(--engrave-quiet); text-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-1); white-space: nowrap; user-select: none; -webkit-user-select: none; }
 .lp-topbar__nav { display: flex; align-items: center; gap: var(--space-1); }
-.lp-topbar__wallet { min-width: 0; max-width: 100%; margin-left: auto; }
+.lp-topbar__wallet { min-width: 0; max-width: 100%; }
 .lp-topbar__wallet .hw-legend { display: inline-flex; max-width: 100%; }
 @container (max-width: 479px) {
-  .lp-topbar__rest { order: 1; flex: 1 0 100%; justify-content: space-between; gap: 0 var(--space-2); }
+  .lp-topbar__in { gap: 0 var(--space-2); }
+  .lp-topbar__nav { order: 1; flex: 1 0 100%; }
 }
 @container (max-width: 379px) {
   .lp-topbar__stake { display: none; }
+  .lp-topbar__money { width: min-content; white-space: normal; }
 }
 
 /* ---- Slip: the paper surface. The one implementation of the serrated edge. ---- */
@@ -544,10 +545,16 @@ dialog.sheet[open] { display: flex; flex-direction: column; transform: none; }
 @starting-style { dialog.sheet[open] { transform: translateY(100%); } }
 dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
 .sheet-in { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; padding: var(--rim) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
-.sheet-in > h2 { margin-top: var(--space-4); text-wrap: balance; }
+/* the tray's head: the title, and the small plain key that puts the tray away */
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); }
+.sheet-head > h2 { min-width: 0; padding-top: 6px; text-wrap: balance; }
+.sheet-head > .hw-key { flex-shrink: 0; }
 /* Cloudflare's widget is a frame of its own: on a light scheme its box is clear while it loads, not a white slab */
 .turnstile { color-scheme: light; }
-.sheet-body { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; overflow: auto; overscroll-behavior: contain; }
+/* The body scrolls, so it cuts what lies past its box: it keeps the room of a focus ring (2px off, 2px wide) on every
+   side inside it, and below it the room of a text link's ring, which takes the link's 15px of touch padding, and gives
+   that room back outside, so what it holds stands where it would without it. */
+.sheet-body { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; margin: -4px -4px -20px; padding: 4px 4px 20px; overflow: auto; overscroll-behavior: contain; }
 .sheet-in > .hw-key { flex-shrink: 0; }
 .presets > .hw-key { flex: 1 1 3rem; }
 .presets > .hw-key .hw-cap { padding: 0; }
@@ -570,48 +577,6 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
   dialog.sheet[open] { opacity: 1; transform: translate(-50%, -50%); }
   @starting-style { dialog.sheet[open] { opacity: 0; transform: translate(-50%, -46%); } }
 }
-
-/* ---- Ladder: the house's list. In the date sheet a row is a date with its chance and what it pays ---- */
-.lp-ladder { display: grid; }
-.lp-ladder__head, .lp-ladder__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 5ch 7ch;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-3);
-}
-.lp-ladder__head { padding-bottom: var(--space-2); color: var(--lp-muted); }
-.lp-ladder__head > :not(:first-child), .lp-ladder__row > :not(:first-child) { text-align: right; }
-.lp-ladder__row {
-  position: relative;
-  width: 100%;
-  min-height: 44px;
-  margin: 0;
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
-  border: 0;
-  border-top: 1px solid var(--lp-line);
-  border-radius: 0;
-  background: none;
-  color: var(--lp-fg);
-  text-align: left;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: manipulation;
-}
-.lp-ladder__wide { grid-column: 2 / -1; }
-.lp-ladder__row:focus-visible { z-index: 1; }
-.lp-ladder__row:active { background: var(--lp-raise); }
-.lp-ladder__row:disabled { color: var(--lp-muted); cursor: default; }
-.lp-ladder__row[aria-checked="true"] {
-  border-top-color: var(--canary);
-  background: var(--canary);
-  color: var(--ink);
-  font-weight: 700;
-}
-.lp-ladder__row[aria-checked="true"] .sub { color: var(--ink); }
-.lp-ladder__row[aria-checked="true"] + .lp-ladder__row { border-top-color: var(--canary); }
 
 /* ---- PriceChart, lit behind a glass (hardware.css) as a market monitor shows it: the price as a lit line, the strike
         as the canary line, the zone that pays in lit hatching and the one that loses in dim dotting, the labels and
@@ -640,6 +605,8 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
 
 /* ---- focus: a 2px ring, 2px off, canary on the desk and ink on paper ---- */
 :focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 2px; }
+/* a control that focus scrolls into view stops short of the scroller's edge by more than its ring */
+:is(a, button, input, select, textarea, [tabindex]) { scroll-margin: 8px; }
 
 /* ---- hover is a colour change, under a fine pointer only ---- */
 @media (hover: hover) and (pointer: fine) {
@@ -651,7 +618,6 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
   .lp-slip .link:not(:disabled):hover { color: var(--lp-muted); }
   .lp-slip .link.info:not(:disabled):hover, .lp-receipt__sig-value:hover { color: var(--lp-fg); }
   a.lp-stub:hover .lp-stub__amount { background: var(--canary); }
-  .lp-ladder__row:not(:disabled):not([aria-checked="true"]):hover { background: var(--lp-raise); }
 }
 
 /* ---- the sheet does not travel under reduced motion ---- */

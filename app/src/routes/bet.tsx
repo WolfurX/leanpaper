@@ -5,7 +5,7 @@
 // printed from its own record (/api/position) and then routes to /p/:id, which is handed that record.
 import { useEffect, useRef, useState } from "react";
 import { fixtureNow, history as getHistory, market as getMarket, position as getPosition, quote as getQuote, useNow, usePoll } from "../lib/api.ts";
-import type { ExpiryRow, History, Market, PositionResponse, Side } from "../lib/api.ts";
+import type { ExpiryRow, History, Market, PositionResponse, Quote, Side } from "../lib/api.ts";
 import { age, dateShort, multiple, old, pct, price, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
 import { Printer } from "../components/printer.tsx";
@@ -41,6 +41,20 @@ function candidates(e: ExpiryRow, side: Side): number[] {
 const pSideOf = (pMid: string, side: Side) => (side === "Above" ? BigInt(pMid) : PPM - BigInt(pMid));
 const strikeOf = (e: ExpiryRow, j: number) => BigInt(e.base) + BigInt(j) * BigInt(e.step);
 const dist = (a: bigint, b: bigint) => (a > b ? a - b : b - a);
+// The date tray shows up to this many dates, one calendar leaf each.
+const LEAVES = 8;
+/** A date's quote with a fresh chance: the figures a leaf prints. */
+const priced = (q: Quote | null | undefined): boolean =>
+  q !== null && q !== undefined && q.p_mid !== undefined && q.net !== undefined && q.reason !== "CurveStale" && q.reason !== "OddsPaused";
+/** A quote with no fresh chance that a post of the date's curve may mend (the keeper's pause and opening paused it does not). */
+const unpriced = (q: Quote | null): boolean =>
+  !priced(q) && (q === null || q.reason === "CurveStale" || (q.p_mid === undefined && q.reason !== "OddsPaused" && q.reason !== "Paused"));
+/** How long the date tray waits on one date's curve before it asks for the next. */
+const ASK_MS = 20_000;
+/** Inside the cutoff before its settlement: closed to new positions. */
+const shut = (e: ExpiryRow, p: Market["params"], nowMs = Date.now()) => nowMs / 1000 > Number(e.ts) - Number(p.cutoff_s);
+/** A leaf of the date tray: the date's quote, and whether its curve has been asked for in this opening. */
+type Leaf = { q: Quote | null; asked: boolean };
 
 function closest(list: number[], score: (j: number) => bigint): number | null {
   let best: number | null = null;
@@ -102,9 +116,10 @@ export function Bet() {
   const [sheet, setSheet] = useState<null | "strike" | "date" | "amount" | "confirm" | "info">(null);
   const [step, setStep] = useState<ConfirmStep>("idle");
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [dateQuotes, setDateQuotes] = useState<Record<string, Awaited<ReturnType<typeof getQuote>>>>({});
+  const [leaves, setLeaves] = useState<Record<string, Leaf>>({});
   const [print, setPrint] = useState<{ id: string; res: PositionResponse } | null>(null);
   const [asked] = useState(askedLine);
+  const monitor = useRef<HTMLElement>(null);
   const dateRef = useRef(dateTs);
   dateRef.current = dateTs;
   const here = useRef(true);
@@ -217,20 +232,39 @@ export function Bet() {
     if (next !== undefined) pickDate(next.ts);
   }, [fresh, q]);
 
-  // One quote per date at the current strike while the date sheet is open.
+  // The date tray's leaves. When it opens, one quote per date at the current strike, all at once; then, one date at a
+  // time in date order, each open date whose quote has no fresh chance is asked for the way the screen asks for its
+  // own date (/api/market?expiry=, the request that has the keeper post that date's curve), once per opening, and
+  // quoted again. Its leaf shows as pricing until then.
+  const lineNow = useRef({ m, side, K, stake, tol });
+  lineNow.current = { m, side, K, stake, tol };
   useEffect(() => {
-    if (sheet !== "date" || m === null) return;
+    const { m: m0, side: s, K: k, stake: st, tol: t } = lineNow.current;
+    if (sheet !== "date" || m0 === null) return;
     let live = true;
-    setDateQuotes({});
-    for (const e of m.expiries.slice(0, 5)) {
-      const jj = K === null ? defaultJ(e, side) : jFor(e, side, K);
-      if (jj === null) continue;
-      getQuote({ expiry: e.ts, side, j: jj, stake: String(stake), tolPpm: tol }).then((x) => live && setDateQuotes((d) => ({ ...d, [e.ts]: x })), () => {});
-    }
+    const ask = (e: ExpiryRow) => {
+      const jj = k === null ? defaultJ(e, s) : jFor(e, s, k);
+      return jj === null ? Promise.resolve(null) : getQuote({ expiry: e.ts, side: s, j: jj, stake: String(st), tolPpm: t }).catch(() => null);
+    };
+    const put = (ts: string, leaf: Leaf) => live && setLeaves((d) => ({ ...d, [ts]: leaf }));
+    setLeaves({});
+    const dates = m0.expiries.slice(0, LEAVES);
+    const first = dates.map((e) => ask(e).then((q) => (put(e.ts, { q, asked: shut(e, m0.params) || !unpriced(q) }), q)));
+    void (async () => {
+      for (const [i, e] of dates.entries()) {
+        const q = await first[i];
+        if (!live) return;
+        if (shut(e, m0.params) || !unpriced(q)) continue;
+        const m2 = await Promise.race([getMarket(e.ts).catch(() => null), wait(ASK_MS).then(() => null)]);
+        if (!live) return;
+        if (m2 !== null) setMkt({ m: m2, at: Date.now() });
+        put(e.ts, { q: await ask(m2?.expiries.find((x) => x.ts === e.ts) ?? e), asked: true });
+      }
+    })();
     return () => {
       live = false;
     };
-  }, [sheet, m, side, K, stake]);
+  }, [sheet === "date"]);
 
   const P = m?.params ?? null;
   const elapsed = (at: number) => Math.max(0, now - at) / 1000;
@@ -361,20 +395,22 @@ export function Bet() {
   const light: Light = busy ? "busy" : v.loading ? "off" : !v.disabled ? "ready" : v.line !== null ? "stopped" : "off";
   const line = busy ? LADDER[step === "idle" ? "done" : step] : v.line;
 
-  const dateRows: DateRowView[] = (m?.expiries.slice(0, 5) ?? []).map((e) => {
+  const dateRows: DateRowView[] = (m?.expiries.slice(0, LEAVES) ?? []).map((e) => {
     const jj = K === null ? defaultJ(e, side) : jFor(e, side, K);
-    const dq = dateQuotes[e.ts];
+    const leaf = leaves[e.ts];
+    const dq = leaf?.q ?? null;
     const here = jj === null ? null : strikeOf(e, jj);
-    const closed = dq?.reason === "EntryClosed";
+    const state: DateRowView["state"] =
+      dq?.reason === "EntryClosed" || (P !== null && shut(e, P, now)) ? "closed"
+      : priced(dq) ? "priced"
+      : leaf === undefined || !leaf.asked ? "pricing"
+      : "paused";
     return {
       ts: e.ts,
-      day: dateShort(e.ts),
-      time: timeLocal(e.ts),
+      state,
       chance: dq?.p_mid === undefined ? null : pct(pSideOf(dq.p_mid, side)),
       mult: dq?.net === undefined ? null : multiple(dq.net, stake),
       from: here !== null && K !== null && here !== K ? `from ${price(here)}` : null,
-      closed,
-      disabled: jj === null || closed,
     };
   });
 
@@ -389,6 +425,7 @@ export function Bet() {
           pays={q?.net === undefined ? null : `Pays ${usd(q.net)}`}
           lose={`Lose ${usdWhole(stake)}`}
           housed
+          ref={monitor}
         />
         <Printer
           light={light}
@@ -400,6 +437,7 @@ export function Bet() {
           keycap={{ label: v.label, lit: !v.disabled, held: busy, onClick: v.onClick }}
           print={print === null ? null : <Receipt id={print.id} res={print.res} spot={sp?.s.price ?? null} params={P} now={now} />}
           frame={fx?.print?.frame}
+          behind={monitor}
           onPrinted={() => print !== null && navigate(`/p/${print.id}`, { printed: { id: print.id, res: print.res, spot: sp?.s.price ?? null } })}
         >
           <Sentence

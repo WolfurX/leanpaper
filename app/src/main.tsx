@@ -7,6 +7,7 @@ import { WalletProvider } from "@solana/wallet-adapter-react";
 import { fixture } from "./lib/api.ts";
 import { num } from "./lib/format.ts";
 import { Key } from "./components/hardware.tsx";
+import { onTrayEntry } from "./components/sheets.tsx";
 import { HeaderWallet, WalletData, useWalletData } from "./components/wallet.tsx";
 import { Bet } from "./routes/bet.tsx";
 import { How } from "./routes/how.tsx";
@@ -20,9 +21,13 @@ import "./styles.css";
 // ---- router ----
 const NAV = "lp:navigate";
 
-/** `state` rides the history entry: the Bet screen hands the Position page the record its printer just printed. */
+/**
+ * `state` rides the history entry: the Bet screen hands the Position page the record its printer just printed. A page
+ * reached from an open tray takes the tray's entry (components/sheets.tsx), so back from it never lands on a tray.
+ */
 export function navigate(path: string, state: { printed: Printed } | null = null): void {
-  history.pushState(state, "", path);
+  if (onTrayEntry()) history.replaceState(state, "", path);
+  else history.pushState(state, "", path);
   window.dispatchEvent(new Event(NAV));
 }
 
@@ -70,9 +75,10 @@ export function Link({
 
 // ---- shell ----
 /**
- * The top bar: a strip of the body's graphite along the far edge of the desk. The wordmark is debossed in it, "test
- * money" engraved small, the links are small latching keys of plain plastic (the page you are on stays down), and the
- * wallet is a small plain key. Nothing in it is lit: where connecting is the next step (the Bet screen, Positions,
+ * The top bar: a strip of the body's graphite along the far edge of the desk. The wordmark is debossed in it and goes to
+ * the landing, "test money" engraved small, the links are small latching keys of plain plastic (the page you are on
+ * stays down; Predict is the Bet screen), and the wallet is a small plain key. Nothing in it is lit: where connecting
+ * is the next step (the Bet screen, Positions,
  * Stake, a claim) the screen's own key already leads to the wallet list lit, one lit key a screen; where it is not
  * (How, a position with nothing to claim), a lit cap in the bar is seen before the page.
  */
@@ -82,24 +88,23 @@ function Header() {
   return (
     <header className="lp-topbar hw-bar">
       <div className="lp-topbar__in">
-        <Link href="/app" className="lp-brand lp-topbar__brand" ariaCurrent={path === "/app" ? "page" : undefined}>
+        <Link href="/" className="lp-brand">
           <span className="lp-brand__word display">lean paper</span>
         </Link>
-        <span className="lp-topbar__rest">
-          <span className="lp-topbar__money label">test money</span>
-          <nav className="lp-topbar__nav" aria-label="Main">
-            <Key
-              href="/positions"
-              small
-              plain
-              lit={false}
-              down={path === "/positions"}
-              label={owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
-            />
-            <Key href="/stake" small plain lit={false} down={path === "/stake"} className="lp-topbar__stake" label="Stake" />
-            <Key href="/how" small plain lit={false} down={path === "/how"} label="How" />
-          </nav>
-        </span>
+        <span className="lp-topbar__money label">test money</span>
+        <nav className="lp-topbar__nav" aria-label="Main">
+          <Key href="/app" small plain lit={false} down={path === "/app"} label="Predict" />
+          <Key
+            href="/positions"
+            small
+            plain
+            lit={false}
+            down={path === "/positions"}
+            label={owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
+          />
+          <Key href="/stake" small plain lit={false} down={path === "/stake"} className="lp-topbar__stake" label="Stake" />
+          <Key href="/how" small plain lit={false} down={path === "/how"} label="How" />
+        </nav>
         <HeaderWallet />
       </div>
     </header>

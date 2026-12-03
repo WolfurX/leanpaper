@@ -459,9 +459,13 @@ Secrets (wrangler, `command cat <file> | cf personal npx wrangler@4 secret put N
 The client never encodes an instruction: it calls `/api/build`, the wallet signs, `/api/send` co-signs. Bundle: web3.js v1 and wallet-adapter only; no Anchor client.
 
 ### 7.1 Routes
+
+Since 2026-12-03 (brief `design-system/TASK-ux-fixes.md`): the wordmark goes to `/`; the bar's page keys are Predict (`/app`), Positions, Stake, How, the current one down. Every tray has a small plain "Close" key in its head and also closes by Escape and a press outside, with focus back on the control that opened it; an open tray is a history entry, so the browser's back closes it first, a page reached from a tray replaces its entry, and a dead tray entry is stepped off.
 `/` the landing (7.12), `/app` Bet (it was `/` until 2026-12-02), `/positions`, `/p/:id`, `/stake`, `/how`; an unknown path shows the landing. Sheets are in-page `<dialog>` bottom sheets on phones, centred on desktop (640 px column).
 
 ### 7.2 Bet (`/app`, 390 x 844, the receipt printer)
+
+The date tray is a desk calendar since 2026-12-03: up to 8 paper leaves on steel rings (the weekday in a printed band, the day large, the month, then the local settle time, the chance and the multiple, and `from $X` when the date's ladder is off the current strike), each a real button, the chosen one under a canary band, a closed date disabled and reading closed; a wrapping grid, 4 to a row at 320 and 390, 8 at 1280, never a sideways scroll; arrows, Home and End move between leaves, Enter or Space picks. On opening every date is quoted; each open date without a fresh chance is then asked for with `/api/market?expiry=` one at a time, at most once per opening and 20 s each, showing placeholders meanwhile and "Chance paused" when the keeper cannot price it.
 
 Since 2026-12-03 (brief `design-system/TASK-skeuo-charts.md`) the chart is lit on the glass of a monitor standing behind the printer (`Monitor` in `components/hardware.tsx`): the price line, the canary dashed strike, Pays in lit hatching and Lose in dim dotting, both labelled, the week's first day and the settle time under the plot, then the Deribit source line. The paper stands in front of the monitor's chin, so the two read as one setup. The monitor is as wide as the printer on a phone and up to 880 px on a wide screen, and takes the room above the paper (plot floor 6rem, monitor cap 26rem). On a Position page the same chart is a glass set in the desk without the housing.
 
@@ -509,6 +513,8 @@ States:
 
 ### 7.3 Confirm sheet
 
+While a receipt prints the monitor moves up with the slip ahead of it in the same stepped advances (transform only), so no paper lies over the glass; at rest the receipt stands where the monitor was, and the monitor returns on the next visit (2026-12-03, Rizki: the receipt covering the graph was "not ok").
+
 While a position opens, the confirm sheet's step words also show on the printer's glass (second row). A confirmed send closes the sheet and prints the receipt from the slot (a 120 ms start, the feed 1,400 ms in 14 steps, the tear 280 ms, the next slip's foot 220 ms, 600 ms rest, then `/p/:id` with the receipt in router state; a timer fires the route 1.5 s after the print would have ended if the animation never finishes). A refused or cancelled send prints nothing. Under reduced motion nothing prints: confirm, then the route after 600 ms.
 Title `Check your position`. Body `BTC at or above $84,000 at 3:00 pm Fri, Oct 23 (08:00 UTC).` Rows (label left, value right, hairlines):
 `You put in` `$10.00 USDC` / `You get if right` `$35.37` sub `At least $35.01 if the price moves while sending.` (tolerance 1%, editable 0.5 / 1 / 2%; `min_payout = floor(net x (1e6 - tol_ppm) / 1e6 / 10_000) x 10_000`, floored to the cent and compared with the net amount on chain, so the floor shown is the floor enforced: the raw 1% floor 35,019,245 would show as $35.02 only by rounding up while the chain enforced less `[v5 minor 5]`) / `You get if not` `$0 and about 110 LEAN` / `Chance` `25.4% options market · priced at 27.9%` / `Fee` `2% of the profit, $0.52, to LEAN stakers and the dev wallet` / `Settles on` devnet: `Pyth BTC/USD, the earliest price recorded on chain at or after 08:00:00 UTC, within 15 minutes` (the rule of 1.2, not a promise about the pusher's first print `[v3 minor 9]`); mainnet: `Pyth BTC/USD, the first price published at or after 08:00:00 UTC` / `Reserved` `$35.89 is reserved in the pool now: your $35.37 and the $0.52 fee.` (one word per amount: "payout" is the $35.37 above, never the $35.89 `[v5 minor 7]`) / `Close early` `Not available. It settles on Oct 23.`
@@ -533,6 +539,8 @@ Button `Sign and put in $10`, sub `One wallet signature per position. No SOL nee
 | any other program error, a simulation error or an RPC error before the send | `Couldn't open this position. Nothing was opened.` | `Try again` |
 
 ### 7.5 Position (`/p/:id`)
+
+A small plain key "Open Positions" stands at the head of the page, over the receipt, in every state (2026-12-03).
 
 Since the site pass (2026-12-03, brief `design-system/TASK-skeuo-site.md`): the claim is a key on a plate under the receipt, not an ink button on the paper; a failure line and "Try again" stay flat above it.
 
@@ -608,6 +616,8 @@ Added 2026-12-03: the payout book (`liab`, `premiums`, `exposure` from `/api/mar
 Rule (par): no number without a source and an age where the source has one; "options market" only for the Deribit-derived chance; the price is ours `[user 5]`.
 
 ### 7.11 ui-craft gates (`/home/rizki/wiki/skills/ui-craft/SKILL.md` steps 2 to 5)
+
+Focus rings are whole on all four sides (2026-12-03): a scrolling box keeps the ring's room inside it (4 px, 20 px below) and focusable controls take `scroll-margin: 8px`; `shot.sh` focuses every control in every tray and page at three widths and checks its ring lies inside the nearest clipping ancestor. Under 480 px of bar the bar is two rows (wordmark, "test money" and the wallet key, then the page keys).
 
 Added 2026-12-03: the monitor, the top bar and latching keys join the drawn objects. The app's top bar is a strip of the body's graphite (top face, chamfer, a 4 px front face, its shade on the desk), 56 px, or 100 px in two rows: the wordmark debossed, "test money" engraved, Positions, Stake and How small plain latching keys with the current page's key down (`aria-current`), the wallet key plain, nothing lit; Stake leaves the bar under 380 px. The Bet screen's monitor and printer count as one setup under the one-object rule. Tokens `--hw-*` (glass drawing) and `--engrave`, `--engrave-quiet`.
 

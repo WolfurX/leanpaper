@@ -80,6 +80,12 @@ const lower = (f: Intl.DateTimeFormat, ts: Num) =>
 
 /** `Fri, Oct 23` in the viewer's zone. */
 export const dateShort = (ts: Num): string => dayFmt.format(at(ts));
+/** A calendar leaf's three lines in the viewer's zone: `Fri`, `23`, `Oct`. */
+export function leafOf(ts: Num): { weekday: string; day: string; month: string } {
+  const parts = dayFmt.formatToParts(at(ts));
+  const part = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? "";
+  return { weekday: part("weekday"), day: part("day"), month: part("month") };
+}
 /** `Fri, Oct 23` on the UTC calendar: the day of an 08:00 UTC settlement wherever the viewer is. */
 export const dayUtc = (ts: Num): string => dayUtcFmt.format(at(ts));
 /** `Oct 23`. */

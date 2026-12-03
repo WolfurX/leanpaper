@@ -40,3 +40,6 @@
 /* ---- How: its live numbers on one glass set in the desk, the rest flat ---- */
 .board-glass { padding: 10px 12px; gap: var(--space-2); }
 .board-glass .hw-rows { gap: var(--space-1); }
+
+/* ---- Position: the way back to Positions, a small plain key at the head of the page, over the receipt ---- */
+.pos-back { display: flex; }

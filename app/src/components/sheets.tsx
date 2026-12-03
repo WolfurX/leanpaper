@@ -1,39 +1,92 @@
 // In-page <dialog> bottom sheets (SPEC 7.1 to 7.3): strike, date, amount, confirm, the (i) sheet and the wallet list.
 // Sheets show what the parent passes; none of them prices anything.
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import type { Quote, Side } from "../lib/api.ts";
-import { age, count, dateShort, hourUtc, lean, monthDay, pct, price, signedPct, timeLocal, timeUtc, usd, usdFloor, usdWhole, zoneName } from "../lib/format.ts";
+import { age, count, dateShort, hourUtc, leafOf, lean, monthDay, pct, price, signedPct, timeLocal, timeUtc, usd, usdFloor, usdWhole, zoneName } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
 import { Key } from "./hardware.tsx";
 
+// An open tray is a history entry, so the browser's back closes it before it leaves the page. One entry serves the
+// trays open at once and one that opens in the place of another; it goes with the last tray to close.
+const TRAY = "lpTray";
+let trays = 0;
+/** Whether the current history entry is a tray's. */
+export const onTrayEntry = (): boolean => (history.state as Record<string, unknown> | null)?.[TRAY] === true;
+// A reload keeps the entry's state but no tray is open: the entry is the page's again. Forward onto a tray's entry
+// steps back off it, since its tray is gone.
+if (onTrayEntry()) {
+  const { [TRAY]: _, ...rest } = history.state as Record<string, unknown>;
+  history.replaceState(Object.keys(rest).length > 0 ? rest : null, "", location.href);
+}
+addEventListener("popstate", () => {
+  if (trays === 0 && onTrayEntry()) history.back();
+});
+// The control last pressed, for the browsers that do not focus a button on a press: focus goes back to it.
+let pressed: HTMLElement | null = null;
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    pressed = e.target instanceof Element ? e.target.closest<HTMLElement>("button, a[href], input, select") : null;
+  },
+  true,
+);
+
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const close = useRef(onClose);
+  close.current = onClose;
+  const isOpen = useRef(open);
+  isOpen.current = open;
   useEffect(() => {
     const d = ref.current;
-    if (d === null) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (d === null || !open) return;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : pressed;
+    if (!d.open) d.showModal();
+    trays += 1;
+    if (!onTrayEntry()) history.pushState({ ...(history.state ?? {}), [TRAY]: true }, "", location.href);
+    const back = () => {
+      if (!onTrayEntry()) close.current();
+    };
+    addEventListener("popstate", back);
+    return () => {
+      removeEventListener("popstate", back);
+      trays -= 1;
+      if (d.open) d.close();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      setTimeout(() => {
+        if (trays === 0 && onTrayEntry()) history.back();
+      }, 0);
+    };
   }, [open]);
   return (
     <dialog
       ref={ref}
       className="sheet"
       aria-labelledby={id}
-      onClose={onClose}
+      // Escape, or the close of a tray that has already been put away (its event comes a task later)
+      onClose={() => {
+        if (isOpen.current) close.current();
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target !== e.currentTarget) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) onClose();
       }}
     >
       {open && (
         <div className="sheet-in">
-          <h2 id={id} className="sentence">
-            {title}
-          </h2>
+          <div className="sheet-head">
+            <h2 id={id} className="sentence">
+              {title}
+            </h2>
+            <Key small plain lit={false} label="Close" onClick={onClose} />
+          </div>
           <div className="sheet-body">{children}</div>
           {footer}
         </div>
@@ -169,45 +222,98 @@ export function StrikeSheet(p: {
 }
 
 // ---- date ----
-export type DateRowView = { ts: string; day: string; time: string; chance: string | null; mult: string | null; from: string | null; closed: boolean; disabled: boolean };
+/**
+ * A date as its leaf shows it: closed (cannot be picked), pricing (its curve is being asked for), priced (the chance and
+ * what it pays at the current price), or paused (the keeper could not price it).
+ */
+export type DateRowView = { ts: string; state: "closed" | "pricing" | "priced" | "paused"; chance: string | null; mult: string | null; from: string | null };
 
+/** The date tray: a desk calendar, one leaf of paper per open date, bound at its head by two steel rings. */
 export function DateSheet(p: { open: boolean; onClose: () => void; rows: DateRowView[]; current: string | null; cutoffS: string | null; onPick: (ts: string) => void }) {
   const ts = p.rows[0]?.ts ?? null;
+  const [focused, setFocused] = useState<string | null>(null);
+  const can = (r: DateRowView | undefined) => r !== undefined && r.state !== "closed";
+  // one leaf takes Tab: the one last focused, else the chosen one, else the first that can be picked
+  const tab = [focused, p.current].map((t) => p.rows.find((r) => r.ts === t)).find(can)?.ts ?? p.rows.find(can)?.ts ?? null;
+  // arrows move between the leaves that can be picked, a row at a time up and down; Enter or Space picks
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const by: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1, Home: -Infinity, End: Infinity };
+    if (!(e.key in by)) return;
+    const leaves = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".lp-cal__leaf")];
+    const i = leaves.findIndex((l) => l === document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const cols = leaves.filter((l) => l.offsetTop === leaves[0].offsetTop).length;
+    const open = leaves.map((l, k) => (l.disabled ? -1 : k)).filter((k) => k >= 0);
+    let to = i;
+    if (by[e.key] === -Infinity) to = open[0] ?? i;
+    else if (by[e.key] === Infinity) to = open[open.length - 1] ?? i;
+    else {
+      const d = by[e.key] * (e.key === "ArrowUp" || e.key === "ArrowDown" ? cols : 1);
+      for (let k = i + d; k >= 0 && k < leaves.length; k += d) {
+        if (!leaves[k].disabled) {
+          to = k;
+          break;
+        }
+      }
+    }
+    leaves[to].focus();
+  };
   return (
     <Sheet open={p.open} onClose={p.onClose} title="On which date?">
-      <div className="lp-ladder" role="radiogroup" aria-label="On which date?">
-        <div className="lp-ladder__head label" aria-hidden="true">
-          <span>Date</span>
-          <span>Chance</span>
-          <span>Pays</span>
-        </div>
-        {p.rows.map((r) => (
-          <button
-            key={r.ts}
-            type="button"
-            role="radio"
-            aria-checked={r.ts === p.current}
-            className="lp-ladder__row text"
-            disabled={r.disabled}
-            onClick={() => {
-              p.onPick(r.ts);
-              p.onClose();
-            }}
-          >
-            <span>
-              <span className="nw">{r.day},</span> <span className="nw">{r.time}</span>
-              {r.from !== null && !r.closed && <span className="sub nw"> {r.from}</span>}
-            </span>
-            {r.closed ? (
-              <span className="lp-ladder__wide">closed</span>
-            ) : (
-              <>
-                <span>{r.chance ?? ""}</span>
-                <span>{r.mult ?? ""}</span>
-              </>
-            )}
-          </button>
-        ))}
+      <div className="lp-cal" role="radiogroup" aria-label="On which date?" onKeyDown={move}>
+        {p.rows.map((r) => {
+          const l = leafOf(r.ts);
+          const said =
+            r.state === "closed" ? "closed"
+            : r.state === "pricing" ? "pricing"
+            : r.state === "paused" ? "chance paused"
+            : `${r.chance ?? ""} chance, pays ${r.mult ?? ""}${r.from === null ? "" : `, ${r.from}`}`;
+          return (
+            <button
+              key={r.ts}
+              type="button"
+              role="radio"
+              aria-checked={r.ts === p.current}
+              aria-label={`${dateShort(r.ts)}, ${timeLocal(r.ts)}: ${said}`}
+              tabIndex={r.ts === tab ? 0 : -1}
+              className="lp-cal__leaf"
+              data-state={r.state}
+              disabled={r.state === "closed"}
+              onFocus={() => setFocused(r.ts)}
+              onClick={() => {
+                p.onPick(r.ts);
+                p.onClose();
+              }}
+            >
+              <span className="lp-cal__paper lp-slip" aria-hidden="true">
+                <span className="lp-cal__band label">{l.weekday}</span>
+                <span className="lp-cal__day display-sm">{l.day}</span>
+                <span className="lp-cal__month label">{l.month}</span>
+                <span className="lp-cal__rule" />
+                <span className="lp-cal__foot text-sm">
+                  <span>{timeLocal(r.ts)}</span>
+                  {r.state === "closed" ? (
+                    <span>closed</span>
+                  ) : r.state === "paused" ? (
+                    <span>Chance paused</span>
+                  ) : r.state === "pricing" ? (
+                    <>
+                      <span className="ph">00%</span>
+                      <span className="ph">0.00x</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{r.chance ?? ""}</span>
+                      <span>{r.mult ?? ""}</span>
+                      {r.from !== null && <span className="lp-cal__from">{r.from}</span>}
+                    </>
+                  )}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
       {ts !== null && p.cutoffS !== null && (
         <p className="sub">

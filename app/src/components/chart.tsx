@@ -6,7 +6,7 @@
 // that is left) one that would leave it stays at the edge, over its line.
 // On the Bet screen the glass stands in a monitor (hardware.tsx) behind the printer; elsewhere it is set in the desk.
 import { useId } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { History, Side } from "../lib/api.ts";
 import { dateShort, monthDay, price, timeLocal } from "../lib/format.ts";
 import { Glass, Monitor } from "./hardware.tsx";
@@ -22,11 +22,13 @@ export function Chart(p: {
   ends?: boolean;
   /** Stand the glass in a monitor (the Bet screen) instead of setting it in the desk. */
   housed?: boolean;
+  /** The figure, for the printer in front of it: its paper moves the monitor (components/printer.tsx). */
+  ref?: Ref<HTMLElement>;
 }) {
   const id = `chart${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const h = p.history;
   const frame = (inner: ReactNode) => (
-    <figure className={p.housed ? "lp-chart lp-chart--housed" : "lp-chart"}>
+    <figure ref={p.ref} className={p.housed ? "lp-chart lp-chart--housed" : "lp-chart"}>
       {p.housed ? <Monitor glassClassName="lp-chart__glass">{inner}</Monitor> : <Glass className="lp-chart__glass">{inner}</Glass>}
     </figure>
   );

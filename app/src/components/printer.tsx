@@ -1,10 +1,12 @@
 // The receipt printer (printer.css, from app/sketches/skeuo-printer.html): a machine on the desk with the paper
 // standing in its slot. Its glass shows one reading with its source and age and one state line, its light shows the
 // state, its one key is the screen's button. Given a receipt it prints it: the slip in the slot leaves upward while
-// the receipt feeds out in steps, the bar tears it, and the caller is told. It shows what it is given and decides
+// the receipt feeds out in steps, the bar tears it, and the caller is told. What stands behind the paper (the Bet
+// screen's monitor) goes up with the slip ahead, step for step, as if the view followed the paper down to the slot,
+// so paper never lies over it; it is back in its place once the print is gone. It shows what it is given and decides
 // nothing.
 import { useEffect, useRef } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Body, Glass, Key, Nameplate } from "./hardware.tsx";
 import type { Light } from "./hardware.tsx";
 import "../printer.css";
@@ -49,6 +51,8 @@ export function Printer(p: {
   frame?: number | "rest";
   /** Called once the receipt is out, torn and at rest. Under reduced motion nothing moves and it is called at once. */
   onPrinted?: () => void;
+  /** What stands behind the paper: it moves (transform only) with the slip ahead while a receipt prints. */
+  behind?: RefObject<HTMLElement | null>;
 }) {
   const rig = useRef<HTMLDivElement>(null);
   const zone = useRef<HTMLDivElement>(null);
@@ -62,6 +66,7 @@ export function Printer(p: {
   useEffect(() => {
     const [r, z, f, c, s] = [rig.current, zone.current, form.current, rcpt.current, stub.current];
     if (!printing || r === null || z === null || f === null || c === null || s === null) return;
+    const b = p.behind?.current ?? null;
     const px = (name: string) => parseFloat(getComputedStyle(r).getPropertyValue(name));
     const up = (y: number) => `translateY(${-y}px)`;
     // The receipt travels its own height and the tuck behind the bar; the slip ahead of it travels further (LEAD), and
@@ -78,6 +83,7 @@ export function Printer(p: {
         const step = p.frame === "rest" ? STEPS : p.frame!;
         c.style.transform = p.frame === "rest" ? up(px("--tuck") + px("--lift")) : up((feed * step) / STEPS - h);
         f.style.transform = up((away * step) / STEPS);
+        if (b !== null) b.style.transform = f.style.transform;
         s.style.transform = p.frame === "rest" ? "none" : "";
       };
       pose();
@@ -87,6 +93,7 @@ export function Printer(p: {
       return () => {
         removeEventListener("resize", pose);
         c.style.transform = f.style.transform = s.style.transform = "";
+        if (b !== null) b.style.transform = "";
       };
     }
 
@@ -96,7 +103,9 @@ export function Printer(p: {
     }
     const { h, feed, away } = measure();
     const stepped: KeyframeAnimationOptions = { delay: START_MS, duration: FEED_MS, easing: `steps(${STEPS}, end)`, fill: "both" };
-    const runs = [c.animate([{ transform: up(-h) }, { transform: up(feed - h) }], stepped), f.animate([{ transform: up(0) }, { transform: up(away) }], stepped)];
+    const ahead = [{ transform: up(0) }, { transform: up(away) }];
+    const runs = [c.animate([{ transform: up(-h) }, { transform: up(feed - h) }], stepped), f.animate(ahead, stepped)];
+    if (b !== null) runs.push(b.animate(ahead, stepped));
     let rest = 0;
     // A confirmed position always reaches its page: if the feed never finishes (a hidden tab pauses it, a re-render
     // cancels it), this fires anyway, once, a little after the print would have ended.

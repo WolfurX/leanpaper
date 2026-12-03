@@ -8,10 +8,18 @@ import { crank, history as getHistory, market, position, useNow, usePoll } from 
 import type { History, PositionResponse, Row } from "../lib/api.ts";
 import { usd, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
-import { Plate, Stage } from "../components/hardware.tsx";
+import { Key, Plate, Stage } from "../components/hardware.tsx";
 import { claimOf, Receipt, subject } from "../components/receipt.tsx";
 import { receiptPng, shareOrSave } from "../lib/snap.ts";
 import { useAct, useWalletData } from "../components/wallet.tsx";
+import "../desk.css";
+
+/** The way back to the list, where the reader starts: a small plain key over the receipt, in every state of the page. */
+const back = (
+  <div className="pos-back">
+    <Key href="/positions" small plain lit={false} label="Open Positions" />
+  </div>
+);
 
 /** What the Bet screen hands over with the route: the record its printer printed and the BTC price it showed. */
 export type Printed = { id: string; res: PositionResponse; spot: string | null };
@@ -54,6 +62,7 @@ export function Position({ id }: { id: string }) {
     if (polled.error !== null) {
       return (
         <main>
+          {back}
           <h1 className="display-sm">No position with this id.</h1>
         </main>
       );
@@ -61,6 +70,7 @@ export function Position({ id }: { id: string }) {
     // the paper's place is held while the position is read
     return (
       <main>
+        {back}
         <div className="lp-slip">
           <h1 className="lp-receipt__sentence sentence ph">You think BTC will be above $00,000.</h1>
         </div>
@@ -96,6 +106,7 @@ export function Position({ id }: { id: string }) {
 
   return (
     <main>
+      {back}
       <Receipt id={id} res={res} spot={mk.data?.spot.price ?? printed?.spot ?? null} params={mk.data?.params ?? null} now={now} />
       {claim !== null && failed && (
         <p className="text">
