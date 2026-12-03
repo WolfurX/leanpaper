@@ -32,6 +32,14 @@ const UPDATE_TAIL = 35;
 const TX_MAX = 1232;
 /** Two transactions of one signature each. */
 const FEES = 10_000n;
+/**
+ * What a push can hold on the payer while it runs: the rent of the largest VAA account one transaction can write (at
+ * the higher of the two rent rates seen, 6,960 lamports a byte) and both fees. The crank's claim pass keeps the key
+ * this far above the settlement reserve, so paying for token accounts can never stop the print (M7, 2026-12-03).
+ */
+export const RELAY_HEADROOM = BigInt((TX_MAX + VAA_START + 128) * 6960) + FEES;
+/** A transaction may cost the payer this much more than its rent and fee before the relay refuses to send it. */
+const SLACK = 2_000_000n;
 const disc = (name: keyof typeof DISC) => Buffer.from(DISC[name], "hex");
 const find = (seeds: Uint8Array[], program: PublicKey) => PublicKey.findProgramAddressSync(seeds, program)[0];
 
@@ -291,7 +299,8 @@ export async function relayOnce(conn: Connection, source: SourceRpc, payer: Keyp
   }
   const rentLamports = await conn.getMinimumBalanceForRentExemption(VAA_START + vaa.length);
   // The key stays above the settlement reserve while the VAA account's rent is out.
-  if (BigInt(await conn.getBalance(payer.publicKey)) <= reserveLamports + BigInt(rentLamports) + FEES) {
+  const balance = BigInt(await conn.getBalance(payer.publicKey));
+  if (balance <= reserveLamports + BigInt(rentLamports) + FEES) {
     return { pushed: false, why: "below the settlement reserve" };
   }
 
@@ -303,8 +312,19 @@ export async function relayOnce(conn: Connection, source: SourceRpc, payer: Keyp
   for (const [i, tx] of txs.entries()) {
     const name = i === 0 ? "first" : "second";
     tx.sign([payer]);
-    const sim = await conn.simulateTransaction(tx, { sigVerify: false, commitment: "confirmed" });
+    const sim = await conn.simulateTransaction(tx, {
+      sigVerify: false,
+      commitment: "confirmed",
+      accounts: { addresses: [payer.publicKey.toBase58()], encoding: "base64" },
+    });
     if (sim.value.err !== null) return { pushed: false, why: `${name} simulation: ${JSON.stringify(sim.value.err)}` };
+    // The receiver's update fee is 0 today. If it, or anything else, starts taking more from the payer than the VAA
+    // rent and the fee (plus slack for a crank pass spending on the same key), the push stops instead of paying.
+    const after = sim.value.accounts?.[0]?.lamports;
+    const most = (i === 0 ? BigInt(rentLamports) : 0n) + FEES + SLACK;
+    if (after !== undefined && balance - BigInt(after) > most) {
+      return { pushed: false, why: `${name} simulation: the payer would lose ${balance - BigInt(after)} lamports` };
+    }
     const signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3, preflightCommitment: "confirmed" });
     const status = await confirm(conn, signature, 4);
     if (status !== "confirmed") return { pushed: false, why: `${name} transaction ${signature}: ${JSON.stringify(status)}` };

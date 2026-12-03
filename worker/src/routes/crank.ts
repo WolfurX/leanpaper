@@ -35,6 +35,7 @@ import {
 import type { Env } from "../lib/program.ts";
 import { fitSmile, sviSmile } from "../lib/smile.ts";
 import { mintI } from "../lib/supply.ts";
+import { RELAY_HEADROOM } from "../lib/relay.ts";
 import { loadCore } from "./market.ts";
 import type { App } from "./market.ts";
 
@@ -61,7 +62,7 @@ export function selectPasses(a: {
     return {
       onKey: SCHEDULED.filter(active),
       selfPaid: [],
-      claimCreatesAta: a.crankLamports > a.reserve && a.spentToday < a.budget,
+      claimCreatesAta: a.crankLamports > a.reserve + RELAY_HEADROOM && a.spentToday < a.budget,
     };
   }
   // A visitor spends the key only on record and settle, and only above the settlement reserve.
@@ -85,9 +86,12 @@ export async function createIxFor(program: ReturnType<typeof programFor>, volAut
   return createExpiry(program, { volAuthority, ts: BigInt(g.ts), base, step: BigInt(Math.round(step * 1e8)) });
 }
 
-/** An ATA is created only while the pass has not eaten the reserve and the day's budget has room. */
+/**
+ * An ATA is created only while the pass leaves the key above the reserve plus what the print relay needs on the same
+ * key (its VAA rent and fees: without it no print lands and the date voids), and the day's budget has room.
+ */
 export function ataAllowed(start: bigint, inPass: bigint, reserve: bigint, today: bigint, budget: bigint): boolean {
-  return start - inPass > reserve && today + inPass < budget;
+  return start - inPass > reserve + RELAY_HEADROOM && today + inPass < budget;
 }
 
 export type Ran = { pass: Pass; signature: string; claims?: number; events?: number; match?: boolean };
@@ -190,6 +194,8 @@ export async function runPasses(env: Env, conn: Connection, sel: Sel, payer?: Pu
       const usdc = pda.musdc();
       const lean = pda.lean();
       const created = new Set<string>();
+      // Whatever happens below, the rent this pass paid is counted against the day (M7).
+      try {
       for (const { pubkey, account: e } of all) {
         if (e.status === STATUS_OPEN) continue;
         const positions = await listAccounts(conn, program, "position", decodePosition, [
@@ -260,8 +266,10 @@ export async function runPasses(env: Env, conn: Connection, sel: Sel, payer?: Pu
         }
         await flush();
       }
-      if (onKey && spentInPass > 0n) {
-        await env.LOG.put(crankSol(d), String(spentBefore + spentInPass), { expirationTtl: 172_800 });
+      } finally {
+        if (onKey && spentInPass > 0n) {
+          await env.LOG.put(crankSol(d), String(spentBefore + spentInPass), { expirationTtl: 172_800 }).catch((e) => console.error("crank:sol", e));
+        }
       }
     });
   }

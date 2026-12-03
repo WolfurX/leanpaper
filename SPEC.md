@@ -400,6 +400,8 @@ Lazy posts are not serialized across isolates `[v5 minor 14]`: two isolates or c
 
 ### 6.2 Caches and KV
 
+After the M7 review (2026-12-03, `deployments/review-m7.md`): `/api/send` charges the wallet, IP and global counters before the transaction goes out, one admission at a time per isolate (`reserveSend`); a counter write that fails refuses the send with nothing sent, which is the fail-closed rule this section states; nothing after the send can change its answer. The claim pass keeps the crank key above the settlement reserve plus `RELAY_HEADROOM` (9,795,760 lamports), since the print relay on the same key is what settlement now depends on. Across isolates the counters remain last-write-wins until the Durable Object counter named below.
+
 Isolate-memory caches added 2026-12-03: `/api/house` 60 s; `/api/positions/:owner` 15 s per owner; `/api/tape` 30 s, its `claim:` key list 60 s (at most 5 pages), claim records memoized per isolate. No route lists KV per request.
 
 Cloudflare KV limits that bind here `[CF]`: `expirationTtl` minimum 60 s; one write per second per key (a faster second write returns 429); Workers Paid includes 1,000,000 writes a month, then $5 per million. Revision 1's "writes unmetered on Paid" was false. So the sub-minute caches never touch KV `[checker 10]`:

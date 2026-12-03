@@ -274,3 +274,15 @@ test("the update is read from its block, and from the transaction itself when th
   assert.equal((await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE)).pushed, true);
   assert.deepEqual(f.sourceCalls, ["getSignaturesForAddress", "getBlock", "getTransaction", "getSignaturesForAddress", "getBlock"]);
 });
+
+// ---- M7 (2026-12-03): the relay does not assume the receiver's update fee stays zero ----
+test("a transaction whose simulation shows the payer losing far more than rent and fees is not sent", async () => {
+  const f = fakes({ held: PUBLISHED - 60n, balance: 3_000_000_000 });
+  (f.conn as unknown as { simulateTransaction: unknown }).simulateTransaction = async () => {
+    f.log.push("simulate");
+    return { value: { err: null, accounts: [{ lamports: 2_000_000_000, data: ["", "base64"], owner: "11111111111111111111111111111111", executable: false }] } };
+  };
+  const r = await relayOnce(f.conn, f.source, Keypair.generate(), RESERVE);
+  assert.equal(r.pushed, false);
+  assert.deepEqual(f.log, ["simulate"]);
+});

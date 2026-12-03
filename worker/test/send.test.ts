@@ -21,6 +21,7 @@ type Mock = {
   returned?: unknown;
   siteverify?: boolean;
   position?: { key: PublicKey; data: Buffer | null };
+  slowSendMs?: number;
 };
 let calls: Record<string, number>;
 let setup: Mock;
@@ -96,6 +97,8 @@ beforeEach(() => {
     }
     const req = JSON.parse(String(init?.body));
     calls[req.method] = (calls[req.method] ?? 0) + 1;
+    // a send that takes a moment to go out, so a second request reads the counters while the first is in flight
+    if (req.method === "sendTransaction" && setup.slowSendMs !== undefined) await new Promise((r) => setTimeout(r, setup.slowSendMs));
     return Response.json({ jsonrpc: "2.0", id: req.id, result: rpcResult(req.method, req.params) });
   });
 });
@@ -229,4 +232,43 @@ test("a message the allow-list refuses never reaches the network", async () => {
   });
   await refused(await post(memoryKv().kv, { tx: signedBy(owner, memo) }), 400, "ForeignProgram");
   assert.deepEqual(calls, {});
+});
+
+// ---- M7 (2026-12-03): the budget is charged before the send, one admission at a time ----
+/** A KV whose put fails for keys with this prefix, as a 429 or an outage would. */
+function failingKv(prefix: string, initial: Record<string, string> = {}) {
+  const m = memoryKv(initial);
+  const put = m.kv.put.bind(m.kv);
+  (m.kv as { put: unknown }).put = async (key: string, ...rest: unknown[]) => {
+    if (key.startsWith(prefix)) throw new Error("KV PUT failed: 429 Too Many Requests");
+    return (put as (...a: unknown[]) => Promise<void>)(key, ...rest);
+  };
+  return m;
+}
+
+test("a send whose budget counter cannot be written is refused with nothing sent", async () => {
+  const ix = await stake(program, { feePayer: house.publicKey, owner: owner.publicKey, amount: 1n });
+  const res = await post(failingKv("rl:g:").kv, { tx: signedBy(owner, ix) });
+  await refused(res, 429, "FailClosed");
+});
+
+test("two sends at once that together pass the global budget: one goes out, one is refused", async () => {
+  const other = Keypair.generate();
+  setup.slowSendMs = 40;
+  const charge = 10_000 + POSITION_RENT;
+  const { kv } = memoryKv({ [`rl:g:${day(Date.now())}`]: JSON.stringify({ n: 0, lamports: 500_000_000 - charge }) });
+  const a = signedBy(owner, await stake(program, { feePayer: house.publicKey, owner: owner.publicKey, amount: 1n }));
+  const b = signedBy(other, await stake(program, { feePayer: house.publicKey, owner: other.publicKey, amount: 1n }));
+  const [ra, rb] = await Promise.all([post(kv, { tx: a }), post(kv, { tx: b })]);
+  assert.deepEqual([ra.status, rb.status].sort(), [200, 429]);
+  assert.equal(calls.sendTransaction, 1);
+});
+
+test("a claim that landed answers with its signature even when its record cannot be written", async () => {
+  const position = Keypair.generate().publicKey;
+  setup.position = { key: position, data: positionBytes(owner.publicKey) };
+  claimedFor = { owner: owner.publicKey, position };
+  const res = await post(failingKv("claim:").kv, { tx: signedBy(owner, await claimIx(position)) });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json<{ signature: string; confirmed: boolean }>()).signature, SIG);
 });

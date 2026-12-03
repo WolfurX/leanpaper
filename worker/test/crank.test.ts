@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ataAllowed, selectPasses } from "../src/routes/crank.ts";
+import { RELAY_HEADROOM } from "../src/lib/relay.ts";
 
 const RESERVE = 50_000_000n;
 const BUDGET = 100_000_000n;
@@ -58,11 +59,35 @@ test("a visitor below the reserve gets every pass self-paid and the key signs no
 });
 
 test("an ATA is allowed while the pass leaves the reserve and the day's budget untouched", () => {
-  assert.equal(ataAllowed(60_000_000n, 9_999_999n, RESERVE, 0n, BUDGET), true);
-  assert.equal(ataAllowed(60_000_000n, 10_000_000n, RESERVE, 0n, BUDGET), false);
+  // the floor is the reserve plus the relay's headroom: (1232 + 46 + 128) bytes x 6,960 + 10,000 = 9,795,760 (M7)
+  assert.equal(ataAllowed(70_000_000n, 10_204_239n, RESERVE, 0n, BUDGET), true);
+  assert.equal(ataAllowed(70_000_000n, 10_204_240n, RESERVE, 0n, BUDGET), false);
 });
 
 test("the last ATA that would reach the daily budget is refused (one LEAN ATA is 1,534,160 lamports)", () => {
   assert.equal(ataAllowed(3_050_000_000n, 1_534_160n, RESERVE, 98_465_839n, BUDGET), true);
   assert.equal(ataAllowed(3_050_000_000n, 1_534_160n, RESERVE, 98_465_840n, BUDGET), false);
+});
+
+// ---- M7 (2026-12-03): the claim pass stops above the relay's own floor on the same key ----
+// The relay pushes the settle print with the crank key and refuses below reserve + VAA rent + fees. The measured
+// figures: a 292-byte VAA (338-byte account) costs 2,367,280 lamports of rent at 5,080 a byte, a LEAN ATA 1,534,160.
+const VAA_RENT = 2_367_280n;
+const LEAN_ATA = 1_534_160n;
+
+test("an ATA is not created when paying for it would leave the key under what the print relay needs", () => {
+  assert.equal(ataAllowed(RESERVE + 3_500_000n, LEAN_ATA, RESERVE, 0n, BUDGET), false);
+});
+
+test("whatever the claim pass leaves on the key still covers the relay's VAA rent and both fees", () => {
+  for (const start of [RESERVE + 1n, RESERVE + 3_500_000n, RESERVE + 12_000_000n, RESERVE + 40_000_000n]) {
+    let spent = 0n;
+    while (ataAllowed(start, spent + LEAN_ATA, RESERVE, 0n, BUDGET)) spent += LEAN_ATA;
+    if (spent > 0n) assert.ok(start - spent > RESERVE + VAA_RENT + 10_000n, `start ${start} left ${start - spent}`);
+  }
+  assert.ok(RELAY_HEADROOM >= VAA_RENT + 10_000n);
+});
+
+test("a scheduled run just above the bare reserve creates no ATA", () => {
+  assert.equal(selectPasses({ ...base, crankLamports: RESERVE + 3_500_000n }).claimCreatesAta, false);
 });

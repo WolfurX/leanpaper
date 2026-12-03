@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { checkMessage, cuLimitOk } from "../lib/allowlist.ts";
-import { admitSend, charge, day, ipHash, readCounters, recordSend, sendKeys } from "../lib/limits.ts";
+import { charge, day, ipHash, releaseSend, reserveSend, sendKeys } from "../lib/limits.ts";
 import { claimRecord, putClaim, reply } from "../lib/log.ts";
 import { PROGRAM_ID, claimedEvents, confirm, decodeExpiry, decodePosition, errorName, keypair, programFor, rpc } from "../lib/program.ts";
 import type { App } from "./market.ts";
@@ -66,22 +66,35 @@ send.post("/api/send", async (c) => {
   if (owed === "FailClosed") return refuse("FailClosed", null);
 
   const keys = sendKeys(checked.signer.toBase58(), await ipHash(ip), day(Date.now()));
-  const admitted = admitSend(await readCounters(c.env.LOG, keys), owed, c.env);
+  // The budget is charged before anything goes out (M7): a counter that cannot be written refuses the send, and two
+  // sends that arrive together are admitted one after the other.
+  const admitted = await reserveSend(c.env.LOG, keys, owed, c.env);
+  if (admitted === "FailClosed") return refuse("FailClosed", null, 429);
   if (admitted !== "ok") return refuse(admitted.refusal, admitted.which, 429);
 
-  const signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3, preflightCommitment: "processed" });
+  let signature: string;
+  try {
+    signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3, preflightCommitment: "processed" });
+  } catch (e) {
+    // Nothing went out: the reservation is given back. A failed transaction that did go out stays charged (its fee).
+    await releaseSend(c.env.LOG, keys, owed);
+    throw e;
+  }
   const status = await confirm(conn, signature);
-  // A failed transaction still paid its fee, so any signature that went out is charged.
-  await recordSend(c.env.LOG, keys, owed);
 
+  // From here the transaction is out: nothing below may change the answer.
   if (checked.kind === "claim" && status === "confirmed") {
-    const t = await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-    const events = claimedEvents(program, t?.meta?.logMessages ?? []);
-    const p = decodePosition(program, positionData!);
-    const ex = await conn.getAccountInfo(p.expiry);
-    const e = ex === null ? null : decodeExpiry(program, ex.data);
-    const info = e === null ? null : { expiryTs: e.ts, side: p.side, strike: e.base + p.strikeIdx * e.step };
-    for (const ev of events) await putClaim(c.env.LOG, claimRecord(ev, signature, t?.slot ?? 0, info));
+    try {
+      const t = await conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      const events = claimedEvents(program, t?.meta?.logMessages ?? []);
+      const p = decodePosition(program, positionData!);
+      const ex = await conn.getAccountInfo(p.expiry);
+      const e = ex === null ? null : decodeExpiry(program, ex.data);
+      const info = e === null ? null : { expiryTs: e.ts, side: p.side, strike: e.base + p.strikeIdx * e.step };
+      for (const ev of events) await putClaim(c.env.LOG, claimRecord(ev, signature, t?.slot ?? 0, info));
+    } catch (e) {
+      console.error("claim record", signature, e);
+    }
   }
   return reply({
     signature,

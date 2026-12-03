@@ -73,8 +73,16 @@ export function useAct(): (body: BuildBody, onStep?: (s: Step) => void, turnstil
           return { ok: false, error: rejected ? "WalletRejected" : "Other" };
         }
         onStep("send");
-        const sent = await send(signed, turnstileToken);
-        if (!("signature" in sent)) return { ok: false, error: sent.error ?? "Other" };
+        // From here the transaction may be out. Only a refusal says nothing was sent; a dropped connection or any
+        // other answer without a signature may have landed, so it reads as unconfirmed, never as "nothing was opened".
+        let sent: Awaited<ReturnType<typeof send>>;
+        try {
+          sent = await send(signed, turnstileToken);
+        } catch (e) {
+          console.error("lean paper: no answer to the send", e);
+          return { ok: false, error: "Unconfirmed" };
+        }
+        if (!("signature" in sent)) return { ok: false, error: "refusal" in sent ? (sent.error ?? "Other") : "Unconfirmed" };
         if (!sent.confirmed) return { ok: false, error: sent.error ?? (sent.err === undefined ? "Unconfirmed" : "Other") };
         return { ok: true, signature: sent.signature, position: built.position };
       } catch (e) {
@@ -156,6 +164,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<"take" | "faucet" | null>(null);
   const [wrongNet, setWrongNet] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   const [copied, setCopied] = useState(false);
 
   // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
@@ -181,6 +190,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     if (r.ok) refresh();
     else {
       setWrongNet(r.error === "WrongNetwork");
+      setUnsure(r.error === "Unconfirmed");
       setFailed(kind);
     }
   };
@@ -214,7 +224,9 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       <Key label="Get 100 test USDC" lit={!busy && token !== null} onClick={() => run("faucet")} />
       {failed !== null && (
         <p>
-          {wrongNet
+          {unsure
+            ? "Couldn't confirm it. Check your balance before trying again."
+            : wrongNet
             ? "Your wallet is on another Solana network. Switch it to Devnet. Nothing was sent."
             : failed === "take"
               ? "Couldn't take the dividends. Nothing was sent."

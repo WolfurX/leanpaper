@@ -60,6 +60,74 @@ export async function recordSend(kv: KVNamespace, keys: SendKeys, amount: bigint
   await Promise.all([put(keys.wallet, c.wallet), put(keys.ip, c.ip), put(keys.global, c.global)]);
 }
 
+// ---- admission (M7 review, 2026-12-03) ----
+// The budget is charged before the transaction goes out, one admission at a time in this isolate, so two sends that
+// arrive together cannot both be admitted against the same reading, and a counter that cannot be written refuses the
+// send with nothing sent. A KV read can lag this isolate's own write, so what it wrote in the last 90 s wins over what
+// it reads. Across isolates the counters are still last-write-wins: the strict bound is a Durable Object (SPEC 6.2).
+const OWN_MS = 90_000;
+const own = new WeakMap<object, Map<string, { c: Counter; at: number }>>();
+let turn: Promise<unknown> = Promise.resolve();
+
+function ownOf(kv: KVNamespace): Map<string, { c: Counter; at: number }> {
+  let m = own.get(kv);
+  if (m === undefined) own.set(kv, (m = new Map()));
+  if (m.size > 5_000) m.clear();
+  return m;
+}
+
+async function current(kv: KVNamespace, keys: SendKeys, now: number) {
+  const read = await readCounters(kv, keys);
+  const m = ownOf(kv);
+  const pick = (key: string, c: Counter): Counter => {
+    const mine = m.get(key);
+    return mine !== undefined && now - mine.at < OWN_MS ? mine.c : c;
+  };
+  return { wallet: pick(keys.wallet, read.wallet), ip: pick(keys.ip, read.ip), global: pick(keys.global, read.global) };
+}
+
+async function write(kv: KVNamespace, keys: SendKeys, c: { wallet: Counter; ip: Counter; global: Counter }, dn: number, amount: number, now: number) {
+  const m = ownOf(kv);
+  const put = async (key: string, x: Counter) => {
+    const next = { n: Math.max(0, x.n + dn), lamports: Math.max(0, x.lamports + amount) };
+    await kv.put(key, JSON.stringify(next), { expirationTtl: TTL_S });
+    m.set(key, { c: next, at: now });
+  };
+  await Promise.all([put(keys.wallet, c.wallet), put(keys.ip, c.ip), put(keys.global, c.global)]);
+}
+
+const inTurn = <T>(f: () => Promise<T>): Promise<T> => {
+  const p = turn.then(f, f);
+  turn = p.catch(() => {});
+  return p;
+};
+
+/** Admit and charge in one step: "ok" once the three counters hold this send, a Budget refusal, or "FailClosed". */
+export function reserveSend(kv: KVNamespace, keys: SendKeys, amount: bigint, env: Env, now = Date.now()): Promise<"ok" | Refusal | "FailClosed"> {
+  return inTurn(async () => {
+    try {
+      const c = await current(kv, keys, now);
+      const admitted = admitSend(c, amount, env);
+      if (admitted !== "ok") return admitted;
+      await write(kv, keys, c, 1, Number(amount), now);
+      return "ok" as const;
+    } catch {
+      return "FailClosed" as const;
+    }
+  });
+}
+
+/** Give a reservation back when the transaction never went out. Best effort: a failure leaves the send charged. */
+export function releaseSend(kv: KVNamespace, keys: SendKeys, amount: bigint, now = Date.now()): Promise<void> {
+  return inTurn(async () => {
+    try {
+      await write(kv, keys, await current(kv, keys, now), -1, -Number(amount), now);
+    } catch {
+      // stays charged
+    }
+  });
+}
+
 export const crankKey = (hash: string, d: string) => `rl:crank:${hash}:${d}`;
 export const crankSol = (d: string) => `crank:sol:${d}`;
 
