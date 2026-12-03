@@ -11,7 +11,7 @@ import { house as getHouse, lineQuote, market as getMarket, useNow, usePoll } fr
 import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
 import { age, explorerAccount, lean, multiple, num, old, pct, price, timeUtc, usd, usdWhole } from "../lib/format.ts";
 import { Items, SourceLine } from "../components/paper.tsx";
-import { Glass, Plate } from "../components/hardware.tsx";
+import { Glass, Key, Plate } from "../components/hardware.tsx";
 import { PayoutBook } from "../components/book.tsx";
 import { Printer } from "../components/printer.tsx";
 import { Spike, useTape } from "../components/spike.tsx";
@@ -207,16 +207,14 @@ export function Landing() {
 
   return (
     <div className={`landing${empty ? " is-empty" : ""}`} aria-busy={loading}>
-      <header className="lp-topbar">
+      <header className="lp-topbar hw-bar">
         <div className="top wrap">
           <span className="lp-brand">
             <span className="lp-brand__word display">lean paper</span>
           </span>
-          <nav className="text" aria-label="Main">
-            <Link href="/how" className="how">
-              How it works
-            </Link>
-            <Link href="/app">Open the app</Link>
+          <nav aria-label="Main">
+            <Key href="/how" small plain lit={false} className="how" label="How it works" />
+            <Key href="/app" small plain lit={false} label="Open the app" />
           </nav>
         </div>
       </header>

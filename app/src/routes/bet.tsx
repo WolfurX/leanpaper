@@ -1,5 +1,5 @@
-// The Bet screen (SPEC 7.2 to 7.4): the chart on the desk, then the receipt printer with the sentence on the slip in
-// its slot, over /api/market and /api/quote. The state table of 7.2 in priority order decides what the printer shows:
+// The Bet screen (SPEC 7.2 to 7.4): the chart on a monitor standing behind the receipt printer, the sentence on the
+// slip in the printer's slot in front of it, over /api/market and /api/quote. The state table of 7.2 in priority order decides what the printer shows:
 // its key is the screen's one button, its glass holds the BTC price and the state line, its light the state. The
 // confirm flow runs through /api/build and /api/send with one failure line per program error. A confirmed position is
 // printed from its own record (/api/position) and then routes to /p/:id, which is handed that record.
@@ -388,6 +388,7 @@ export function Bet() {
           side={side}
           pays={q?.net === undefined ? null : `Pays ${usd(q.net)}`}
           lose={`Lose ${usdWhole(stake)}`}
+          housed
         />
         <Printer
           light={light}

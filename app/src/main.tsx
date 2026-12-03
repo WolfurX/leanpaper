@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { WalletProvider } from "@solana/wallet-adapter-react";
 import { fixture } from "./lib/api.ts";
 import { num } from "./lib/format.ts";
+import { Key } from "./components/hardware.tsx";
 import { HeaderWallet, WalletData, useWalletData } from "./components/wallet.tsx";
 import { Bet } from "./routes/bet.tsx";
 import { How } from "./routes/how.tsx";
@@ -39,7 +40,21 @@ export function usePath(): string {
   return path;
 }
 
-export function Link({ href, className, children, onClick, ariaLabel }: { href: string; className?: string; children: ReactNode; onClick?: () => void; ariaLabel?: string }) {
+export function Link({
+  href,
+  className,
+  children,
+  onClick,
+  ariaLabel,
+  ariaCurrent,
+}: {
+  href: string;
+  className?: string;
+  children: ReactNode;
+  onClick?: () => void;
+  ariaLabel?: string;
+  ariaCurrent?: "page";
+}) {
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -47,7 +62,7 @@ export function Link({ href, className, children, onClick, ariaLabel }: { href: 
     navigate(href);
   };
   return (
-    <a href={href} className={className} onClick={go} aria-label={ariaLabel}>
+    <a href={href} className={className} onClick={go} aria-label={ariaLabel} aria-current={ariaCurrent}>
       {children}
     </a>
   );
@@ -55,32 +70,34 @@ export function Link({ href, className, children, onClick, ariaLabel }: { href: 
 
 // ---- shell ----
 /**
- * The top bar: the wordmark, test money, the links, and the wallet as a small key of plain plastic. It is never lit:
- * where connecting is the next step (the Bet screen, Positions, Stake, a claim) the screen's own key already leads to
- * the wallet list lit, one lit key a screen; where it is not (How, a position with nothing to claim), a lit cap in the
- * bar is seen before the page.
+ * The top bar: a strip of the body's graphite along the far edge of the desk. The wordmark is debossed in it, "test
+ * money" engraved small, the links are small latching keys of plain plastic (the page you are on stays down), and the
+ * wallet is a small plain key. Nothing in it is lit: where connecting is the next step (the Bet screen, Positions,
+ * Stake, a claim) the screen's own key already leads to the wallet list lit, one lit key a screen; where it is not
+ * (How, a position with nothing to claim), a lit cap in the bar is seen before the page.
  */
 function Header() {
   const { owner, data } = useWalletData();
+  const path = usePath();
   return (
-    <header className="lp-topbar">
+    <header className="lp-topbar hw-bar">
       <div className="lp-topbar__in">
-        <Link href="/app" className="lp-brand lp-topbar__brand">
-          <img className="lp-brand__mark" src="/favicon.svg" alt="" width="24" height="24" />
+        <Link href="/app" className="lp-brand lp-topbar__brand" ariaCurrent={path === "/app" ? "page" : undefined}>
           <span className="lp-brand__word display">lean paper</span>
         </Link>
         <span className="lp-topbar__rest">
-          <span className="lp-topbar__money text">test money</span>
-          <nav className="lp-topbar__nav text" aria-label="Main">
-            <Link href="/positions" className="lp-topbar__link">
-              {owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
-            </Link>
-            <Link href="/stake" className="lp-topbar__link lp-topbar__stake">
-              Stake
-            </Link>
-            <Link href="/how" className="lp-topbar__link">
-              How
-            </Link>
+          <span className="lp-topbar__money label">test money</span>
+          <nav className="lp-topbar__nav" aria-label="Main">
+            <Key
+              href="/positions"
+              small
+              plain
+              lit={false}
+              down={path === "/positions"}
+              label={owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
+            />
+            <Key href="/stake" small plain lit={false} down={path === "/stake"} className="lp-topbar__stake" label="Stake" />
+            <Key href="/how" small plain lit={false} down={path === "/how"} label="How" />
           </nav>
         </span>
         <HeaderWallet />

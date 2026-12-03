@@ -181,7 +181,7 @@ main:has(> .hw-stage) > :not(.hw-stage) { position: relative; z-index: 1; }
 }
 .hw-glass--over::before { box-shadow: inset 0 0 0 1px var(--sh-3), inset 0 6px 7px -3px var(--shadow), inset 0 -1px 0 var(--hi-1); }
 /* what the glass says: a dimmer glow for a source or a label, and the canary figure, lit the same way */
-.hw-dim { color: color-mix(in srgb, var(--glow) 62%, var(--glass)); }
+.hw-dim { color: var(--hw-dim); }
 .hw-lit { color: var(--canary); text-shadow: 0 0 8px color-mix(in srgb, var(--canary) 40%, var(--clear)); }
 /* label and value rows on the glass */
 .hw-rows { display: grid; gap: 2px; margin: 0; }
@@ -273,8 +273,72 @@ main:has(> .hw-stage) > :not(.hw-stage) { position: relative; z-index: 1; }
 }
 .hw-key--plain:disabled .hw-legend { color: var(--desk-muted); }
 /* small: a key for a row of them, or for the top bar; still a 44 px target */
-.hw-key--sm { display: inline-block; width: auto; }
+.hw-key--sm { display: inline-block; width: auto; min-width: 44px; }
 .hw-key--sm .hw-cap { min-height: 36px; padding: 0 var(--space-2); }
+/* latched: the chosen key of a row stays down in its well, below the lamp's reach: its face a step darker, its upper
+   facet gone, and no shade of its own on the floor of the well. It is still pressable. */
+.hw-key.is-down .hw-cap { transform: translateY(2px); }
+.hw-key.is-down .hw-cap::before { opacity: 0; }
+.hw-key--plain.is-down .hw-cap {
+  background-image:
+    var(--grain),
+    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 46%, var(--body)) 0, var(--body) 100%);
+  background-blend-mode: overlay, normal;
+  box-shadow: inset 0 2px 2px var(--sh-3), inset 0 -1px 0 var(--hi-1), inset 1px 0 0 var(--sh-2), inset -1px 0 0 var(--sh-2);
+}
+
+/* ---- the monitor: a display standing on the desk, a body whose front is a bezel round one glass. Seen from a little
+        above, its top face is a thin strip. Controls sit in the bezel over the glass; captions are engraved in the
+        bezel under it. ---- */
+.hw-monitor { --top-h: 8px; --below: 40px; position: relative; isolation: isolate; }
+.hw-monitor .hw-front { gap: 8px; padding: calc(var(--top-h) + 8px) 10px 16px; }
+.hw-monitor .hw-ground::before {
+  -webkit-mask-image: linear-gradient(180deg, var(--ink) 150px, var(--clear) calc(150px + var(--below)));
+  mask-image: linear-gradient(180deg, var(--ink) 150px, var(--clear) calc(150px + var(--below)));
+}
+.hw-monitor__glass { padding: 8px 10px; }
+.hw-monitor__controls { display: flex; flex-wrap: wrap; gap: 6px; }
+/* engraved in the plastic and filled with paint: the cut's upper wall in shade, its lower lip catching the lamp */
+.hw-engraved { color: var(--engrave); text-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-2); }
+.hw-engraved-quiet { color: var(--engrave-quiet); text-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-1); }
+
+/* ---- the bar: a long strip of the body's plastic along the far edge of the desk. Its top face takes the lamp a
+        little more toward its near edge; that edge is the chamfer, one lit pixel, over a short front face turned
+        away from the lamp, and the strip's shade lies on the desk under it. What is in it is debossed, engraved or a
+        small plain key. ---- */
+.hw-bar {
+  --front: 4px;
+  position: relative;
+  z-index: 3;
+  padding-bottom: var(--front);
+  background-image:
+    var(--grain),
+    linear-gradient(180deg, color-mix(in srgb, var(--body) 86%, var(--body-shade)) 0, color-mix(in srgb, var(--body) 76%, var(--body-hi)) 100%);
+  background-blend-mode: overlay, normal;
+  box-shadow: 0 1px 0 var(--sh-4), 0 3px 4px var(--sh-3), 0 10px 18px var(--sh-2);
+}
+.hw-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--front);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--body) 62%, var(--body-shade)) 0, color-mix(in srgb, var(--body) 30%, var(--body-shade)) 100%);
+  box-shadow: inset 0 1px 0 var(--hi-3);
+  pointer-events: none;
+}
+/* its keys are moulded lower and in a plastic nearer the strip's own, so the bar keeps quiet beside the page; their
+   legends are the bar's paint */
+.hw-bar .hw-key--plain:not(.is-down) .hw-cap {
+  background-image:
+    var(--grain),
+    radial-gradient(70% 62% at 50% 0, var(--hi-1), var(--clear)),
+    linear-gradient(180deg, color-mix(in srgb, var(--body-hi) 92%, var(--light)) 0, color-mix(in srgb, var(--body-hi) 80%, var(--body)) 40%, var(--cap-plain-low) 100%);
+  box-shadow: inset 0 1px 0 var(--hi-3), inset 0 -1px 0 var(--sh-3), inset 1px 0 0 var(--sh-1), inset -1px 0 0 var(--sh-1);
+}
+.hw-bar .hw-key--plain .hw-legend { color: var(--engrave); font-weight: 500; }
+.hw-bar .hw-key--plain.is-down .hw-legend { color: var(--slip); }
 
 /* ---- the plate: a small body that holds one key and the mark ---- */
 .hw-plate { --top-h: 14px; position: relative; isolation: isolate; width: min(100%, 320px); }
@@ -360,7 +424,7 @@ input.hw-input, select.hw-input {
       radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),
       linear-gradient(180deg, color-mix(in srgb, var(--canary-hover) 88%, var(--light)) 0, var(--canary-hover) 42%, var(--canary-hover) 100%);
   }
-  .hw-key--plain:not(:disabled):hover .hw-cap {
+  .hw-key--plain:not(:disabled):not(.is-down):hover .hw-cap {
     background-image:
       var(--grain),
       radial-gradient(70% 62% at 50% 0, var(--hi-3), var(--clear)),

@@ -111,6 +111,14 @@ for w in 390 1280 320; do
   shot positions-empty-full "/positions?$D=empty" "$w" "" 2500
   shot how-live "/how?$D=live" "$w"
   shot how-worst "/how?$WORST" "$w"
+  # Since the instrument pass (2026-12-03): the Bet screen's monitor with the side swapped (the zones change places),
+  # the bar on Stake (its key down), the landing's monitor while it loads, and the Position page's chart, a glass in
+  # the desk, scrolled to it.
+  shot monitor-bet-below "/app?$D=live" "$w" 'document.querySelector("[aria-label^=Side]").click()' 2500
+  shot bar-stake "/stake?$D=live" "$w"
+  BRAVE_FLAGS=--force-prefers-reduced-motion timeout 60 "$B/brave-shot" "$U/?$D=loading" "$OUT/monitor-story-loading-$w.png" "${w}x844" 2500 '--eval=document.querySelector(".story").scrollIntoView()' >/dev/null 2>&1
+  want=$((want + 1))
+  shot glass-position "/p/$first?$D=live" "$w" 'document.querySelector(".lp-chart").scrollIntoView({block:"center"})' 2500
   for id in $ids; do shot "position-$id" "/p/$id?$D=live" "$w"; done
   shot worst-position "/p/$wid?$WORST" "$w"
 done
@@ -268,15 +276,57 @@ else
 fi
 
 # The landing's chart: its text is 12 px or more and no two of its labels overlap, right and wrong, at each width.
-CHART='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const out=[];for(const i of [0,1]){document.querySelectorAll(".switch button")[i].click();await w(300);const t=[...document.querySelectorAll(".story svg text")];const fs=Math.min(...t.map(e=>parseFloat(getComputedStyle(e).fontSize)));const b=t.map(e=>e.getBoundingClientRect());let o=0;for(let a=0;a<b.length;a++)for(let c=a+1;c<b.length;c++){const x=b[a],y=b[c];if(x.left<y.right&&y.left<x.right&&x.top<y.bottom&&y.top<x.bottom)o++}out.push(t.length+" "+fs+" "+o)}return out.join("|")})()'
+CHART='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const out=[];for(const i of [0,1]){document.querySelectorAll(".switch button")[i].click();await w(300);const t=[...document.querySelectorAll(".story svg text")];const fs=Math.min(...t.map(e=>parseFloat(getComputedStyle(e).fontSize)));const b=t.map(e=>e.getBoundingClientRect());let o=0;for(let a=0;a<b.length;a++)for(let c=a+1;c<b.length;c++){const x=b[a],y=b[c];if(x.left<y.right&&y.left<x.right&&x.top<y.bottom&&y.top<x.bottom)o++}const g=document.querySelector(".story__glass").getBoundingClientRect();const ox=b.filter(r=>r.left<g.left-.5||r.right>g.right+.5||r.top<g.top-.5||r.bottom>g.bottom+.5).length;out.push(t.length+" "+fs+" "+o+" "+ox)}return out.join("|")})()'
 for size in 320x780 390x844 1280x800; do
   r=$(ev "/?$D=live" "$size" "$CHART" 2500)
   ok=1
   for part in $(echo "$r" | tr ' |' ',\n'); do
-    fs=$(echo "$part" | cut -d, -f2); ov=$(echo "$part" | cut -d, -f3)
-    [ "$(ge "${fs:-0}" 12)" = 1 ] && [ "${ov:-1}" = 0 ] || ok=0
+    fs=$(echo "$part" | cut -d, -f2); ov=$(echo "$part" | cut -d, -f3); ox=$(echo "$part" | cut -d, -f4)
+    [ "$(ge "${fs:-0}" 12)" = 1 ] && [ "${ov:-1}" = 0 ] && [ "${ox:-1}" = 0 ] || ok=0
   done
-  gate "landing chart at ${size%x*}: right|wrong (labels, min font px, overlaps)" "$r" ">= 12 px, 0 overlaps" "$ok"
+  gate "landing chart at ${size%x*}: right|wrong (labels, min font px, overlaps, outside the glass)" "$r" ">= 12 px, 0 overlaps, 0 outside" "$ok"
+done
+# The instrument pass (2026-12-03). The Bet screen's monitor: its text (tags, axis, source line) 12 px or more, every
+# tag inside the plot and every text inside the glass, no two overlapping, as it opens and with the side swapped; the
+# same for the Position page's glass. The setup: the paper stands in front of the monitor's chin but never over its
+# glass, and on a wide screen the monitor is wider than the printer and centred on it.
+MON='(async(swap)=>{const w=t=>new Promise(r=>setTimeout(r,t));await w(300);if(swap){document.querySelector("[aria-label^=Side]").click();await w(1800)}const f=document.querySelector(".lp-chart");const g=f.querySelector(".lp-chart__glass").getBoundingClientRect();const p=f.querySelector(".lp-chart__plot").getBoundingClientRect();const tags=[...f.querySelectorAll(".lp-chart__tag")];const t=[...tags,...f.querySelectorAll(".lp-chart__axis > span, .lp-source > span")];const fs=Math.min(...t.map(e=>parseFloat(getComputedStyle(e).fontSize)));const ins=(r,b)=>r.left>=b.left-.5&&r.right<=b.right+.5&&r.top>=b.top-.5&&r.bottom<=b.bottom+.5;const out=tags.filter(e=>!ins(e.getBoundingClientRect(),p)).length+t.filter(e=>!ins(e.getBoundingClientRect(),g)).length;const b=t.map(e=>e.getBoundingClientRect());let o=0;for(let a=0;a<b.length;a++)for(let c=a+1;c<b.length;c++){const x=b[a],y=b[c];if(x.left<y.right-.5&&y.left<x.right-.5&&x.top<y.bottom-.5&&y.top<x.bottom-.5)o++}return [t.length,fs,out,o].join(" ")})'
+for size in 320x780 390x844 1280x800; do
+  for swap in false true; do
+    r=$(ev "/app?$D=live" "$size" "$MON($swap)" 2500); set -- $r
+    gate "monitor /app at ${size%x*}, side swapped $swap (texts, min font px, outside, overlaps)" "$r" ">= 12 px, 0 outside, 0 overlaps" "$([ "$(ge "${2:-0}" 12)" = 1 ] && [ "${3:-1}" = 0 ] && [ "${4:-1}" = 0 ] && echo 1 || echo 0)"
+  done
+  r=$(ev "/p/$first?$D=live" "$size" "$MON(false)" 2500); set -- $r
+  gate "chart glass /p at ${size%x*} (texts, min font px, outside, overlaps)" "$r" ">= 12 px, 0 outside, 0 overlaps" "$([ "$(ge "${2:-0}" 12)" = 1 ] && [ "${3:-1}" = 0 ] && [ "${4:-1}" = 0 ] && echo 1 || echo 0)"
+done
+SETUP='(async()=>{await new Promise(r=>setTimeout(r,300));const q=s=>document.querySelector(s).getBoundingClientRect();const g=q("main.bet .lp-chart .hw-well"),m=q("main.bet .lp-chart .hw-body"),z=q(".lp-printer__zone"),k=q(".lp-printer .hw-body");return [Math.round(z.top-g.bottom),Math.round(m.bottom-z.top),Math.round(m.width-k.width),Math.round(Math.abs((m.left+m.right)/2-(k.left+k.right)/2))].join(" ")})()'
+for size in 320x780 390x844 1280x800; do
+  r=$(ev "/app?$D=live" "$size" "$SETUP" 2500); set -- $r
+  gate "setup /app at ${size%x*}: paper top - glass bottom, px" "${1:-none}" ">= 0" "$(ge "${1:--1}" 0)"
+  gate "setup /app at ${size%x*}: monitor bottom - paper top, px (the paper in front of its chin)" "${2:-none}" "> 0" "$(ge "${2:-0}" 1)"
+  gate "setup /app at ${size%x*}: monitor centred on the printer, px off" "${4:-none}" "<= 1" "$(le "${4:-9}" 1)"
+  if [ "$size" = 1280x800 ]; then gate "setup /app at 1280: monitor wider than the printer, px" "${3:-none}" ">= 200" "$(ge "${3:-0}" 200)"; fi
+done
+# The bar: its height (53 before the strip, 97 in two rows), the key that is down is the page's own and only that one,
+# nothing in it lit, and Stake in it only from 380 px of bar width.
+BAR='(async()=>{await new Promise(r=>setTimeout(r,500));const h=document.querySelector("header.lp-topbar");const c=[...h.querySelectorAll("[aria-current=page]")].map(e=>e.textContent.trim().split(" ")[0]);const d=[...h.querySelectorAll(".hw-key.is-down")].length;const st=h.querySelector(".lp-topbar__stake");const lit=h.querySelectorAll(".hw-key:not(.hw-key--plain)").length;return [Math.round(h.getBoundingClientRect().height),c.join("+")||"none",d,st!==null&&st.getClientRects().length>0?"stake":"nostake",lit].join(" ")})()'
+for size in 320x780 390x844 1280x800; do
+  w=${size%x*}
+  hh=56; [ "$w" -lt 480 ] && hh=100
+  stk=stake; [ "$w" -lt 380 ] && stk=nostake
+  for pg in positions stake how; do
+    case $pg in positions) want_c=Positions ;; stake) want_c=Stake ;; *) want_c=How ;; esac
+    r=$(ev "/$pg?$D=live" "$size" "$BAR" 2500)
+    exp="$hh $want_c 1 $stk 0"
+    gate "bar on /$pg at $w (height, current, keys down, Stake, lit)" "$r" "$exp" "$([ "$r" = "$exp" ] && echo 1 || echo 0)"
+  done
+done
+# The landing's own bar: as tall as the app's on a wide screen, its keys wholly on the screen (the landing cuts what
+# runs past the edge, so scrollWidth alone would not see one cut off), nothing in it lit.
+LBAR='(async()=>{await new Promise(r=>setTimeout(r,500));const h=document.querySelector("header.lp-topbar");const k=[...h.querySelectorAll(".hw-key")].filter(e=>e.getClientRects().length>0);return [Math.round(h.getBoundingClientRect().height),k.length,Math.round(Math.max(...k.map(e=>e.getBoundingClientRect().right))-innerWidth),h.querySelectorAll(".hw-key:not(.hw-key--plain)").length].join(" ")})()'
+for size in 320x780 390x844 1280x800; do
+  r=$(ev "/?$D=live" "$size" "$LBAR" 2500); set -- $r
+  gate "landing bar at ${size%x*} (height, keys, rightmost key right - innerWidth, lit)" "$r" "56 n <= 0 0" "$([ "${1:-0}" = 56 ] && [ "$(le "${3:-1}" 0)" = 1 ] && [ "${4:-1}" = 0 ] && echo 1 || echo 0)"
 done
 # The payout book: its text is 12 px or more, inside the chart, and no two of its labels overlap, as it opens and with each band picked, on
 # the landing and on How, live and worst, at each width.
@@ -337,6 +387,9 @@ gate "landing shots run under reduced motion" "$r" "true" "$([ "$r" = true ] && 
 # plastic (--body) and the lightest of a tray's rim that text can sit on (the body 58% toward --body-hi).
 P='(pairs=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const tok=v=>{const s=document.createElement("span");s.style.color=v;document.body.append(s);const r=getComputedStyle(s).color;s.remove();return hex(r)};const col=q=>q.startsWith("var(")||q.startsWith("color-mix(")?tok(q):(e=>e===null?"none":hex(e instanceof SVGElement?getComputedStyle(e).fill:getComputedStyle(e).color))(document.querySelector(q));return pairs.map(([f,b])=>col(f)+","+col(b)).join(" ")})'
 TRAY='color-mix(in srgb, var(--body) 58%, var(--body-hi))'
+# the lightest of the bar's face, and the lightest of a latched key's cap (the cap of a key held down in its well)
+BARFACE='color-mix(in srgb, var(--body) 76%, var(--body-hi))'
+DOWNCAP='color-mix(in srgb, var(--body-hi) 46%, var(--body))'
 objc() { # path "fg|bg|min;..." : one line per pair, the ratio, the minimum, the two colours and the text named
   path=$1; spec=$2
   js=$(echo "$spec" | python3 -I -c 'import sys,json; print(json.dumps([p.split("|")[:2] for p in sys.stdin.read().strip().split(";")]))')
@@ -360,6 +413,9 @@ $(objc "/positions?$D=live" ".pos__all .lp-stub__what|var(--slip)|4.5;.pos__all 
 $(objc "/p/$first?$D=live" ".hw-plate .hw-key--plain .hw-legend|var(--cap-plain-low)|4.5")
 $(objc "/positions?$D=live" ".tally__glass p:first-child|var(--glass-hi)|4.5;.tally__glass .hw-dim|var(--glass-hi)|4.5")
 $(objc "/app?$D=live" "var(--slip)|$TRAY|4.5;var(--desk-muted)|var(--body)|4.5;var(--canary)|var(--body)|3")
+$(objc "/app?$D=live" ".lp-chart__tag--strike|var(--glass-hi)|4.5;.lp-chart__tag--pays|var(--glass-hi)|4.5;.lp-chart__tag--lose|var(--glass-hi)|4.5;.lp-chart__axis span|var(--glass-hi)|4.5;.lp-chart .lp-source|var(--glass-hi)|4.5;.lp-brand|$BARFACE|4.5;.lp-topbar__money|$BARFACE|4.5;.lp-topbar__nav .hw-legend|var(--cap-plain-low)|4.5;.lp-topbar__wallet .hw-legend|var(--cap-plain-low)|4.5")
+$(objc "/positions?$D=live" ".lp-topbar__nav .is-down .hw-legend|$DOWNCAP|4.5")
+$(objc "/?$D=live" ".story svg text:not([class])|var(--glass-hi)|4.5;.story svg text.st-lead:not(.st-canary)|var(--glass-hi)|4.5;.story svg text.st-canary|var(--glass-hi)|4.5;.story svg text.st-won|var(--glass-hi)|4.5;.story__glass .lp-source|var(--glass-hi)|4.5;.story .cap .sentence-sm|var(--body)|4.5;.story .cap .label|var(--body)|4.5;.switch .hw-key:not(.is-down) .hw-legend|var(--cap-plain-low)|4.5;.switch .is-down .hw-legend|$DOWNCAP|4.5;.landing .top .hw-legend|var(--cap-plain-low)|4.5;.lp-brand|$BARFACE|4.5")
 EOF2
 
 # The landing's line reaches the Bet screen: the landing's key goes to /app with its side, strike and date; the Bet screen
@@ -399,7 +455,7 @@ r=$(awk '/@media \(hover: hover\)/ { inb = 1; d = 0 } { line = $0; o = gsub(/\{/
 gate "printer.css :hover outside the hover query" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
 # The factory's parts and the screens built from them: no middle dot or arrow (Positions' arrow is SPEC 7.6's, its
 # own file is left out, and so is the spike's, whose stubs are Positions' stubs), every :hover inside the hover query.
-r=$(grep -nE -e "$DOT|$ARROWS" app/src/instruments.css app/src/components/book.tsx app/src/lib/book.ts app/src/lib/snap.ts app/src/hardware.css app/src/desk.css app/src/styles.css app/src/components/hardware.tsx app/src/components/sheets.tsx app/src/components/wallet.tsx app/src/routes/stake.tsx app/src/routes/how.tsx app/src/main.tsx | wc -l | tr -d ' ')
+r=$(grep -nE -e "$DOT|$ARROWS" app/src/instruments.css app/src/components/book.tsx app/src/lib/book.ts app/src/lib/snap.ts app/src/hardware.css app/src/desk.css app/src/styles.css app/src/components/hardware.tsx app/src/components/chart.tsx app/src/components/sheets.tsx app/src/components/wallet.tsx app/src/routes/stake.tsx app/src/routes/how.tsx app/src/main.tsx | wc -l | tr -d ' ')
 gate "grep middle dots and arrows in the parts and the screens built from them" "$r" 0 "$([ "$r" = 0 ] && echo 1 || echo 0)"
 for f in app/src/hardware.css app/src/desk.css app/src/styles.css app/src/instruments.css; do
   r=$(awk '/@media \(hover: hover\)/ { inb = 1; d = 0 } { line = $0; o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); if (!inb && $0 ~ /:hover/) bad++; if (inb) { d += o - c; if (d <= 0 && (o > 0 || c > 0)) inb = 0 } } END { print bad + 0 }' "$f")

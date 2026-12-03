@@ -27,10 +27,10 @@ html.on-landing #root { display: block; height: auto; }
 .landing .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .landing .head { font-size: 1.75rem; line-height: 2rem; font-weight: 700; letter-spacing: -.03em; font-variation-settings: "wdth" 75; text-wrap: balance; }
 
-/* ---- top bar: the rule under it is where the hero's receipt feeds from ---- */
-.landing .top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; }
-.landing .top nav { display: flex; gap: var(--space-4); }
-.landing .top a, .landing .foot nav a, .landing .more { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+/* ---- top bar: the app's bar (hardware.css), the wordmark debossed in it, its two links small plain keys ---- */
+.landing .top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; }
+.landing .top nav { display: flex; gap: var(--space-1); }
+.landing .foot nav a, .landing .more { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 
 /* ---- hero: the pitch, then the printer (printer.css) with the paper in its slot ---- */
 .landing .hero { display: grid; gap: var(--space-8); padding-top: var(--space-8); }
@@ -68,57 +68,48 @@ html.on-landing #root { display: block; height: auto; }
 }
 @keyframes landing-enter { from { opacity: 0; transform: translateY(var(--dy, 10px)); } }
 
-/* ---- the story: one chart on the desk, the control that picks its ending, three captions under its time axis ---- */
+/* ---- the story: the Bet screen's monitor (hardware.css), larger: the two latching keys that pick the ending in the
+        bezel over the glass, the chart lit on the glass, the three captions engraved in the bezel under it, set under
+        the chart's time axis (the foot's inset is the well's and the glass's, so its columns meet the chart's x) ---- */
 .landing .story { padding-top: var(--space-12); }
 .landing .story .in { display: grid; gap: var(--space-4); padding-top: var(--space-12); border-top: 1px solid var(--lp-line); }
 .landing .story .in > * { min-width: 0; }
 .landing .story h2 { margin: 0 0 var(--space-2); text-wrap: balance; }
-.landing .switch { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
-.landing .switch button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--lp-muted);
-  font-family: var(--font-mono);
-  text-align: left;
-  text-decoration: underline dashed;
-  text-decoration-thickness: 1px;
-  text-underline-offset: .3em;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.landing .switch button[aria-pressed="true"] { color: var(--canary); text-decoration-style: solid; text-decoration-thickness: 2px; }
 .landing .legend { margin-top: calc(-1 * var(--space-2)); }
+.landing .story__monitor { position: relative; z-index: 0; margin-bottom: var(--space-2); }
+.landing .story__monitor .hw-front { gap: 10px; padding-bottom: 18px; }
+.landing .switch { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; }
+.landing .switch .hw-key { width: 100%; }
+.landing .switch .hw-legend { white-space: normal; text-wrap: balance; text-align: center; }
+.landing .story__glass { display: grid; gap: var(--space-2); padding: 10px 10px 8px; }
+.landing .story__glass .lp-source, .landing .story__glass .note { color: var(--hw-dim); }
 .landing .chart { width: 100%; }
 .landing .chart svg { display: block; overflow: visible; }
-.landing .chart-ph { height: 300px; border-top: 1px solid var(--lp-line); border-bottom: 1px solid var(--lp-line); opacity: .6; }
-.landing .chart text { font-family: var(--font-mono); font-size: 12px; font-weight: 500; font-variation-settings: "wdth" 100; fill: var(--desk-muted); }
-.landing .chart text.st-lead { fill: var(--slip); }
+.landing .chart-ph { height: 300px; border-bottom: 1px solid var(--hw-axis); opacity: .6; }
+.landing .chart text { font-family: var(--font-mono); font-size: 12px; font-weight: 500; font-variation-settings: "wdth" 100; fill: var(--hw-dim); }
+.landing .chart text.st-lead { fill: var(--glow); }
 .landing .chart text.st-canary { fill: var(--canary); }
-.landing .chart text.st-won { fill: var(--lp-won); }
-.landing .chart text.st-lost { fill: var(--lp-lost); }
-.landing .chart .st-tag { fill: var(--desk); }
-.landing .chart .st-grid { stroke: var(--desk-line); }
-.landing .chart .st-axis { stroke: var(--desk-edge); }
-.landing .chart .st-vline { stroke: var(--desk-edge); }
-.landing .chart .st-line { fill: none; stroke: var(--slip); stroke-width: 1.5; stroke-linejoin: round; }
-.landing .chart .st-strike { stroke: var(--canary); stroke-width: 2; }
-.landing .chart .st-curve { fill: none; stroke: var(--slip); stroke-width: 2; stroke-dasharray: 5 4; }
-.landing .chart .st-dot { fill: var(--slip); }
+.landing .chart text.st-won { fill: var(--won-desk); }
+.landing .chart text.st-lost { fill: var(--lost-desk); }
+.landing .chart .st-tag { fill: var(--glass); filter: drop-shadow(0 0 2px var(--glass)); }
+.landing .chart .st-grid { stroke: var(--hw-grid); }
+.landing .chart .st-axis { stroke: var(--hw-axis); }
+.landing .chart .st-vline { stroke: var(--hw-axis); }
+.landing .chart .st-line { fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-linejoin: round; filter: var(--hw-bloom); }
+.landing .chart .st-strike { stroke: var(--canary); stroke-width: 2; filter: var(--hw-bloom-canary); }
+.landing .chart .st-curve { fill: none; stroke: var(--glow); stroke-width: 2; stroke-dasharray: 5 4; filter: var(--hw-bloom); }
+.landing .chart .st-dot { fill: var(--glow); filter: var(--hw-bloom); }
 .landing .chart .st-end { transition: opacity 150ms linear; }
 .landing .chart .st-end.dim { opacity: .3; }
-.landing .caps { display: grid; gap: var(--space-4); }
-.landing .cap { display: grid; gap: var(--space-1); margin: 0; }
-.landing .cap .label { color: var(--lp-muted); }
+.landing .caps { display: grid; gap: var(--space-3); padding: 0 12px; }
+.landing .cap { display: grid; gap: 2px; margin: 0; }
 .landing .caps.wide { gap: 0 var(--space-4); }
 .landing .caps.wide .cap--now { text-align: right; }
 .landing .caps.wide .cap--date { text-align: right; }
 @media (min-width: 560px) {
   .landing .chart-ph { height: 380px; }
+  .landing .switch { grid-template-columns: repeat(2, max-content); }
+  .landing .switch .hw-legend { white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing .chart .st-end { transition: none; }
@@ -206,7 +197,8 @@ html.on-landing #root { display: block; height: auto; }
 .landing .foot .id { color: var(--lp-fg); text-decoration: underline; overflow-wrap: anywhere; }
 .landing .foot nav { display: flex; gap: var(--space-5); }
 
-@media (max-width: 349px) {
+/* two small keys and the wordmark need 410 px; under that How it works leaves the bar (it stays in the footer) */
+@media (max-width: 419px) {
   .landing .top .how { display: none; }
 }
 @media (min-width: 700px) {
@@ -234,7 +226,5 @@ html.on-landing #root { display: block; height: auto; }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .landing .switch button:hover { color: var(--slip); }
-  .landing .switch button[aria-pressed="true"]:hover { color: var(--canary); }
-  .landing .top a:hover, .landing .more:hover, .landing .foot nav a:hover, .landing .ledger a:hover, .landing .foot .prog:hover .id { color: var(--canary); }
+  .landing .more:hover, .landing .foot nav a:hover, .landing .ledger a:hover, .landing .foot .prog:hover .id { color: var(--canary); }
 }

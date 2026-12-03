@@ -48,7 +48,9 @@ export function Glass(p: { className?: string; wellClassName?: string; over?: bo
 /**
  * A key: a cap in a well. Lit is the canary cap with a lamp behind it, for the one thing the screen is for; plain is
  * the body's plastic, for the keys beside it. A key that is not lit (or is disabled) does not travel; held is down
- * and not pressable. With an href it is a link, lit or not, and always pressable.
+ * and not pressable. With an href it is a link, lit or not, and always pressable. `down` makes it a latching key of a
+ * row: the chosen one stays down (a button says so with aria-pressed, a link with aria-current) and can still be
+ * pressed.
  */
 export type KeyProps = {
   label: ReactNode;
@@ -56,6 +58,7 @@ export type KeyProps = {
   plain?: boolean;
   small?: boolean;
   held?: boolean;
+  down?: boolean;
   disabled?: boolean;
   onClick?: () => void;
   href?: string;
@@ -69,19 +72,41 @@ export function Key(k: KeyProps) {
       <span className="hw-legend sentence-sm">{k.label}</span>
     </span>
   );
-  const base = cx("hw-key", k.plain && "hw-key--plain", k.small && "hw-key--sm", k.className);
+  const base = cx("hw-key", k.plain && "hw-key--plain", k.small && "hw-key--sm", k.down && "is-down", k.className);
   if (k.href !== undefined) {
     return (
-      <Link href={k.href} className={cx(base, !k.lit && !k.plain && "is-unlit")} ariaLabel={k.ariaLabel} onClick={k.onClick}>
+      <Link href={k.href} className={cx(base, !k.lit && !k.plain && "is-unlit")} ariaLabel={k.ariaLabel} ariaCurrent={k.down ? "page" : undefined} onClick={k.onClick}>
         {cap}
       </Link>
     );
   }
   const off = k.plain ? k.disabled === true : !k.lit;
   return (
-    <button type="button" className={base} disabled={off || k.held} data-held={k.held ? "" : undefined} onClick={k.onClick} aria-label={k.ariaLabel}>
+    <button
+      type="button"
+      className={base}
+      disabled={off || k.held}
+      data-held={k.held ? "" : undefined}
+      aria-pressed={k.down === undefined ? undefined : k.down}
+      onClick={k.onClick}
+      aria-label={k.ariaLabel}
+    >
       {cap}
     </button>
+  );
+}
+
+/**
+ * A display standing on the desk: a body whose front is a bezel round one glass, for a chart. `controls` sit in the
+ * bezel above the glass, `foot` is engraved in the bezel under it.
+ */
+export function Monitor(p: { className?: string; glassClassName?: string; controls?: ReactNode; foot?: ReactNode; children: ReactNode }) {
+  return (
+    <Body className={cx("hw-monitor", p.className)}>
+      {p.controls !== undefined && <div className="hw-monitor__controls">{p.controls}</div>}
+      <Glass className={cx("hw-monitor__glass", p.glassClassName)}>{p.children}</Glass>
+      {p.foot !== undefined && <div className="hw-monitor__foot">{p.foot}</div>}
+    </Body>
   );
 }
 

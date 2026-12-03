@@ -100,6 +100,19 @@
   --glass-hi: color-mix(in srgb, var(--glass) 94%, var(--glow));
   /* the darkest a plain key's cap (the body's plastic, no lamp behind it) gets under its legend */
   --cap-plain-low: color-mix(in srgb, var(--body-hi) 62%, var(--body));
+  /* what a glass shows (hardware.css): the dimmer glow of a label or a source, a rule, a grid line, the lit hatching
+     and the dim dotting of a chart's zones, and the light a lit line throws on the glass round it */
+  --hw-dim: color-mix(in srgb, var(--glow) 62%, var(--glass));
+  --hw-axis: color-mix(in srgb, var(--glow) 30%, var(--glass));
+  --hw-grid: color-mix(in srgb, var(--glow) 10%, var(--glass));
+  --hw-hatch: color-mix(in srgb, var(--canary) 62%, var(--glass));
+  --hw-dots: color-mix(in srgb, var(--glow) 30%, var(--glass));
+  --hw-veil: color-mix(in srgb, var(--glass) 88%, var(--clear));
+  --hw-bloom: drop-shadow(0 0 3px color-mix(in srgb, var(--glow) 55%, var(--clear)));
+  --hw-bloom-canary: drop-shadow(0 0 3px color-mix(in srgb, var(--canary) 50%, var(--clear)));
+  /* the paint in an engraved or debossed legend on the body's plastic, full and quiet */
+  --engrave: color-mix(in srgb, var(--slip) 84%, var(--body-hi));
+  --engrave-quiet: color-mix(in srgb, var(--slip) 60%, var(--body));
 
   /* grain of the moulded plastic, streak of the brushed steel, fibre of the paper: grey noise, blended in */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.24 0 0 0 .38 .24 0 0 0 .38 .24 0 0 0 .38 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -162,24 +175,41 @@ main {
   gap: var(--space-4);
 }
 main > * { width: 100%; max-width: var(--slip-max); flex-shrink: 0; }
-/* The Bet screen: the chart on the desk, then the printer (printer.css) as the last thing on the screen, its foot on
-   the bottom inset. The chart is as wide as the paper in the slot (the printer's 8 px margin and the paper's 20 px
-   inset, each side), takes the room that is left, from a floor up to its full height, and sits down against the
-   paper; under the floor the page scrolls. Paper that leaves the printer passes over the chart and is cut by this
-   box's upper edge, the rule under the top bar. */
+/* The Bet screen: the monitor (the chart, hardware.css) standing behind the printer (printer.css), the printer the last
+   thing on the screen, its foot on the bottom inset. The monitor is as wide as the printer on a phone and wider than
+   it on a wide screen; it takes the room that is left, from a floor up to a cap, and stands right behind the paper,
+   which hides the middle of its chin. Its box is the screen's width and cuts the lamp's pool there, as the printer's
+   does. Under the floor the page scrolls. Paper that leaves the printer passes over the
+   monitor and is cut by this box's upper edge, under the top bar. */
 main.bet { padding: var(--space-3) 0 0; gap: var(--space-3); }
-main.bet > .lp-chart { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; width: calc(100% - 56px); }
-main.bet > .lp-chart > .lp-chart__plot { flex: 1 1 0; height: auto; min-height: 6rem; max-height: var(--lp-chart-h); }
-main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3) + env(safe-area-inset-bottom)); }
+main.bet > .lp-chart {
+  position: relative;
+  z-index: 0;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: none;
+  margin-bottom: calc(-1 * (var(--space-3) + 10px));
+  overflow-x: clip;
+  overflow-y: visible;
+}
+main.bet > .lp-chart .hw-machine { flex: 1 1 auto; align-self: center; width: min(calc(100% - 16px), 880px); max-height: 26rem; }
+main.bet > .lp-chart :is(.hw-machine, .hw-body, .hw-front, .hw-well) { display: flex; flex-direction: column; min-height: 0; }
+main.bet > .lp-chart :is(.hw-body, .hw-front, .hw-well, .lp-chart__glass) { flex: 1 1 auto; min-height: 0; }
+main.bet > .lp-chart .lp-chart__plot { flex: 1 1 0; height: auto; min-height: 6rem; }
+main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-printer-below: calc(var(--space-3) + env(safe-area-inset-bottom)); }
 .group { display: grid; gap: var(--space-2); }
 .group > h2 { color: var(--lp-muted); }
 .rows > h2 { margin-top: var(--space-2); }
 
-/* ---- TopBar: wordmark, test money, the links Positions, Stake and How, and the wallet key (hardware.css). Under
-        480px of its own width it is two rows, wordmark and wallet then money and links; a wallet too long to sit beside
-        the wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's list (its LEAN
-        row links to Stake); How stays. ---- */
-.lp-topbar { container-type: inline-size; border-bottom: 1px solid var(--lp-line); }
+/* ---- TopBar: the bar (hardware.css), with the wordmark debossed in it, test money engraved, the links Positions,
+        Stake and How as small latching keys (the page you are on stays down), and the wallet key. Under 480px of its
+        own width it is two rows, wordmark and wallet then money and links; a wallet too long to sit beside the
+        wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's list (its LEAN row
+        links to Stake); How stays. ---- */
+.lp-topbar { container-type: inline-size; }
 .lp-topbar__in {
   display: flex;
   flex-wrap: wrap;
@@ -190,39 +220,20 @@ main.bet > .lp-printer { max-width: none; --lp-printer-below: calc(var(--space-3
   padding: var(--space-1) var(--space-4);
 }
 .lp-brand {
-  --lp-h: 24px;
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--lp-h) * .3);
   min-height: 44px;
-  color: var(--lp-fg);
+  color: var(--engrave);
   text-decoration: none;
+  text-shadow: 0 -1px 0 var(--sh-4), 0 1px 0 var(--hi-2);
   touch-action: manipulation;
 }
-.lp-brand__mark { display: block; width: var(--lp-h); height: var(--lp-h); flex: 0 0 auto; }
 .lp-brand__word { font-size: 1.125rem; line-height: 1; white-space: nowrap; }
-.lp-brand:active { color: var(--lp-muted); }
+.lp-brand:active { color: var(--engrave-quiet); }
 .lp-topbar__brand { margin-right: auto; }
 .lp-topbar__rest { display: flex; align-items: center; gap: 0 var(--space-5); }
-.lp-topbar__money { color: var(--lp-muted); white-space: nowrap; }
-.lp-topbar__nav { display: flex; align-items: center; gap: 0; }
-.lp-topbar__link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 var(--space-2);
-  color: var(--lp-fg);
-  text-decoration: underline;
-  text-underline-offset: .22em;
-  white-space: nowrap;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: manipulation;
-}
-.lp-topbar__link:last-child { margin-right: calc(-1 * var(--space-2)); }
-.lp-topbar__link:active { color: var(--lp-muted); }
+.lp-topbar__money { color: var(--engrave-quiet); text-shadow: 0 -1px 0 var(--sh-3), 0 1px 0 var(--hi-1); white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.lp-topbar__nav { display: flex; align-items: center; gap: var(--space-1); }
 .lp-topbar__wallet { min-width: 0; max-width: 100%; margin-left: auto; }
 .lp-topbar__wallet .hw-legend { display: inline-flex; max-width: 100%; }
 @container (max-width: 479px) {
@@ -602,22 +613,30 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
 .lp-ladder__row[aria-checked="true"] .sub { color: var(--ink); }
 .lp-ladder__row[aria-checked="true"] + .lp-ladder__row { border-top-color: var(--canary); }
 
-/* ---- PriceChart: the price line, the strike line, the zone that pays (hatched) and the one that loses (dotted) ---- */
-.lp-chart { --lp-chart-h: 11.25rem; display: grid; gap: var(--space-2); margin: 0; }
-.lp-chart__plot { position: relative; height: var(--lp-chart-h); border-top: 1px solid var(--lp-line); border-bottom: 1px solid var(--lp-line); overflow: hidden; }
+/* ---- PriceChart, lit behind a glass (hardware.css) as a market monitor shows it: the price as a lit line, the strike
+        as the canary line, the zone that pays in lit hatching and the one that loses in dim dotting, the labels and
+        the source line in the glass's glow. Its marks are the instrument's (hardware.css, .hw-trace and the rest). ---- */
+.lp-chart { --lp-chart-h: 11.25rem; display: grid; margin: 0; }
+.lp-chart__glass { display: flex; flex-direction: column; gap: var(--space-1); padding: 8px 10px 6px; }
+.lp-chart .label { font-size: .75rem; line-height: 1rem; }
+.lp-chart__plot { position: relative; height: var(--lp-chart-h); overflow: clip; border-bottom: 1px solid var(--hw-axis); }
 .lp-chart__layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.lp-chart__hatch { fill: none; stroke: var(--canary); stroke-width: 1; }
-.lp-chart__dot { fill: var(--desk-edge); }
-.lp-chart__line { fill: none; stroke: var(--slip); stroke-width: 2; stroke-linejoin: round; }
-.lp-chart__strike { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--canary); }
-.lp-chart__now, .lp-chart__end { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--lp-line); }
-.lp-chart__end { margin-left: -1px; border-left-color: var(--lp-edge); }
-.lp-chart__last { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--slip); }
-.lp-chart__tag { position: absolute; padding: 0 var(--space-1); background: var(--desk); white-space: nowrap; }
-.lp-chart__tag--strike, .lp-chart__tag--pays { color: var(--canary); }
-.lp-chart__tag--lose { color: var(--lp-muted); }
-.lp-chart__axis { display: flex; justify-content: space-between; gap: var(--space-4); color: var(--lp-muted); }
+.lp-chart__layer--line { filter: var(--hw-bloom); }
+.lp-chart__hatch { fill: none; stroke: var(--hw-hatch); stroke-width: 1; }
+.lp-chart__dot { fill: var(--hw-dots); }
+.lp-chart__line { fill: none; stroke: var(--glow); stroke-width: 1.5; stroke-linejoin: round; }
+.lp-chart__strike { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--canary); filter: var(--hw-bloom-canary); }
+.lp-chart__now, .lp-chart__end { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--hw-axis); }
+.lp-chart__end { margin-left: -1px; border-left-color: var(--hw-dim); }
+.lp-chart__last { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 6px 1px color-mix(in srgb, var(--glow) 50%, var(--clear)); }
+/* a label keeps the glass clear under it and a little round it, feathered, so a zone or a line under it does not
+   cross it */
+.lp-chart__tag { position: absolute; padding: 0 var(--space-1); background: var(--glass); box-shadow: 0 0 4px 2px var(--hw-veil); color: var(--hw-dim); white-space: nowrap; }
+.lp-chart__tag--strike, .lp-chart__tag--pays { color: var(--canary); text-shadow: 0 0 8px color-mix(in srgb, var(--canary) 40%, var(--clear)); }
+.lp-chart__axis { display: flex; justify-content: space-between; gap: var(--space-4); color: var(--hw-dim); }
 .lp-chart__axis > :last-child { text-align: right; }
+.lp-chart .lp-source { color: var(--hw-dim); }
+.lp-chart .lp-source + .lp-source { margin-top: calc(-1 * var(--space-1)); }
 
 /* ---- focus: a 2px ring, 2px off, canary on the desk and ink on paper ---- */
 :focus-visible { outline: 2px solid var(--lp-focus); outline-offset: 2px; }
@@ -627,7 +646,8 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
   .lp-btn:not(:disabled):hover { border-color: var(--canary-hover); background: var(--canary-hover); }
   .lp-btn--quiet:not(:disabled):hover { border-color: var(--desk-edge); background: var(--lp-raise); }
   .lp-btn--ink:not(:disabled):hover { border-color: var(--ink-hover); background: var(--ink-hover); }
-  .lp-brand:hover, .lp-topbar__link:hover, .link:not(:disabled):hover, .inline:hover { color: var(--canary); }
+  .lp-brand:hover { color: var(--slip); }
+  .link:not(:disabled):hover, .inline:hover { color: var(--canary); }
   .lp-slip .link:not(:disabled):hover { color: var(--lp-muted); }
   .lp-slip .link.info:not(:disabled):hover, .lp-receipt__sig-value:hover { color: var(--lp-fg); }
   a.lp-stub:hover .lp-stub__amount { background: var(--canary); }

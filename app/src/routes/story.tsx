@@ -1,12 +1,14 @@
-// Section 3 of the landing: what happens to $10 between signing and payout, told as one chart on the desk. The past is
-// the real BTC history (/api/history) ending at the price now; the strike is the one canary line; the date's 08:00 UTC
-// print is the vertical line where only one price decides. Between now and the date nothing is drawn as data: the two
-// dashed endings are drawings, not prices, and the control picks which one is inked. Three captions sit under the
-// same time axis. Every figure is the quote's, passed in by the landing.
+// Section 3 of the landing: what happens to $10 between signing and payout, told as one chart lit on the glass of the
+// Bet screen's monitor (hardware.tsx), larger. The past is the real BTC history (/api/history) ending at the price now;
+// the strike is the one canary line; the date's 08:00 UTC print is the vertical line where only one price decides.
+// Between now and the date nothing is drawn as data: the two dashed endings are drawings, not prices, and two latching
+// keys on the monitor pick which one is lit. Three captions are engraved in the bezel under the same time axis. Every
+// figure is the quote's, passed in by the landing.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { history as getHistory, useNow } from "../lib/api.ts";
 import type { History } from "../lib/api.ts";
 import { age, hourUtc, old, price } from "../lib/format.ts";
+import { Key, Monitor } from "../components/hardware.tsx";
 import { SourceLine } from "../components/paper.tsx";
 
 export type StoryData = {
@@ -175,106 +177,115 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
         <h2 className="display-sm" id="story-h">
           {head}
         </h2>
-        <div className="switch" role="group" aria-label={data === null ? "Where BTC prints" : `Where BTC prints on ${data.weekday}`}>
-          <button className="sentence-sm" type="button" aria-pressed={end === "right"} onClick={() => choose("right")}>
-            If BTC is {ph(strike)} or more
-          </button>
-          <button className="sentence-sm" type="button" aria-pressed={end === "wrong"} onClick={() => choose("wrong")}>
-            If BTC is under {ph(strike)}
-          </button>
-        </div>
+        <p className="legend text-sm note">Two ways it can end. They are drawings, not prices.</p>
         <p className="sr" aria-live="polite">
           {say}
         </p>
-        <p className="legend text-sm note">Two ways it can end. They are drawings, not prices.</p>
-        <div className="chart" ref={box}>
-          {g === null || data === null ? (
-            bad ? (
-              <p className="text note">The price history could not be loaded. Try again in a minute.</p>
+        <Monitor
+          className="story__monitor"
+          glassClassName="story__glass"
+          controls={
+            <div className="switch" role="group" aria-label={data === null ? "Where BTC prints" : `Where BTC prints on ${data.weekday}`}>
+              <Key small plain lit={false} down={end === "right"} onClick={() => choose("right")} label={<>If BTC is {ph(strike)} or more</>} />
+              <Key small plain lit={false} down={end === "wrong"} onClick={() => choose("wrong")} label={<>If BTC is under {ph(strike)}</>} />
+            </div>
+          }
+          foot={
+            <div className={wide ? "caps wide" : "caps"} style={cols}>
+              <p className="cap cap--now">
+                <span className="label hw-engraved-quiet">
+                  {data === null ? <span className="ph">Sat 00:00 UTC, now</span> : `${dowFmt.format(when(data.nowTs))} ${hourUtc(data.nowTs)} UTC, now`}
+                </span>
+                <span className="sentence-sm hw-engraved">You sign. {ph(payout)} is reserved in the same transaction.</span>
+              </p>
+              <p className="cap cap--gap">
+                <span className="label hw-engraved-quiet">{ph(gap)}</span>
+                <span className="sentence-sm hw-engraved">BTC moves. The {ph(payout)} stays reserved.</span>
+              </p>
+              <p className="cap cap--date">
+                <span className="label hw-engraved-quiet">
+                  {data === null ? <span className="ph">Tue 08:00 UTC</span> : `${dowFmt.format(when(data.expTs))} ${hourUtc(data.expTs)} UTC`}
+                </span>
+                <span className="sentence-sm hw-engraved">One Pyth price decides. Paid by about 08:20.</span>
+              </p>
+            </div>
+          }
+        >
+          <div className="chart" ref={box}>
+            {g === null || data === null ? (
+              bad ? (
+                <p className="text note">The price history could not be loaded. Try again in a minute.</p>
+              ) : (
+                <div className="chart-ph" aria-hidden="true" />
+              )
             ) : (
-              <div className="chart-ph" aria-hidden="true" />
-            )
-          ) : (
-            <svg
-              width={W}
-              height={g.H}
-              viewBox={`0 0 ${W} ${g.H}`}
-              role="img"
-              aria-label={`BTC over the last week up to ${price(data.spot)} now, the strike at ${strike}, and the Pyth print at 08:00 UTC on ${dowFmt.format(when(data.expTs))}, ${mdFmt.format(when(data.expTs))} that decides it. Right pays ${data.payout}, wrong loses ${data.stake}.`}
-            >
-              {g.grid.map((l) => (
-                <line key={l.v} className="st-grid" x1="0" x2={W} y1={l.y} y2={l.y} />
-              ))}
-              <line className="st-axis" x1="0" x2={W} y1={g.axisY} y2={g.axisY} />
-              <path className="st-line" d={g.pts} />
-              {g.grid.map((l) => (
-                <g key={l.v}>
-                  <rect className="st-tag" x={tag(4, l.y - 5, l.s).x0} y={l.y - 17} width={l.s.length * ADV + 8} height="17" />
-                  <text x="4" y={l.y - 5}>
-                    {l.s}
-                  </text>
+              <svg
+                width={W}
+                height={g.H}
+                viewBox={`0 0 ${W} ${g.H}`}
+                role="img"
+                aria-label={`BTC over the last week up to ${price(data.spot)} now, the strike at ${strike}, and the Pyth print at 08:00 UTC on ${dowFmt.format(when(data.expTs))}, ${mdFmt.format(when(data.expTs))} that decides it. Right pays ${data.payout}, wrong loses ${data.stake}.`}
+              >
+                {g.grid.map((l) => (
+                  <line key={l.v} className="st-grid" x1="0" x2={W} y1={l.y} y2={l.y} />
+                ))}
+                <line className="st-axis" x1="0" x2={W} y1={g.axisY} y2={g.axisY} />
+                <path className="st-line" d={g.pts} />
+                {g.grid.map((l) => (
+                  <g key={l.v}>
+                    <rect className="st-tag" x={tag(4, l.y - 5, l.s).x0} y={l.y - 17} width={l.s.length * ADV + 8} height="17" />
+                    <text x="4" y={l.y - 5}>
+                      {l.s}
+                    </text>
+                  </g>
+                ))}
+                <line className="st-vline" x1={g.xExp} x2={g.xExp} y1={T - 8} y2={g.axisY} />
+                <text className="st-lead" x={g.xExp - 6} y="16" textAnchor="end">
+                  {dowFmt.format(when(data.expTs))} {hourUtc(data.expTs)} UTC
+                </text>
+                <line className="st-axis" x1={g.xNow} x2={g.xNow} y1={g.axisY} y2={g.axisY + 6} />
+                <line className="st-axis" x1={g.xExp} x2={g.xExp} y1={g.axisY} y2={g.axisY + 6} />
+                <circle className="st-dot" cx={g.xNow} cy={g.yNow} r="4" />
+                <g className={end === "right" ? "st-end" : "st-end dim"}>
+                  <path className="st-curve" d={g.cR} />
+                  <circle className="st-dot" cx={g.xExp} cy={g.yR} r="4" />
                 </g>
-              ))}
-              <line className="st-vline" x1={g.xExp} x2={g.xExp} y1={T - 8} y2={g.axisY} />
-              <text className="st-lead" x={g.xExp - 6} y="16" textAnchor="end">
-                {dowFmt.format(when(data.expTs))} {hourUtc(data.expTs)} UTC
-              </text>
-              <line className="st-axis" x1={g.xNow} x2={g.xNow} y1={g.axisY} y2={g.axisY + 6} />
-              <line className="st-axis" x1={g.xExp} x2={g.xExp} y1={g.axisY} y2={g.axisY + 6} />
-              <circle className="st-dot" cx={g.xNow} cy={g.yNow} r="4" />
-              <g className={end === "right" ? "st-end" : "st-end dim"}>
-                <path className="st-curve" d={g.cR} />
-                <circle className="st-dot" cx={g.xExp} cy={g.yR} r="4" />
-              </g>
-              <g className={end === "wrong" ? "st-end" : "st-end dim"}>
-                <path className="st-curve" d={g.cW} />
-                <circle className="st-dot" cx={g.xExp} cy={g.yW} r="4" />
-              </g>
-              <line className="st-strike" x1="0" x2={W} y1={g.yK} y2={g.yK} />
-              <rect className="st-tag" x={tag(4, g.yK - 8, g.strikeText).x0} y={g.yK - 20} width={g.strikeText.length * ADV + 8} height="17" />
-              <text className="st-lead st-canary" x="4" y={g.yK - 8}>
-                {g.strikeText}
-              </text>
-              <rect className="st-tag" x={(end === "right" ? g.rBox : g.wBox).x0} y={(end === "right" ? g.rBox : g.wBox).y0} width={(end === "right" ? g.rBox : g.wBox).x1 - (end === "right" ? g.rBox : g.wBox).x0} height={(end === "right" ? g.rBox : g.wBox).y1 - (end === "right" ? g.rBox : g.wBox).y0} />
-              {end === "right"
-                ? g.right.map((l, i) => (
-                    <text key={l} className="st-won" x={g.xExp - 10} y={g.yR - 10 - (g.right.length - 1 - i) * LH} textAnchor="end">
-                      {l}
-                    </text>
-                  ))
-                : g.wrong.map((l, i) => (
-                    <text key={l} className="st-lost" x={g.xExp - 10} y={g.yW + 22 + i * LH} textAnchor="end">
-                      {l}
-                    </text>
-                  ))}
-              <text x="0" y={g.axisY + 22}>
-                {mdFmt.format(when(g.t0 / 1000))}
-              </text>
-              <text x={g.xNow} y={g.axisY + 22} textAnchor="middle">
-                now
-              </text>
-            </svg>
+                <g className={end === "wrong" ? "st-end" : "st-end dim"}>
+                  <path className="st-curve" d={g.cW} />
+                  <circle className="st-dot" cx={g.xExp} cy={g.yW} r="4" />
+                </g>
+                <line className="st-strike" x1="0" x2={W} y1={g.yK} y2={g.yK} />
+                <rect className="st-tag" x={tag(4, g.yK - 8, g.strikeText).x0} y={g.yK - 20} width={g.strikeText.length * ADV + 8} height="17" />
+                <text className="st-lead st-canary" x="4" y={g.yK - 8}>
+                  {g.strikeText}
+                </text>
+                <rect className="st-tag" x={(end === "right" ? g.rBox : g.wBox).x0} y={(end === "right" ? g.rBox : g.wBox).y0} width={(end === "right" ? g.rBox : g.wBox).x1 - (end === "right" ? g.rBox : g.wBox).x0} height={(end === "right" ? g.rBox : g.wBox).y1 - (end === "right" ? g.rBox : g.wBox).y0} />
+                {end === "right"
+                  ? g.right.map((l, i) => (
+                      <text key={l} className="st-won" x={g.xExp - 10} y={g.yR - 10 - (g.right.length - 1 - i) * LH} textAnchor="end">
+                        {l}
+                      </text>
+                    ))
+                  : g.wrong.map((l, i) => (
+                      <text key={l} className="st-lost" x={g.xExp - 10} y={g.yW + 22 + i * LH} textAnchor="end">
+                        {l}
+                      </text>
+                    ))}
+                <text x="0" y={g.axisY + 22}>
+                  {mdFmt.format(when(g.t0 / 1000))}
+                </text>
+                <text x={g.xNow} y={g.axisY + 22} textAnchor="middle">
+                  now
+                </text>
+              </svg>
+            )}
+          </div>
+          {hist !== null && hist.ticks.length >= 2 ? (
+            <SourceLine source={`${hist.source}, hourly closes`} age={`${mdFmt.format(when(hist.ticks[0] / 1000))} to ${hourUtc(hist.ticks[hist.ticks.length - 1] / 1000)} UTC`} />
+          ) : (
+            <SourceLine className="ph" source="Deribit BTC-PERPETUAL, hourly closes" />
           )}
-        </div>
-        <div className={wide ? "caps wide" : "caps"} style={cols}>
-          <p className="cap cap--now">
-            <span className="label">{data === null ? <span className="ph">Sat 00:00 UTC, now</span> : `${dowFmt.format(when(data.nowTs))} ${hourUtc(data.nowTs)} UTC, now`}</span>
-            <span className="sentence-sm">You sign. {ph(payout)} is reserved in the same transaction.</span>
-          </p>
-          <p className="cap cap--gap">
-            <span className="label">{ph(gap)}</span>
-            <span className="sentence-sm">BTC moves. The {ph(payout)} stays reserved.</span>
-          </p>
-          <p className="cap cap--date">
-            <span className="label">{data === null ? <span className="ph">Tue 08:00 UTC</span> : `${dowFmt.format(when(data.expTs))} ${hourUtc(data.expTs)} UTC`}</span>
-            <span className="sentence-sm">One Pyth price decides. Paid by about 08:20.</span>
-          </p>
-        </div>
-        {hist !== null && hist.ticks.length >= 2 ? (
-          <SourceLine source={`${hist.source}, hourly closes`} age={`${mdFmt.format(when(hist.ticks[0] / 1000))} to ${hourUtc(hist.ticks[hist.ticks.length - 1] / 1000)} UTC`} />
-        ) : (
-          <SourceLine className="ph" source="Deribit BTC-PERPETUAL, hourly closes" />
-        )}
+        </Monitor>
         {data === null ? (
           <SourceLine className="ph" value="BTC $00,000" source="Pyth" age="000 s ago" />
         ) : (

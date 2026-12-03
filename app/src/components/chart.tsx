@@ -1,24 +1,45 @@
-// Read-only chart from /api/history (SPEC 7.10), drawn as the system's PriceChart: Deribit's hourly closes for a
-// week, the dashed goal line at the strike and the two zones to the expiry, hatched where it pays and dotted where it
-// loses, each labelled in text so the zones are never colour-only. Deribit's own last tick time is the age shown;
-// there is no client clock in it. A label keeps to the plot: on a low plot (the Bet screen gives the chart the room that
-// is left) one that would leave it stays at the edge, over its line.
+// Read-only chart from /api/history (SPEC 7.10), drawn as the system's PriceChart lit on a glass: Deribit's hourly
+// closes for a week as a lit line, the strike as the canary line and the two zones to the expiry, lit hatching where it
+// pays and dim dotting where it loses, each labelled in text so the zones are never colour-only. Under the plot the
+// week's first day and the date's settle time, then the source line. Deribit's own last tick time is the age shown;
+// there is no client clock in it. A label keeps to the plot: on a low plot (the Bet screen gives the chart the room
+// that is left) one that would leave it stays at the edge, over its line.
+// On the Bet screen the glass stands in a monitor (hardware.tsx) behind the printer; elsewhere it is set in the desk.
 import { useId } from "react";
+import type { ReactNode } from "react";
 import type { History, Side } from "../lib/api.ts";
 import { dateShort, monthDay, price, timeLocal } from "../lib/format.ts";
+import { Glass, Monitor } from "./hardware.tsx";
 import { SourceLine } from "./paper.tsx";
 
-export function Chart(p: { history: History | null; strike: bigint | null; endTs: string | null; side: Side; pays: string | null; lose: string; ends?: boolean }) {
+export function Chart(p: {
+  history: History | null;
+  strike: bigint | null;
+  endTs: string | null;
+  side: Side;
+  pays: string | null;
+  lose: string;
+  ends?: boolean;
+  /** Stand the glass in a monitor (the Bet screen) instead of setting it in the desk. */
+  housed?: boolean;
+}) {
   const id = `chart${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const h = p.history;
+  const frame = (inner: ReactNode) => (
+    <figure className={p.housed ? "lp-chart lp-chart--housed" : "lp-chart"}>
+      {p.housed ? <Monitor glassClassName="lp-chart__glass">{inner}</Monitor> : <Glass className="lp-chart__glass">{inner}</Glass>}
+    </figure>
+  );
   if (h === null || h.ticks.length < 2 || p.strike === null) {
-    return (
-      <figure className="lp-chart">
+    return frame(
+      <>
         <div className="lp-chart__plot" aria-hidden="true" />
-        <figcaption>
-          <SourceLine className="ph" source="Deribit BTC-PERPETUAL, hourly closes" />
-        </figcaption>
-      </figure>
+        <div className="lp-chart__axis label ph" aria-hidden="true">
+          <span>Oct 00</span>
+          <span>Fri, Oct 00, 0:00 pm</span>
+        </div>
+        <SourceLine className="ph" source="Deribit BTC-PERPETUAL, hourly closes" />
+      </>,
     );
   }
   const t0 = h.ticks[0];
@@ -41,8 +62,8 @@ export function Chart(p: { history: History | null; strike: bigint | null; endTs
   const loseFill = `url(#${id}-lose)`;
   const ex = p.endTs === null ? null : x(Number(p.endTs) * 1000);
   const edge = tEnd / 1000;
-  return (
-    <figure className="lp-chart">
+  return frame(
+    <>
       <div className="lp-chart__plot" role="img" aria-label={`BTC over one week with the goal at ${price(p.strike)}`}>
         {zx < 100 && (
           <>
@@ -61,7 +82,7 @@ export function Chart(p: { history: History | null; strike: bigint | null; endTs
             <div className="lp-chart__now" style={{ left: `${zx}%` }} />
           </>
         )}
-        <svg className="lp-chart__layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <svg className="lp-chart__layer lp-chart__layer--line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path className="lp-chart__line" d={path} vectorEffect="non-scaling-stroke" />
         </svg>
         <div className="lp-chart__last" style={{ left: `${zx}%`, top: `${y(h.close[h.close.length - 1])}%` }} />
@@ -70,12 +91,12 @@ export function Chart(p: { history: History | null; strike: bigint | null; endTs
           {price(p.strike)}
         </span>
         {zx < 100 && up !== null && (
-          <span className={`lp-chart__tag label lp-chart__tag--${above ? "pays" : "lose"}`} style={{ right: 8, bottom: `min(calc(${100 - yk}% + 5px), calc(100% - 1rem))` }}>
+          <span className={`lp-chart__tag label lp-chart__tag--${above ? "pays" : "lose"}`} style={{ right: 0, bottom: `min(calc(${100 - yk}% + 5px), calc(100% - 1rem))` }}>
             {up}
           </span>
         )}
         {zx < 100 && down !== null && (
-          <span className={`lp-chart__tag label lp-chart__tag--${above ? "lose" : "pays"}`} style={{ right: 8, top: `min(calc(${yk}% + 6px), calc(100% - 1rem))` }}>
+          <span className={`lp-chart__tag label lp-chart__tag--${above ? "lose" : "pays"}`} style={{ right: 0, top: `min(calc(${yk}% + 6px), calc(100% - 1rem))` }}>
             {down}
           </span>
         )}
@@ -94,9 +115,7 @@ export function Chart(p: { history: History | null; strike: bigint | null; endTs
           {dateShort(edge)}, {timeLocal(edge)}
         </span>
       </div>
-      <figcaption>
-        <SourceLine source={h.source} age={`hourly closes to ${timeLocal(tLast / 1000)}`} />
-      </figcaption>
-    </figure>
+      <SourceLine source={h.source} age={`hourly closes to ${timeLocal(tLast / 1000)}`} />
+    </>,
   );
 }
