@@ -29,7 +29,7 @@ Why Solana: a position is priced, checked against the whole payout book and rese
 
 The baseline before the window was the Anchor program, the pricing math, the Worker and a first flat app (last baseline commit `872526f`). Built during the hackathon:
 
-1. A price relay. Pyth retired its sponsored BTC push on Solana in November, which stopped every open and every settlement on devnet. The Worker now replays, each minute, the BTC update Pyth signs and pushes on Fogo onto the Pyth push account on Solana devnet, where Pyth's receiver verifies it as before. Settlement runs on it daily.
+1. A price relay. Pyth retired its sponsored BTC push on Solana in November, which stopped every open and every settlement on devnet. The Worker now replays, each minute, the BTC update Pyth signs and pushes on Fogo onto the Pyth push account on Solana devnet, where Pyth's receiver verifies it as before. The first date settled on it on 2026-12-03, by the cron, with nobody pressing anything.
 2. The landing page on live data: the sentence, a $10 story with both endings, the house's payout book, the last settlement.
 3. The whole site redrawn as a desk of real objects: a receipt printer that prints the position you signed, a monitor for the price chart, a desk calendar for the date, a bar of keys. No instruction text anywhere; materials and motion show what can be changed.
 4. Three features on live chain data: the receipt spike (everyone's latest positions), the house's payout book per date, and Save receipt.
@@ -40,8 +40,8 @@ The baseline before the window was the Anchor program, the pricing math, the Wor
 ## Links
 
 - Live demo: https://leanpaper.pages.dev (devnet, test money; the faucet is in the wallet menu)
-- Repo: (public URL once the repo is published)
-- Pitch video: (to record after the 12-05 and 12-06 settlements)
+- Repo: https://github.com/WolfurX/leanpaper
+- Pitch video: (link once hosted)
 - Technical video: (same)
 - Program: `FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn` on devnet
 
@@ -51,6 +51,8 @@ Anchor, pyth-solana-receiver-sdk, litesvm, @solana/web3.js, Solana wallet-adapte
 
 ## Still open before submitting
 
-- "Settlement runs on it daily" in item 1 is true only once the 2026-12-03 settlement is confirmed; check the ledger.
-- The repo has no licence file; a public "open-source repo" should carry one (Rizki's choice).
-- The repo carries `CLAUDE.md`, the design briefs and the Cloudflare account id (Rizki's call at the public flip).
+- The repo link: `https://github.com/WolfurX/leanpaper` once Rizki flips it public.
+- The two video links, once the files are made and hosted.
+- The form's own fields and limits (needs Rizki's sign-in on hackathons.solana.com).
+
+Settled since the draft: the 2026-12-03 date settled on the relayed print (record at 08:01 UTC, settle and claim at 08:15 UTC, ledger row in `deployments/devnet.md`), so item 1's last sentence holds for one day so far; the licence is MIT; the repo ships as it is.
