@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- The share card (app/public/og.png, 1200x630): ~/wiki/bin/brave-shot docs/og-card.html app/public/og.png 1200x630 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "Martian Mono"; src: url("../app/public/fonts/MartianMono-Variable.ttf") format("truetype"); font-weight: 100 800; font-stretch: 75% 112.5%; }
+:root { --desk: #15171C; --slip: #FAFAF7; --ink: #0E0F12; --canary: #FFE36E; --desk-muted: #9A9DA6; --field: #E9E9E4; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1200px; height: 630px; overflow: hidden; background: var(--desk); color: var(--slip); font-family: "Martian Mono", monospace; -webkit-font-smoothing: antialiased; }
+body { padding: 64px 72px; display: flex; flex-direction: column; justify-content: space-between; }
+.mark { font-size: 54px; font-weight: 640; letter-spacing: -0.03em; }
+.rule { width: 56px; height: 3px; background: var(--canary); margin-top: 18px; }
+.slip { background: var(--slip); color: var(--ink); border-radius: 4px; padding: 40px 44px; font-size: 38px; line-height: 1.62; font-weight: 420; letter-spacing: -0.02em; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.f { background: var(--field); padding: 2px 10px; border-radius: 4px; }
+.pay { font-weight: 680; }
+.foot { display: flex; justify-content: space-between; align-items: baseline; font-size: 21px; color: var(--desk-muted); }
+.foot b { color: var(--slip); font-weight: 520; }
+</style>
+</head>
+<body>
+<div>
+  <div class="mark">lean paper</div>
+  <div class="rule"></div>
+</div>
+<div class="slip">I think BTC will be <span class="f">above</span> <span class="f">$57,000</span> on <span class="f">Fri, Dec 11</span>. If I put <span class="f">$10</span> <span style="white-space:nowrap">I get <span class="pay">$38.77</span>.</span></div>
+<div class="foot"><span>One sentence. One Pyth price settles it.</span><b>leanpaper.pages.dev</b></div>
+</body>
+</html>
