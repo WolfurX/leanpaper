@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { ClaimRecord, Params, PositionResponse, Print, Row, Side } from "../lib/api.ts";
-import { countdown, dateShort, dateTime, explorerTx, hourUtc, lean, pct, price, signedPct, timeLocal, timeUtc, usd, usdWhole } from "../lib/format.ts";
+import { atBoth, atBothSec, countdown, dateShort, dateTime, explorerTx, hourUtc, lean, pct, price, signedPct, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { Items, Stamp } from "./paper.tsx";
 import type { Item, StampKind } from "./paper.tsx";
 import { Trunc } from "./wallet.tsx";
@@ -23,12 +23,12 @@ function Tx({ sig, children }: { sig: string; children: ReactNode }) {
 
 const txItem = (label: string, sig: string): Item => ({ label, value: <Tx sig={sig}><Trunc s={sig} /></Tx> });
 
-/** `BTC was $84,512.33 (Pyth, published 08:03:41 UTC).` as a line: the price, with its source and time under it. */
+/** `BTC was $84,512.33` as a line, with its source and its publish time (local, then UTC) under it. */
 const printed = (p: Print | null | undefined, priceU?: string, at?: string): Item | null =>
   priceU !== undefined && at !== undefined && priceU !== "0"
-    ? { label: "BTC was", value: price(priceU), note: `Pyth, published ${timeUtc(at)}` }
+    ? { label: "BTC was", value: price(priceU), note: `Pyth, published ${atBothSec(at)}` }
     : p?.price !== undefined && p.publish_time !== undefined
-      ? { label: "BTC was", value: price(p.price), note: `Pyth, published ${timeUtc(p.publish_time)}` }
+      ? { label: "BTC was", value: price(p.price), note: `Pyth, published ${atBothSec(p.publish_time)}` }
       : null;
 
 /** What a position is about, from either record: the page's chart is drawn from the same reading as the receipt. */
@@ -58,11 +58,23 @@ export function claimOf(res: PositionResponse): string | null {
   return null;
 }
 
-export function Receipt(p: { id: string; res: PositionResponse; spot: string | null; params: Params | null; now: number }) {
+/** A live position's own lines, kept by the page that saw it: an ended receipt keeps "Opened" and "Price at open". */
+export type Opened = { opened_ts: string; spot_open: string };
+
+/**
+ * `who` names the position's owner when the viewer is someone else (the heading says "4xQ..9f thinks", not "You think");
+ * `claimable` says whether a Claim key stands under the receipt, so the lines never offer a claim that is not there.
+ * `opened` carries the opening lines of a position this page saw live, for its ended record.
+ */
+export function Receipt(p: { id: string; res: PositionResponse; spot: string | null; params: Params | null; now: number; who?: string | null; claimable?: boolean; opened?: Opened | null }) {
   const [copied, setCopied] = useState(false);
   const { id, params } = p;
   const { row, rec, print, side, strike, ts, stake } = subject(p.res);
   const nowS = p.now / 1000;
+  const name = p.who === undefined || p.who === null ? null : p.who;
+  const opened = name === null ? "when you opened" : "when opened";
+  const claimNow = p.claimable !== false ? " You can also claim it now." : "";
+  const open = row ?? (rec?.opened_ts !== undefined && rec.spot_open !== undefined ? { opened_ts: rec.opened_ts, spot_open: rec.spot_open } : (p.opened ?? null));
 
   let big: ReactNode = null;
   let tone: "won" | "lost" | null = null;
@@ -72,17 +84,22 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
   const facts: (Item | null)[] = [];
   let minted: string | null = null;
   let foot: { label: string; sig: string } | null = null;
+  // The fee row is the fee on a win; a lost or refunded position paid none.
+  let fee: bigint | null = null;
+  let profit: bigint | null = null;
+  const ifRight = (net: string) => (
+    <>
+      <span className="lp-mark">{usd(net)}</span>
+      <span className="lp-receipt__if sentence">if right</span>
+    </>
+  );
   if (row !== null) {
     const settled = printed(null, row.settle_price, row.settle_publish_time);
     const settleTx = print?.settled_sig === undefined ? null : txItem("Settlement tx", print.settled_sig);
     if (row.open_tx !== undefined && row.open_tx !== null) foot = { label: "Open tx", sig: row.open_tx };
+    if (row.state === "open" || row.state === "settling") fee = BigInt(row.payout) - BigInt(row.net);
     if (row.state === "open") {
-      big = (
-        <>
-          <span className="lp-mark">{usd(row.net)}</span>
-          <span className="lp-receipt__if sentence">if right</span>
-        </>
-      );
+      big = ifRight(row.net);
       corner = (
         <>
           Open
@@ -92,51 +109,57 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
       );
       facts.push(
         row.p_mid === null || row.p_mid === undefined
-          ? { label: "Chance when you opened", value: pct(row.p_side_ppm) }
+          ? { label: name === null ? "Chance when you opened" : "Chance when opened", value: pct(row.p_side_ppm, 1) }
           : {
               label: "Chance now",
-              value: pct(row.side === "Above" ? BigInt(row.p_mid) : 1_000_000n - BigInt(row.p_mid)),
-              note: `when you opened ${pct(row.p_side_ppm)}`,
+              value: pct(row.side === "Above" ? BigInt(row.p_mid) : 1_000_000n - BigInt(row.p_mid), 1),
+              note: `${opened} ${pct(row.p_side_ppm, 1)}`,
             },
       );
       if (p.spot !== null) facts.push({ label: "BTC now", value: price(p.spot), note: `needs ${signedPct(row.strike, p.spot)}` });
     } else if (row.state === "settling") {
-      big = "Settling";
+      // what it pays stays on the receipt until it is decided
+      big = ifRight(row.net);
+      corner = "Settling";
       const t = Number(row.expiry_ts);
       if (params !== null) {
         const window = Number(params.settle_window_s);
         if (print?.price !== undefined && print.publish_time !== undefined) {
-          subs.push(`Pyth posted ${price(print.price)} at ${timeUtc(print.publish_time)}. Settling at ${hourUtc(t + window)}.`);
+          subs.push(`Pyth posted ${price(print.price)} at ${atBothSec(print.publish_time)}. Settling at ${atBoth(t + window)}.`);
         } else if (nowS < t + window) {
-          subs.push(`Waiting for a Pyth price at or after ${hourUtc(t)} UTC to be recorded. Usually settled by ${hourUtc(t + window + CRON_SPACING_S)}.`);
+          subs.push(`Waiting for a Pyth price at or after ${atBoth(t)} to be recorded. Usually settled by ${atBoth(t + window + CRON_SPACING_S)}.`);
         } else {
           subs.push(`No price was recorded in the ${window / 60}-minute window, so every position on this date gets its stake back.`);
         }
       }
     } else if (row.state === "won") {
-      big = `Won ${usd(row.net)}`;
+      big = `Pays ${usd(row.net)}`;
       tone = "won";
-      subs.push("Sending to your wallet.");
+      fee = BigInt(row.payout) - BigInt(row.net);
+      profit = BigInt(row.net) - BigInt(row.stake);
+      subs.push(`The house sends it within minutes.${claimNow}`);
       facts.push(settled, settleTx);
     } else if (row.state === "lost") {
       big = `Lost ${usdWhole(row.stake)}`;
       tone = "lost";
       stamp = "lost";
-      subs.push(`${lean(row.mint ?? "0")} LEAN on the way.`);
-      facts.push(settled);
+      subs.push(`The house sends your LEAN within minutes.${claimNow}`);
+      facts.push(settled, { label: "LEAN", value: `+${lean(row.mint ?? "0")}` });
     } else {
       big = `Refunded ${usdWhole(row.stake)}`;
       stamp = "void";
-      subs.push("No valid price for this date, so every position on it gets its stake back.", "Refund on the way.");
+      subs.push("No valid price for this date, so every position on it gets its stake back.", `The house sends it within minutes.${claimNow}`);
     }
   } else if (rec !== null) {
     const settled = printed(print);
     const settleTx = print?.settled_sig === undefined ? null : txItem("Settlement tx", print.settled_sig);
     if (rec.outcome === "0") {
-      big = `Won ${usd(rec.amount)}`;
+      big = `Paid ${usd(rec.amount)}`;
       tone = "won";
       stamp = "paid";
-      subs.push("Sent to your wallet.");
+      fee = BigInt(rec.payout) - BigInt(rec.amount);
+      profit = BigInt(rec.amount) - BigInt(rec.stake);
+      subs.push(name === null ? "Sent to your wallet." : "Sent to the owner's wallet.");
       facts.push(settled, settleTx);
       foot = { label: "Payout tx", sig: rec.sig };
     } else if (rec.outcome === "1") {
@@ -153,20 +176,23 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
       foot = { label: "Refund tx", sig: rec.sig };
     }
   }
-  const fee = row !== null ? BigInt(row.payout) - BigInt(row.net) : rec?.outcome === "0" ? BigInt(rec.payout) - BigInt(rec.amount) : null;
+  const feePpm = row?.f_win_ppm ?? null;
 
   return (
     <article className="lp-receipt lp-slip">
       <header className="lp-receipt__head">
         <div className="lp-receipt__id">
           <span className="lp-receipt__brand sentence-sm">lean paper</span>
-          {row !== null && <span className="lp-receipt__opened label">Opened {dateTime(row.opened_ts)}</span>}
+          {open !== null && <span className="lp-receipt__opened label">Opened {dateTime(open.opened_ts)}</span>}
         </div>
         {stamp !== null ? <Stamp kind={stamp} /> : corner !== null && <span className="lp-receipt__open label">{corner}</span>}
       </header>
       <h1 className="lp-receipt__sentence sentence">
         {side !== null && strike !== null && ts !== null ? (
-          `You think BTC will be ${side === "Above" ? "above" : "below"} ${price(strike)} at ${timeLocal(ts)} ${dateShort(ts)}.`
+          <>
+            {name === null ? "You think" : <><Trunc s={name} /> thinks</>} BTC will be {side === "Above" ? "above" : "below"} {price(strike)} at {timeLocal(ts)}{" "}
+            {dateShort(ts)} ({hourUtc(ts)} UTC).
+          </>
         ) : (
           <>
             Position <Trunc s={id} />
@@ -186,8 +212,9 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
         items={[
           ...facts,
           { label: "Put in", value: usd(stake) },
-          row === null ? null : { label: "Price at open", value: `${price(row.spot_open)} (Pyth)` },
-          fee === null ? null : { label: "Fee", value: row !== null ? `${pct(row.f_win_ppm)} of the profit (${usd(fee)})` : usd(fee) },
+          profit === null ? null : { label: "Profit", value: usd(profit) },
+          open === null ? null : { label: "Price at open", value: `${price(open.spot_open)} (Pyth)` },
+          fee === null ? null : { label: "Fee", value: feePpm !== null ? `${pct(feePpm)} of the profit (${usd(fee)})` : usd(fee) },
           {
             label: (
               <>

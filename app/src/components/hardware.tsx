@@ -73,6 +73,8 @@ export function Key(k: KeyProps) {
     </span>
   );
   const base = cx("hw-key", k.plain && "hw-key--plain", k.small && "hw-key--sm", k.down && "is-down", k.className);
+  // held and not lit: down in its well with the lamp off (the printer's key while a receipt prints)
+  const heldOff = k.held && !k.lit && !k.plain ? "is-unlit" : null;
   if (k.href !== undefined) {
     return (
       <Link href={k.href} className={cx(base, !k.lit && !k.plain && "is-unlit")} ariaLabel={k.ariaLabel} ariaCurrent={k.down ? "page" : undefined} onClick={k.onClick}>
@@ -84,7 +86,7 @@ export function Key(k: KeyProps) {
   return (
     <button
       type="button"
-      className={base}
+      className={cx(base, heldOff)}
       disabled={off || k.held}
       data-held={k.held ? "" : undefined}
       aria-pressed={k.down === undefined ? undefined : k.down}

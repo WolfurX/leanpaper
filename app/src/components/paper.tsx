@@ -28,7 +28,7 @@ export function Items({ items, className }: { items: (Item | null)[]; className?
 }
 
 // The stamp word is the one place capitals are typed.
-const STAMP = { paid: "PAID", lost: "LOST", void: "VOID" };
+const STAMP = { paid: "PAID", lost: "LOST", void: "REFUNDED" };
 export type StampKind = keyof typeof STAMP;
 
 export function Stamp({ kind, small }: { kind: StampKind; small?: boolean }) {

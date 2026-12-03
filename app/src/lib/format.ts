@@ -56,6 +56,8 @@ export const lean = (base: Num): string => group(big(base) / 1_000_000n);
 export const sol = (lamports: Num): string => `${group(big(lamports) / 1_000_000_000n)}.${pad((big(lamports) % 1_000_000_000n) / 1_000n, 6)} SOL`;
 
 export const age = (s: number): string => `${group(BigInt(Math.max(0, Math.floor(s))))} s ago`;
+/** The price's age on a glass: `47 s ago` under 90 s, `2 min ago` from there. */
+export const ago = (s: number): string => (s < 90 ? age(s) : `${group(BigInt(Math.round(s / 60)))} min ago`);
 export const old = (s: number): string => `${group(BigInt(Math.max(0, Math.floor(s))))} s old`;
 
 /** `5 d 22 h left`, `22 h 4 m left` under a day, `4 m left` under an hour. */
@@ -96,6 +98,17 @@ export const dateTime = (ts: Num): string => lower(dateTimeFmt, ts);
 export const timeLocal = (ts: Num): string => lower(timeFmt, ts);
 /** The viewer's zone name at ts: `GMT+7`. */
 export const zoneName = (ts: Num): string => zoneFmt.formatToParts(at(ts)).find((p) => p.type === "timeZoneName")?.value ?? "";
+const weekdayFmt = new Intl.DateTimeFormat("en-US", { weekday: "long" });
+const timeSecFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
+// The time rule: a settle or record time is the viewer's local time first, then UTC once in brackets.
+/** `3:00 pm (08:00 UTC)`. */
+export const atBoth = (ts: Num): string => `${timeLocal(ts)} (${hourUtc(ts)} UTC)`;
+/** `3:03:41 pm (08:03:41 UTC)`, for a price's own publish time. */
+export const atBothSec = (ts: Num): string => `${lower(timeSecFmt, ts)} (${timeUtc(ts)})`;
+/** `Sun, Dec 6, 3:00 pm (08:00 UTC)`. */
+export const whenBoth = (ts: Num): string => `${dateShort(ts)}, ${atBoth(ts)}`;
+/** `Sunday` in the viewer's zone: the weekday of the same local date the sentence names. */
+export const weekday = (ts: Num): string => weekdayFmt.format(at(ts));
 /** `08:03:41 UTC`. */
 export function timeUtc(ts: Num): string {
   const d = at(ts);

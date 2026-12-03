@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { history as getHistory, useNow } from "../lib/api.ts";
 import type { History } from "../lib/api.ts";
-import { age, hourUtc, old, price } from "../lib/format.ts";
+import { age, atBoth, old, price, timeLocal } from "../lib/format.ts";
 import { Key, Monitor } from "../components/hardware.tsx";
 import { SourceLine } from "../components/paper.tsx";
 
@@ -25,11 +25,19 @@ export type StoryData = {
   readAt: number;
 };
 
-const utc = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...o });
-const dowFmt = utc({ weekday: "short" });
-const mdFmt = utc({ month: "short", day: "numeric" });
+// Local dates and times first, UTC once in brackets where the settle time is named.
+const dowFmt = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+const mdFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const when = (ts: number) => new Date(ts * 1000);
-const DAY_S = 86_400;
+/** The viewer's local calendar day of ts, as a count of days, and the noon of a day so counted. */
+const dayOf = (ts: number) => {
+  const d = when(ts);
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+};
+const noonOf = (day: number) => {
+  const u = new Date(day * 86_400_000);
+  return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 12).getTime() / 1000;
+};
 const ADV = 8.4; // advance of a 12 px character in the face at its widest axis
 const LH = 16;
 const T = 34; // the band above the plot holds the date's label
@@ -158,13 +166,13 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
   }
 
   const strike = data === null ? "$00,000" : price(data.strike);
-  const dNow = data === null ? 0 : Math.floor(data.nowTs / DAY_S);
-  const dExp = data === null ? 0 : Math.floor(data.expTs / DAY_S);
+  const dNow = data === null ? 0 : dayOf(data.nowTs);
+  const dExp = data === null ? 0 : dayOf(data.expTs);
   const gap =
     data === null ? "Sun to Thu"
     : dExp - dNow < 2 ? "Until then"
-    : dExp - dNow === 2 ? dowFmt.format(when((dNow + 1) * DAY_S))
-    : `${dowFmt.format(when((dNow + 1) * DAY_S))} to ${dowFmt.format(when((dExp - 1) * DAY_S))}`;
+    : dExp - dNow === 2 ? dowFmt.format(when(noonOf(dNow + 1)))
+    : `${dowFmt.format(when(noonOf(dNow + 1)))} to ${dowFmt.format(when(noonOf(dExp - 1)))}`;
   const ph = (c: string) => (data === null ? <span className="ph">{c}</span> : c);
   const wide = W >= 1000 && g !== null;
   const cols = wide ? { gridTemplateColumns: `${Math.round(g.xNow)}px minmax(0, 1fr) 250px` } : undefined;
@@ -194,7 +202,7 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
             <div className={wide ? "caps wide" : "caps"} style={cols}>
               <p className="cap cap--now">
                 <span className="label hw-engraved-quiet">
-                  {data === null ? <span className="ph">Sat 00:00 UTC, now</span> : `${dowFmt.format(when(data.nowTs))} ${hourUtc(data.nowTs)} UTC, now`}
+                  {data === null ? <span className="ph">Sat 0:00 pm, now</span> : `${dowFmt.format(when(data.nowTs))} ${timeLocal(data.nowTs)}, now`}
                 </span>
                 <span className="sentence-sm hw-engraved">You sign. {ph(payout)} is reserved in the same transaction.</span>
               </p>
@@ -204,9 +212,9 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
               </p>
               <p className="cap cap--date">
                 <span className="label hw-engraved-quiet">
-                  {data === null ? <span className="ph">Tue 08:00 UTC</span> : `${dowFmt.format(when(data.expTs))} ${hourUtc(data.expTs)} UTC`}
+                  {data === null ? <span className="ph">Tue 0:00 pm (08:00 UTC)</span> : `${dowFmt.format(when(data.expTs))} ${atBoth(data.expTs)}`}
                 </span>
-                <span className="sentence-sm hw-engraved">One Pyth price decides. Paid by about 08:20.</span>
+                <span className="sentence-sm hw-engraved">One Pyth price decides. Paid by about {data === null ? ph("0:00 pm (08:20 UTC)") : atBoth(data.expTs + 20 * 60)}.</span>
               </p>
             </div>
           }
@@ -224,7 +232,7 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
                 height={g.H}
                 viewBox={`0 0 ${W} ${g.H}`}
                 role="img"
-                aria-label={`BTC over the last week up to ${price(data.spot)} now, the strike at ${strike}, and the Pyth print at 08:00 UTC on ${dowFmt.format(when(data.expTs))}, ${mdFmt.format(when(data.expTs))} that decides it. Right pays ${data.payout}, wrong loses ${data.stake}.`}
+                aria-label={`BTC over the last week up to ${price(data.spot)} now, the strike at ${strike}, and the Pyth print at ${atBoth(data.expTs)} on ${dowFmt.format(when(data.expTs))}, ${mdFmt.format(when(data.expTs))} that decides it. Right pays ${data.payout}, wrong loses ${data.stake}.`}
               >
                 {g.grid.map((l) => (
                   <line key={l.v} className="st-grid" x1="0" x2={W} y1={l.y} y2={l.y} />
@@ -241,7 +249,7 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
                 ))}
                 <line className="st-vline" x1={g.xExp} x2={g.xExp} y1={T - 8} y2={g.axisY} />
                 <text className="st-lead" x={g.xExp - 6} y="16" textAnchor="end">
-                  {dowFmt.format(when(data.expTs))} {hourUtc(data.expTs)} UTC
+                  {dowFmt.format(when(data.expTs))} {atBoth(data.expTs)}
                 </text>
                 <line className="st-axis" x1={g.xNow} x2={g.xNow} y1={g.axisY} y2={g.axisY + 6} />
                 <line className="st-axis" x1={g.xExp} x2={g.xExp} y1={g.axisY} y2={g.axisY + 6} />
@@ -281,7 +289,7 @@ export function Story({ data, loading, none }: { data: StoryData | null; loading
             )}
           </div>
           {hist !== null && hist.ticks.length >= 2 ? (
-            <SourceLine source={`${hist.source}, hourly closes`} age={`${mdFmt.format(when(hist.ticks[0] / 1000))} to ${hourUtc(hist.ticks[hist.ticks.length - 1] / 1000)} UTC`} />
+            <SourceLine source={`${hist.source}, hourly closes`} age={`${mdFmt.format(when(hist.ticks[0] / 1000))} to ${timeLocal(hist.ticks[hist.ticks.length - 1] / 1000)}`} />
           ) : (
             <SourceLine className="ph" source="Deribit BTC-PERPETUAL, hourly closes" />
           )}

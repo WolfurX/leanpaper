@@ -3,12 +3,21 @@
 // desk below, where the list says they are.
 import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
-import { age, dateShort, dayUtc, lean, monthDay, pct, price, sol, timeUtc, usd, usdWhole } from "../lib/format.ts";
+import { age, atBothSec, dateShort, lean, monthDay, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
 import { PayoutBook } from "../components/book.tsx";
 import { Glass } from "../components/hardware.tsx";
 import { Trunc } from "../components/wallet.tsx";
 import "../desk.css";
+
+// The program's keys by what they do, in plain words.
+const KEY_NAMES: Record<string, string> = {
+  admin: "Admin",
+  guardian: "Guardian",
+  vol_authority: "Chance poster",
+  dev_wallet: "Dev wallet",
+  treasury: "Treasury",
+};
 
 const signedUsd = (v: string) => (v.startsWith("-") ? `-${usd(v.slice(1))}` : usd(v));
 
@@ -54,7 +63,6 @@ export function How() {
               ["Pool", H?.pool.e],
               ["Reserved", H?.pool.r],
               ["Free", H === null ? undefined : String(BigInt(H.pool.e) - BigInt(H.pool.r))],
-              ["Reference equity", H?.pool.e_ref],
             ] as const
           ).map(([k, v]) => (
             <div key={k}>
@@ -78,14 +86,15 @@ export function How() {
           next settlement.
         </li>
         <li>
-          Settlement. Devnet: the earliest Pyth BTC/USD price recorded on chain at or after 08:00:00 UTC, within {window ?? ""} minutes. Pyth no longer
+          Settlement. Devnet: the earliest Pyth BTC/USD price recorded on chain at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00 UTC),
+          within {window ?? ""} minutes. Pyth no longer
           publishes BTC on Solana devnet, so each minute we copy the price Pyth signs and publishes on Fogo to the devnet price account, where
           Pyth's program checks the signatures, and record it. A price we do not copy is skipped, and if none is recorded in the window every
           position on the date is refunded. Anyone with Pyth access could post an earlier price, which is why this mode is devnet only. Mainnet: the
-          unique Pyth update with the first publish time at or after 08:00:00 UTC, valid for 7 days from the expiry; after that every position on the
+          unique Pyth update with the first publish time at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00 UTC), valid for 7 days from the expiry; after that every position on the
           date is refunded. We hold the only key that can fetch the mainnet print.
         </li>
-        <li>Winnings go to your wallet when the crank claims, minutes after settlement, or when you claim from the position page. No early close.</li>
+        <li>Winnings go to your wallet when the house sends them, minutes after settlement, or when you claim from the position page. No early close.</li>
         <li>
           Lost positions mint LEAN on the fees the house kept on that position, at a rate that falls as the total grows; hard cap{" "}
           {ph(H?.token.cap, lean, "00,000,000")}. LEAN cannot be transferred for now. Staked LEAN earns half of all fees in USDC, plus pool equity
@@ -93,19 +102,20 @@ export function How() {
         </li>
         <li>
           Who can do what: admin (parameters, which bind new expiries and new positions only, keys, pool deposits, withdrawals of free cash to the
-          treasury, program upgrades; a multisig behind a timelock on mainnet), guardian (pause new positions), chance keeper (posts each date's chance
+          treasury, program upgrades; a multisig behind a timelock on mainnet), guardian (pause new positions), chance poster (posts each date's chance
           inside the bounds, pauses a date's chance). The upgrade authority can change anything.
         </li>
-        <li>The numbers below, read from the chain and the house's own log through the Worker.</li>
+        <li>The numbers below, read from the chain and the house's own log through our server.</li>
       </ol>
 
-      {e !== null && m !== null && <PayoutBook exp={e} spot={m.spot.price} day={dayUtc(e.ts)} readAt={mk.fetchedAt} />}
+      {e !== null && m !== null && <PayoutBook exp={e} spot={m.spot.price} day={dateShort(e.ts)} readAt={mk.fetchedAt} />}
 
       {H !== null && (
         <>
           <section className="rows">
             <h2 className="label muted">Pool</h2>
             <Line k="Pool cap">{usd(H.token.l_star)}</Line>
+            <Line k="Pool the caps are sized on">{usd(H.pool.e_ref)}</Line>
             {m?.expiries.map((x) => (
               <Line key={x.ts} k={`${monthDay(x.ts)} cap used`}>
                 {pct(x.utilisation_ppm, 1)}
@@ -122,7 +132,7 @@ export function How() {
                   <br />
                   <span className="sub">
                     {s.status === "voided" ? "Refunded, no price" : s.price === undefined ? s.status : `${price(s.price)}`}
-                    {s.publish_time === undefined || s.publish_time === "0" ? "" : `, published ${timeUtc(s.publish_time)}`}
+                    {s.publish_time === undefined || s.publish_time === "0" ? "" : `, published ${atBothSec(s.publish_time)}`}
                   </span>
                 </span>
                 {s.tx === null ? (
@@ -141,12 +151,30 @@ export function How() {
             <Line k="Model">{signedUsd(H.edge_30d.model)}</Line>
           </section>
           <section className="rows">
-            <h2 className="label muted">Keys that pay</h2>
+            <h2 className="label muted">Program</h2>
+            <Key k="Program id" v={H.program.id} />
+            <Key k="Upgrade authority" v={H.program.upgrade_authority} />
+            <Key k="Vault" v={H.program.vault.key} />
+            <Line k="Vault holds">{usd(H.program.vault.amount)}</Line>
+            {Object.entries(H.program.keys).map(([k, v]) => (
+              <Key key={k} k={KEY_NAMES[k] ?? k.replace(/_/g, " ")} v={v} />
+            ))}
+          </section>
+          <section className="rows">
+            <h2 className="label muted">LEAN</h2>
+            <Line k="Supply">{lean(H.token.supply)}</Line>
+            <Line k="Staked">{lean(H.token.staked)}</Line>
+            <Line k="Cap">{lean(H.token.cap)}</Line>
+            <Line k="h, basis minted on">{usd(H.token.h)}</Line>
+          </section>
+          <section className="rows">
+            <h2 className="label muted">For the curious</h2>
+            <p className="sub">What the house spends in SOL to run: the network fees it pays for you, settling and paying out, and posting the chance.</p>
             {(
               [
-                ["Fee payer", H.balances.fee_payer],
-                ["Crank", H.balances.crank],
-                ["Vol authority", H.balances.vol_authority],
+                ["Pays network fees", H.balances.fee_payer],
+                ["Settles and pays out", H.balances.crank],
+                ["Posts the chance", H.balances.vol_authority],
               ] as const
             ).map(([k, b]) => (
               <div key={k}>
@@ -158,26 +186,9 @@ export function How() {
                 )}
               </div>
             ))}
-            <Line k="Sends left today">
-              {H.send_budget_today.sends_left}, {sol(H.send_budget_today.lamports_left)}
+            <Line k="Transactions it still pays for today">
+              {H.send_budget_today.sends_left}, up to {sol(H.send_budget_today.lamports_left)}
             </Line>
-          </section>
-          <section className="rows">
-            <h2 className="label muted">Program</h2>
-            <Key k="Program id" v={H.program.id} />
-            <Key k="Upgrade authority" v={H.program.upgrade_authority} />
-            <Key k="Vault" v={H.program.vault.key} />
-            <Line k="Vault holds">{usd(H.program.vault.amount)}</Line>
-            {Object.entries(H.program.keys).map(([k, v]) => (
-              <Key key={k} k={k.replace(/_/g, " ")} v={v} />
-            ))}
-          </section>
-          <section className="rows">
-            <h2 className="label muted">LEAN</h2>
-            <Line k="Supply">{lean(H.token.supply)}</Line>
-            <Line k="Staked">{lean(H.token.staked)}</Line>
-            <Line k="Cap">{lean(H.token.cap)}</Line>
-            <Line k="h, basis minted on">{usd(H.token.h)}</Line>
           </section>
         </>
       )}

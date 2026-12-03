@@ -37,21 +37,21 @@ function balances(env: Env, lamports: [bigint, bigint, bigint], keys: [PublicKey
     fee_payer: {
       key: keys[0].toBase58(),
       lamports: fee,
-      low: fee < feeLow ? "Fee payer below 1 SOL: two days of the global send budget are left" : null,
-      refill: "Rizki tops the fee payer back to 6 SOL",
+      low: fee < feeLow ? "The key that pays network fees is below 1 SOL: two days of the global send budget are left" : null,
+      refill: "Rizki tops it back to 6 SOL",
     },
     crank: {
       key: keys[1].toBase58(),
       lamports: crank,
-      low: crank < crankLow ? "Crank below the settlement reserve plus a day of its budget" : null,
+      low: crank < crankLow ? "The key that settles and pays out is below its settlement reserve plus a day of its budget" : null,
       below_settlement_reserve: crank < reserve,
-      refill: "Rizki tops the crank back to 3.05 SOL",
+      refill: "Rizki tops it back to 3.05 SOL",
     },
     vol_authority: {
       key: keys[2].toBase58(),
       lamports: vol,
-      low: vol < VOL_LOW ? "Vol authority below 0.2 SOL: about four days of worst-case posts" : null,
-      refill: "Rizki tops the vol authority back to 1.6 SOL",
+      low: vol < VOL_LOW ? "The key that posts the chance is below 0.2 SOL: about four days of worst-case posts" : null,
+      refill: "Rizki tops it back to 1.6 SOL",
     },
   };
 }

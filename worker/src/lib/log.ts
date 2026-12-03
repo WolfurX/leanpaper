@@ -60,6 +60,9 @@ export type ClaimRecord = {
   mint: string;
   sig: string;
   slot: number;
+  /** When it opened and the price it opened on, on records written while the Position was still in hand. */
+  opened_ts?: string;
+  spot_open?: string;
 };
 
 /** From the Claimed event; side and strike come from the Position and the Expiry when the caller still has them. */
@@ -67,7 +70,7 @@ export function claimRecord(
   e: ClaimedEvent,
   sig: string,
   slot: number,
-  info: { expiryTs: bigint; side: bigint; strike: bigint } | null,
+  info: { expiryTs: bigint; side: bigint; strike: bigint; openedTs: bigint; spotOpen: bigint } | null,
 ): ClaimRecord {
   return {
     owner: e.owner.toBase58(),
@@ -83,6 +86,7 @@ export function claimRecord(
     mint: String(e.mint),
     sig,
     slot,
+    ...(info === null ? {} : { opened_ts: String(info.openedTs), spot_open: String(info.spotOpen) }),
   };
 }
 

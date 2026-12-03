@@ -252,6 +252,8 @@ main:has(> .hw-stage) > :not(.hw-stage) { position: relative; z-index: 1; }
   box-shadow: inset 0 1px 0 var(--hi-3), inset 0 -1px 0 var(--sh-2), inset 1px 0 0 var(--sh-1), inset -1px 0 0 var(--sh-1);
 }
 .hw-key:disabled:not([data-held]) .hw-cap::before, .hw-key.is-unlit .hw-cap::before { opacity: 1; }
+.hw-key.is-unlit[data-held] .hw-cap { transform: translateY(2px); }
+.hw-key.is-unlit[data-held] .hw-cap::before { opacity: .25; }
 /* plain: the same cap moulded in the body's plastic, with no lamp behind it; its face takes the room's light */
 .hw-key--plain .hw-cap {
   background-image:

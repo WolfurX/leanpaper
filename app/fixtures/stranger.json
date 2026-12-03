@@ -1,0 +1,36 @@
+{
+ "_note": "A won position still on chain, opened by another wallet (the tape row K3qY7w of live.json, owner Hn8cK1): its receipt says the owner thinks, and shows no Claim key.",
+ "base": "live",
+ "position": {
+  "K3qY7wT1rZm9Ks4XbVd6LnJf5PeGuA2oRiCkHyMwDp": {
+   "position": {
+    "position": "K3qY7wT1rZm9Ks4XbVd6LnJf5PeGuA2oRiCkHyMwDp",
+    "seq": "3",
+    "expiry_ts": "2139379200",
+    "side": "Below",
+    "strike_idx": "30",
+    "strike": "8100000000000",
+    "stake": "15000000",
+    "payout": "27153062",
+    "q_ppm": "552400",
+    "p_side_ppm": "531800",
+    "spot_open": "8121000000000",
+    "f_win_ppm": "20000",
+    "net": "26910000",
+    "opened_ts": "2139300000",
+    "state": "won",
+    "print": {
+     "price": "8072055000000",
+     "conf": "3010000000",
+     "publish_time": "2139379397",
+     "recorded_sig": "5rStrangerRecordSig1111111111111111111111111111111111111111111111111111111111111111",
+     "settled_sig": "3sStrangerSettleSig22222222222222222222222222222222222222222222222222222222222222222",
+     "i_star": 29
+    },
+    "settle_price": "8072055000000",
+    "settle_publish_time": "2139379397",
+    "open_tx": "4oStrangerOpenTx333333333333333333333333333333333333333333333333333333333333333333"
+   }
+  }
+ }
+}

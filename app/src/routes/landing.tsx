@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { house as getHouse, lineQuote, market as getMarket, useNow, usePoll } from "../lib/api.ts";
 import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
-import { age, explorerAccount, lean, multiple, num, old, pct, price, timeUtc, usd, usdWhole } from "../lib/format.ts";
+import { age, ago, atBoth, atBothSec, dateShort, explorerAccount, lean, multiple, num, old, pct, price, usd, usdWhole, weekday } from "../lib/format.ts";
 import { Items, SourceLine } from "../components/paper.tsx";
 import { Glass, Key, Plate } from "../components/hardware.tsx";
 import { PayoutBook } from "../components/book.tsx";
@@ -27,11 +27,15 @@ const TOL_PPM = 10_000;
 const TARGET_PPM = 300_000n; // the line is the listed strike whose chance is nearest this
 const PPM = 1_000_000n;
 
-// ---- dates, always UTC: the page says 08:00 UTC and the weekday must be the same day's ----
-const utc = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...o });
-const dayFmt = utc({ weekday: "short", month: "short", day: "numeric" });
-const weekdayFmt = utc({ weekday: "long" });
-const when = (ts: number) => new Date(ts * 1000);
+// ---- dates: the viewer's local date and time first, UTC once in brackets where a settle time is named; the weekday
+// in a heading is the same local date the sentence names ----
+/** The next 08:15 UTC, when the day's new dates open. */
+function nextOpen(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  d.setUTCHours(8, 15, 0, 0);
+  if (d.getTime() <= nowMs) d.setUTCDate(d.getUTCDate() + 1);
+  return d.getTime() / 1000;
+}
 
 // ---- the line the page shows ----
 type Pick = { exp: ExpiryRow; j: number };
@@ -79,7 +83,7 @@ const SKELETON: View = {
 };
 
 const NONE = {
-  closed: "No date is open right now. New dates open after 08:15 UTC.",
+  closed: `No date is open right now. New dates open after ${atBoth(nextOpen())}.`,
   unlisted: "No price is listed for the open date right now. Try again in a minute.",
   error: "Prices could not be loaded. Try again in a minute.",
 };
@@ -108,8 +112,8 @@ function build(p: Pick, q1: Quote): View | null {
     on: c === p.j,
   });
   return {
-    weekday: weekdayFmt.format(when(ts)),
-    date: dayFmt.format(when(ts)),
+    weekday: weekday(ts),
+    date: dateShort(ts),
     a,
     feePct: pct(e.f_win_ppm),
     above: up.slice(-Math.min(up.length, Math.max(5, reach))).map(row),
@@ -214,7 +218,7 @@ export function Landing() {
           </span>
           <nav aria-label="Main">
             <Key href="/how" small plain lit={false} className="how" label="How it works" />
-            <Key href="/app" small plain lit={false} label="Open the app" />
+            <Key href={to} small plain lit={false} label="Open the app" />
           </nav>
         </div>
       </header>
@@ -230,7 +234,7 @@ export function Landing() {
           <Spike polled={tp} limit={3} more="/positions" className="tape--hero" />
 
           <figure className="papers" aria-label="The app: the sentence you sign">
-            <Machine to={to} spot={spotS} readAt={spotAt} line={none} light={light} label={`Sign and put in ${stake}`}>
+            <Machine to={to} spot={spotS} readAt={spotAt} line={none} light={light} label={status === "closed" ? null : "Make this prediction"}>
               <p className={`lp-sentence sentence${v === null || loading ? " lp-sentence--pending" : ""}`}>
                 I think BTC will be <Field to={to} r={fields[0]} v={words.side} /> <Field to={to} r={fields[1]} v={words.strike} ph={loading} /> on{" "}
                 <Field to={to} r={fields[2]} v={words.date} ph={loading} />. If I put <Field to={to} r={fields[3]} v={words.amount} /> I&nbsp;get{" "}
@@ -274,7 +278,7 @@ export function Landing() {
             </div>
             <div className="item">
               <h3 className="sentence-sm">One print settles it</h3>
-              <p>One Pyth BTC/USD print at 08:00 UTC decides every position on the date.</p>
+              <p>One Pyth BTC/USD print at {farExp === null ? "08:00 UTC" : atBoth(farExp.ts)} decides every position on the date.</p>
             </div>
             <div className="item">
               <h3 className="sentence-sm">The chance has a source</h3>
@@ -293,7 +297,9 @@ export function Landing() {
             ) : (
               <>
                 <table className="board text">
-                  <caption className="label">{F(v.date)}, settles 08:00 UTC. The options market's chance at each price.</caption>
+                  <caption className="label">
+                    {F(v.date)}, settles {sel === null ? "08:00 UTC" : atBoth(sel.exp.ts)}. The options market's chance at each price.
+                  </caption>
                   <thead>
                     <tr>
                       <th className="label" scope="col">
@@ -338,10 +344,10 @@ export function Landing() {
             {v === null && <p className="text note">{none}</p>}
             {v !== null && sel !== null && m !== null ? (
               <Reserve m={m} exp={sel.exp} date={v.date} readAt={mk.fetchedAt}>
-                {farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dayFmt.format(when(Number(farExp.ts)))} readAt={mk.fetchedAt} sourced={false} />}
+                {farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dateShort(farExp.ts)} readAt={mk.fetchedAt} sourced={false} />}
               </Reserve>
             ) : (
-              farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dayFmt.format(when(Number(farExp.ts)))} readAt={mk.fetchedAt} />
+              farExp !== null && <PayoutBook exp={farExp} spot={spotS?.price ?? null} day={dateShort(farExp.ts)} readAt={mk.fetchedAt} />
             )}
             {m !== null && <Ledger m={m} H={H} />}
           </div>
@@ -450,7 +456,7 @@ function Field({ v, r, ph, to }: { v: string; r: RefObject<HTMLSpanElement | nul
 }
 
 /** The hero's printer: its glass reads the BTC price with Pyth and the price's own age, and the page's state line. */
-function Machine({ to, spot, readAt, line, light, label, children }: { to: string; spot: Spot | null; readAt: number; line: string | null; light: Light; label: string; children: ReactNode }) {
+function Machine({ to, spot, readAt, line, light, label, children }: { to: string; spot: Spot | null; readAt: number; line: string | null; light: Light; label: string | null; children: ReactNode }) {
   const now = useNow();
   return (
     <Printer
@@ -458,9 +464,9 @@ function Machine({ to, spot, readAt, line, light, label, children }: { to: strin
       display={
         spot === null
           ? { value: "BTC $00,000", source: "Pyth", age: "000 s ago", pending: true, line }
-          : { value: `BTC ${price(spot.price)}`, source: "Pyth", age: age(spot.age_s + Math.max(0, now - readAt) / 1000), line }
+          : { value: `BTC ${price(spot.price)}`, source: "Pyth", age: ago(spot.age_s + Math.max(0, now - readAt) / 1000), line }
       }
-      keycap={{ label, lit: light === "ready", href: to }}
+      keycap={label === null ? undefined : { label, lit: light === "ready", href: to }}
     >
       {children}
     </Printer>
@@ -535,7 +541,7 @@ function Ledger({ m, H }: { m: Market; H: House | null }) {
         { label: "Most one price and side can pay", value: usd(m.caps.cap2) },
         { label: "Most reserved on one date", value: usd(m.caps.cap3) },
         { label: "Most reserved across all dates", value: usd(m.caps.cap4) },
-        s === undefined ? null : { label: "Last settlement", value: `${dayFmt.format(when(s.ts))} at ${timeUtc(s.publish_time!)}, Pyth BTC/USD ${price(s.price!)}` },
+        s === undefined ? null : { label: "Last settlement", value: `${dateShort(s.ts)} at ${atBothSec(s.publish_time!)}, Pyth BTC/USD ${price(s.price!)}` },
         H === null ? null : { label: "Program", value: link(H.program.id) },
         H === null ? null : { label: "Vault", value: link(H.program.vault.key) },
       ]}

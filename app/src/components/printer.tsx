@@ -44,7 +44,8 @@ export function Printer(p: {
   children: ReactNode;
   display: Display;
   light: Light;
-  keycap: Keycap;
+  /** The key; none where the screen offers nothing to do (the landing with no open date). */
+  keycap?: Keycap;
   /** A receipt to print (one slip). While it is set the paper cannot be used. */
   print?: ReactNode;
   /** Hold one frame of the print instead of running it: an advance of the feed (0 to 14) or the torn rest. For shots. */
@@ -53,6 +54,8 @@ export function Printer(p: {
   onPrinted?: () => void;
   /** What stands behind the paper: it moves (transform only) with the slip ahead while a receipt prints. */
   behind?: RefObject<HTMLElement | null>;
+  /** A small plain key under the key that mends the state line (the max: "Use $278.62"). */
+  use?: { label: string; onClick: () => void };
 }) {
   const rig = useRef<HTMLDivElement>(null);
   const zone = useRef<HTMLDivElement>(null);
@@ -172,7 +175,14 @@ export function Printer(p: {
               {p.display.line}
             </p>
           </Glass>
-          <Key className="lp-printer__key" label={k.label} lit={k.lit} held={k.held} onClick={k.onClick} href={k.href} />
+          {k !== undefined && p.use === undefined && <Key className="lp-printer__key" label={k.label} lit={k.lit} held={k.held} onClick={k.onClick} href={k.href} />}
+          {k !== undefined && p.use !== undefined && (
+            // the key and, beside it where there is room, the small plain key that mends the state line
+            <div className="lp-printer__keys">
+              <Key className="lp-printer__key" label={k.label} lit={k.lit} held={k.held} onClick={k.onClick} href={k.href} />
+              <Key className="lp-printer__use" small plain lit={false} label={p.use.label} onClick={p.use.onClick} />
+            </div>
+          )}
         </Body>
       </div>
     </div>

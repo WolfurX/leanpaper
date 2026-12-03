@@ -8,7 +8,7 @@
 import { useId } from "react";
 import type { ReactNode, Ref } from "react";
 import type { History, Side } from "../lib/api.ts";
-import { dateShort, monthDay, price, timeLocal } from "../lib/format.ts";
+import { atBoth, monthDay, price, timeLocal } from "../lib/format.ts";
 import { Glass, Monitor } from "./hardware.tsx";
 import { SourceLine } from "./paper.tsx";
 
@@ -24,14 +24,38 @@ export function Chart(p: {
   housed?: boolean;
   /** The figure, for the printer in front of it: its paper moves the monitor (components/printer.tsx). */
   ref?: Ref<HTMLElement>;
+  /**
+   * A settled position: what it paid is decided, so there is no Pays and Lose; the settle print is marked (price and
+   * publish time, null for a refund) and the axis runs over the position's own dates, from `from` to the settlement.
+   */
+  settled?: { price: bigint | null; ts: number | null; from: number };
 }) {
   const id = `chart${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const h = p.history;
+  const done = p.settled ?? null;
+  // a settled position's window: from a little before it opened to a little after it settled
+  const h0 = p.history;
+  const h =
+    h0 === null || done === null || p.endTs === null
+      ? h0
+      : (() => {
+          const lo = (done.from - 6 * 3600) * 1000;
+          const hi = (Number(p.endTs) + 6 * 3600) * 1000;
+          const keep = h0.ticks.flatMap((t, i) => (t >= lo && t <= hi ? [i] : []));
+          return { ...h0, ticks: keep.map((i) => h0.ticks[i]), close: keep.map((i) => h0.close[i]) };
+        })();
   const frame = (inner: ReactNode) => (
     <figure ref={p.ref} className={p.housed ? "lp-chart lp-chart--housed" : "lp-chart"}>
       {p.housed ? <Monitor glassClassName="lp-chart__glass">{inner}</Monitor> : <Glass className="lp-chart__glass">{inner}</Glass>}
     </figure>
   );
+  if (done !== null && h !== null && h.ticks.length < 2 && p.strike !== null) {
+    return frame(
+      <>
+        <p className="text-sm">The week of BTC prices shown here no longer reaches this date.</p>
+        <SourceLine source={h.source} />
+      </>,
+    );
+  }
   if (h === null || h.ticks.length < 2 || p.strike === null) {
     return frame(
       <>
@@ -48,15 +72,17 @@ export function Chart(p: {
   const tLast = h.ticks[h.ticks.length - 1];
   const tEnd = p.endTs === null ? tLast : Math.max(tLast, Number(p.endTs) * 1000);
   const k = Number(p.strike) / 1e8;
-  const lo0 = Math.min(k, ...h.close);
-  const hi0 = Math.max(k, ...h.close);
+  const sv = done?.price === null || done?.price === undefined ? null : Number(done.price) / 1e8;
+  const lo0 = Math.min(k, ...h.close, ...(sv === null ? [] : [sv]));
+  const hi0 = Math.max(k, ...h.close, ...(sv === null ? [] : [sv]));
   const pad = (hi0 - lo0) * 0.18 || 1;
   const [lo, hi] = [lo0 - pad, hi0 + pad];
   const x = (t: number) => ((t - t0) / (tEnd - t0)) * 100;
   const y = (v: number) => (1 - (v - lo) / (hi - lo)) * 100;
   const path = h.ticks.map((t, i) => `${i === 0 ? "M" : "L"}${x(t).toFixed(2)} ${y(h.close[i]).toFixed(2)}`).join(" ");
   const yk = y(k);
-  const zx = x(tLast);
+  // a settled chart has no zones ahead: the history runs to its settlement
+  const zx = done !== null ? 100 : x(tLast);
   const above = p.side === "Above";
   const up = above ? p.pays : p.lose;
   const down = above ? p.lose : p.pays;
@@ -87,7 +113,18 @@ export function Chart(p: {
         <svg className="lp-chart__layer lp-chart__layer--line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path className="lp-chart__line" d={path} vectorEffect="non-scaling-stroke" />
         </svg>
-        <div className="lp-chart__last" style={{ left: `${zx}%`, top: `${y(h.close[h.close.length - 1])}%` }} />
+        {done === null && <div className="lp-chart__last" style={{ left: `${zx}%`, top: `${y(h.close[h.close.length - 1])}%` }} />}
+        {done !== null && sv !== null && done.ts !== null && (
+          <>
+            <div className="lp-chart__last" style={{ left: `${x(done.ts * 1000)}%`, top: `${y(sv)}%` }} />
+            <span
+              className="lp-chart__tag label"
+              style={{ right: `calc(${100 - x(done.ts * 1000)}% + 8px)`, [y(sv) > 50 ? "bottom" : "top"]: y(sv) > 50 ? `calc(${100 - y(sv)}% + 6px)` : `calc(${y(sv)}% + 6px)` }}
+            >
+              Settled {price(done.price!)}
+            </span>
+          </>
+        )}
         <div className="lp-chart__strike" style={{ top: `${yk}%` }} />
         <span className="lp-chart__tag lp-chart__tag--strike label" style={{ left: 0, bottom: `min(calc(${100 - yk}% + 5px), calc(100% - 1rem))` }}>
           {price(p.strike)}
@@ -113,9 +150,7 @@ export function Chart(p: {
       </div>
       <div className="lp-chart__axis label" aria-hidden="true">
         <span>{monthDay(t0 / 1000)}</span>
-        <span>
-          {dateShort(edge)}, {timeLocal(edge)}
-        </span>
+        <span>{done !== null && done.ts !== null ? `${monthDay(done.ts)}, ${atBoth(done.ts)}` : `${monthDay(edge)}, ${atBoth(edge)}`}</span>
       </div>
       <SourceLine source={h.source} age={`hourly closes to ${timeLocal(tLast / 1000)}`} />
     </>,

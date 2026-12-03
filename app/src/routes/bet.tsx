@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fixtureNow, history as getHistory, market as getMarket, position as getPosition, quote as getQuote, useNow, usePoll } from "../lib/api.ts";
 import type { ExpiryRow, History, Market, PositionResponse, Quote, Side } from "../lib/api.ts";
-import { age, dateShort, multiple, old, pct, price, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
+import { ago, multiple, old, pct, price, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
 import { Printer } from "../components/printer.tsx";
 import type { Light } from "../components/printer.tsx";
@@ -97,7 +97,8 @@ function useDebounced<T>(v: T, ms: number): T {
   return d;
 }
 
-type View = { line: string | null; label: string; disabled: boolean; dim: boolean; loading?: true; onClick?: () => void };
+/** A state of the table: the glass line, the key, and the amount field flashed (`amount`) or a "Use" key (`use`, the max). */
+type View = { line: string | null; label: string; disabled: boolean; dim: boolean; loading?: true; onClick?: () => void; amount?: true; use?: bigint };
 
 export function Bet() {
   const fx = fixtureNow();
@@ -113,6 +114,7 @@ export function Bet() {
   const [tol, setTol] = useState(10_000);
   const [nonce, setNonce] = useState(0);
   const [flash, setFlash] = useState(false);
+  const [flashAmount, setFlashAmount] = useState(false);
   const [sheet, setSheet] = useState<null | "strike" | "date" | "amount" | "confirm" | "info">(null);
   const [step, setStep] = useState<ConfirmStep>("idle");
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -135,10 +137,22 @@ export function Bet() {
     if (id !== undefined) getPosition(id).then((res) => setPrint({ id, res }), () => {});
   }, []);
 
-  // The first read never fits (it works without Workers Paid); every 30 s after it asks for the chosen date.
+  // The first read lists the dates and never fits (it works without Workers Paid). Once the date is known it is asked
+  // for at once (/api/market?expiry=, the request that has the keeper fit and post its curve), and every 30 s after.
+  // Until that first answer for a date is back the chance is on its way, not paused.
+  const [answered, setAnswered] = useState<Record<string, true>>({});
+  const heard = (ts: string) => setAnswered((a) => (a[ts] ? a : { ...a, [ts]: true }));
   useEffect(() => {
     let live = true;
-    const run = (expiry?: string) => getMarket(expiry).then((m) => live && setMkt({ m, at: Date.now() }), () => {});
+    const run = (expiry?: string) =>
+      getMarket(expiry).then(
+        (m) => {
+          if (!live) return;
+          setMkt({ m, at: Date.now() });
+          if (expiry !== undefined) heard(expiry);
+        },
+        () => live && expiry !== undefined && heard(expiry),
+      );
     run();
     const id = setInterval(() => run(dateRef.current ?? undefined), 30_000);
     getHistory().then((h) => live && setHist(h), () => {});
@@ -147,6 +161,25 @@ export function Bet() {
       clearInterval(id);
     };
   }, []);
+  useEffect(() => {
+    if (dateTs === null || answered[dateTs]) return;
+    let live = true;
+    const ts = dateTs;
+    // Only an answer (or a refusal) ends the wait: until then the chance is on its way, whatever its age.
+    void getMarket(ts).then(
+      (m2) => {
+        if (!live) return;
+        setMkt({ m: m2, at: Date.now() });
+        // the quote is asked again, so the chance it carries is the curve this answer posted
+        setNonce((n) => n + 1);
+        heard(ts);
+      },
+      () => live && heard(ts),
+    );
+    return () => {
+      live = false;
+    };
+  }, [dateTs]);
   useEffect(() => {
     if (fx !== null) return;
     try {
@@ -257,7 +290,10 @@ export function Bet() {
         if (shut(e, m0.params) || !unpriced(q)) continue;
         const m2 = await Promise.race([getMarket(e.ts).catch(() => null), wait(ASK_MS).then(() => null)]);
         if (!live) return;
-        if (m2 !== null) setMkt({ m: m2, at: Date.now() });
+        if (m2 !== null) {
+          setMkt({ m: m2, at: Date.now() });
+          heard(e.ts);
+        }
         put(e.ts, { q: await ask(m2?.expiries.find((x) => x.ts === e.ts) ?? e), asked: true });
       }
     })();
@@ -364,33 +400,55 @@ export function Bet() {
     else setPrint({ id, res });
   }
 
-  // The 7.2 state table, first match wins.
+  // The 7.2 state table, first match wins. The key says what it will do: put money in, connect a wallet or get test
+  // USDC. A chance not yet asked for is on its way (light off), never paused; paused is an answer that came back old.
   const putIn = `Sign and put in ${usdWhole(stake)}`;
   const oddsPaused = q?.reason === "OddsPaused" || exp?.odds_paused === true;
+  const usdc = mine === null ? null : BigInt(mine.token.usdc);
+  const overMax = (maxStake !== null && stake > maxStake) || q?.reason === "TicketCap";
+  const overWallet = usdc !== null && usdc > 0n && stake > usdc && (maxStake === null || usdc < maxStake || !overMax);
+  const cap = ((maxStake ?? 0n) / 10_000n) * 10_000n;
   let v: View;
   if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false, loading: true };
   else if (q?.reason === "Paused") v = { line: "Opening is paused. Open positions still settle.", label: putIn, disabled: true, dim: false };
   else if (spotAge !== null && P.spot_max_age_s !== null && spotAge > Number(P.spot_max_age_s)) {
     v = { line: `BTC price is ${old(spotAge)}. Waiting for a fresh one.`, label: "Waiting for a fresh price", disabled: true, dim: true };
   } else if (j === null || oddsPaused || q?.reason === "CurveStale" || curveAge === null || curveAge > Number(P.curve_max_age_s)) {
-    const line = oddsPaused
-      ? "Chance paused by the keeper."
-      : curveAge === null
-        ? "Chance paused: no options feed for this date yet."
-        : `Chance paused: the options feed is ${old(curveAge)}.`;
-    v = { line, label: putIn, disabled: true, dim: true };
+    if (!oddsPaused && dateTs !== null && !answered[dateTs]) v = { line: "Getting a fresh chance", label: putIn, disabled: true, dim: false, loading: true };
+    else {
+      const line = oddsPaused
+        ? "Chance paused by the keeper."
+        : curveAge === null
+          ? "Chance paused: no options feed for this date yet."
+          : `Chance paused: the options feed is ${old(curveAge)}.`;
+      v = { line, label: putIn, disabled: true, dim: true };
+    }
   } else if (q?.reason === "EntryClosed") v = { line: null, label: putIn, disabled: true, dim: false };
-  else if (owner === null) v = { line: null, label: putIn, disabled: false, dim: false, onClick: openList };
-  else if (mine !== null && BigInt(mine.token.usdc) === 0n) v = { line: null, label: "Get 100 test USDC", disabled: false, dim: false, onClick: openWallet };
-  else if ((maxStake !== null && stake > maxStake) || q?.reason === "TicketCap") {
-    v = { line: `Max ${usdFloor(maxStake ?? 0n)} for this one right now.`, label: putIn, disabled: true, dim: false };
-  } else if (q !== null && !q.listed) v = { line: fail(q.reason ?? "").line, label: putIn, disabled: true, dim: false };
+  else if (owner === null) v = { line: null, label: "Connect a wallet", disabled: false, dim: false, onClick: openList };
+  else if (usdc === 0n) v = { line: null, label: "Get test USDC", disabled: false, dim: false, onClick: openWallet };
+  else if (overWallet) v = { line: `You have ${usd(usdc!)}. Change the amount.`, label: putIn, disabled: true, dim: false, amount: true };
+  else if (overMax) v = { line: `Max ${usdFloor(cap)} for this one right now.`, label: putIn, disabled: true, dim: false, use: cap };
+  else if (q !== null && !q.listed) v = { line: fail(q.reason ?? "").line, label: putIn, disabled: true, dim: false };
   else v = { line: null, label: putIn, disabled: !fresh, dim: false, onClick: confirm };
 
+  // The amount field flashes once each time the amount comes to be over what the wallet holds.
+  const overNow = v.amount === true;
+  const wasOver = useRef(false);
+  useEffect(() => {
+    if (overNow && !wasOver.current) setFlashAmount(true);
+    wasOver.current = overNow;
+  }, [overNow]);
+  useEffect(() => {
+    if (!flashAmount) return;
+    const id = setTimeout(() => setFlashAmount(false), 1200);
+    return () => clearTimeout(id);
+  }, [flashAmount]);
+
   // What the printer shows of it. From the press that asks the wallet until the print ends the key is held down, the
-  // light is busy and the glass says what is happening in the confirm sheet's words. Otherwise the light is ready
-  // while the key is lit (it opens a position, or the wallet list or the test USDC on the way to one), stopped where
-  // a state line holds the key, and off while prices load. The values roll as the cue only under the ready light.
+  // light is busy and the glass says what is happening in the confirm sheet's words; while the receipt prints the key
+  // is held unlit and says Opened. Otherwise the light is ready while the key is lit (it opens a position, or the
+  // wallet list or the test USDC on the way to one), stopped where a state line holds the key, and off while prices
+  // load or the chance is on its way. The values roll as the cue only under the ready light.
   const busy = step !== "idle" || print !== null;
   const light: Light = busy ? "busy" : v.loading ? "off" : !v.disabled ? "ready" : v.line !== null ? "stopped" : "off";
   const line = busy ? LADDER[step === "idle" ? "done" : step] : v.line;
@@ -408,7 +466,7 @@ export function Bet() {
     return {
       ts: e.ts,
       state,
-      chance: dq?.p_mid === undefined ? null : pct(pSideOf(dq.p_mid, side)),
+      chance: dq?.p_mid === undefined ? null : pct(pSideOf(dq.p_mid, side), 1),
       mult: dq?.net === undefined ? null : multiple(dq.net, stake),
       from: here !== null && K !== null && here !== K ? `from ${price(here)}` : null,
     };
@@ -432,9 +490,10 @@ export function Bet() {
           display={
             sp === null || spotAge === null
               ? { value: "BTC $00,000", source: "Pyth", age: "000 s ago", pending: true, line }
-              : { value: `BTC ${price(sp.s.price)}`, source: "Pyth", age: age(spotAge), line }
+              : { value: `BTC ${price(sp.s.price)}`, source: "Pyth", age: ago(spotAge), line }
           }
-          keycap={{ label: v.label, lit: !v.disabled, held: busy, onClick: v.onClick }}
+          keycap={print !== null ? { label: LADDER.done, lit: false, held: true } : { label: v.label, lit: !v.disabled, held: busy, onClick: v.onClick }}
+          use={!busy && v.use !== undefined ? { label: `Use ${usdFloor(v.use)}`, onClick: () => setStake(v.use!) } : undefined}
           print={print === null ? null : <Receipt id={print.id} res={print.res} spot={sp?.s.price ?? null} params={P} now={now} />}
           frame={fx?.print?.frame}
           behind={monitor}
@@ -449,13 +508,21 @@ export function Bet() {
             loading={!fresh}
             fWinPpm={exp?.f_win_ppm ?? null}
             flash={flash}
+            flashAmount={flashAmount}
             dim={v.dim}
             cue={light === "ready" && sheet === null}
             covered={sheet !== null}
             onSide={() => {
+              // The price stays where it is when the other side lists it; else it moves to the nearest listed one and
+              // its field flashes once.
               const next: Side = side === "Above" ? "Below" : "Above";
               setSide(next);
-              setJ(exp === null ? null : defaultJ(exp, next));
+              if (exp === null) return setJ(null);
+              const there = candidates(exp, next);
+              if (j !== null && there.includes(j)) return;
+              const to = K === null ? defaultJ(exp, next) : jFor(exp, next, K);
+              setJ(to);
+              if (to !== null && to !== j) setFlash(true);
             }}
             onStrike={() => setSheet("strike")}
             onDate={() => setSheet("date")}

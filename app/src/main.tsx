@@ -14,7 +14,7 @@ import { How } from "./routes/how.tsx";
 import { Landing } from "./routes/landing.tsx";
 import { Position } from "./routes/position.tsx";
 import type { Printed } from "./routes/position.tsx";
-import { Positions } from "./routes/positions.tsx";
+import { isOpen, Positions } from "./routes/positions.tsx";
 import { Stake } from "./routes/stake.tsx";
 import "./styles.css";
 
@@ -100,7 +100,7 @@ function Header() {
             plain
             lit={false}
             down={path === "/positions"}
-            label={owner !== null && data !== null ? `Positions ${num(data.open.length)}` : "Positions"}
+            label={owner !== null && data !== null ? `Positions ${num(data.open.filter(isOpen).length)}` : "Positions"}
           />
           <Key href="/stake" small plain lit={false} down={path === "/stake"} className="lp-topbar__stake" label="Stake" />
           <Key href="/how" small plain lit={false} down={path === "/how"} label="How" />

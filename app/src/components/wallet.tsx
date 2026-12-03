@@ -16,7 +16,13 @@ const SITEKEY = "0x4AAAAAAFZd41H61bAfAIpf";
 
 declare global {
   interface Window {
-    turnstile?: { render: (el: HTMLElement, o: { sitekey: string; theme: "dark"; callback: (token: string) => void }) => string; remove: (id: string) => void };
+    turnstile?: {
+      render: (
+        el: HTMLElement,
+        o: { sitekey: string; theme: "dark"; callback: (token: string) => void; "error-callback"?: () => void; "expired-callback"?: () => void },
+      ) => string;
+      remove: (id: string) => void;
+    };
   }
 }
 
@@ -161,33 +167,51 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const box = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [token, setToken] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<"take" | "faucet" | null>(null);
+  const busy = sending !== null;
   const [failed, setFailed] = useState<"take" | "faucet" | null>(null);
   const [wrongNet, setWrongNet] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [copied, setCopied] = useState(false);
+  // What the faucet key's line says: the check is pending or failed, or test USDC was added.
+  const [check, setCheck] = useState<"waiting" | "failed">("waiting");
+  const [added, setAdded] = useState(false);
 
   // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
   useEffect(() => {
     if (!open || box.current === null || window.turnstile === undefined) return;
-    const id = window.turnstile.render(box.current, { sitekey: SITEKEY, theme: "dark", callback: setToken });
+    setCheck("waiting");
+    const id = window.turnstile.render(box.current, {
+      sitekey: SITEKEY,
+      theme: "dark",
+      callback: setToken,
+      "error-callback": () => setCheck("failed"),
+      "expired-callback": () => setToken(null),
+    });
     return () => {
       window.turnstile?.remove(id);
       setToken(null);
     };
   }, [open, round]);
+  useEffect(() => {
+    if (!open) setAdded(false);
+  }, [open]);
 
   if (owner === null) return null;
   const run = async (kind: "take" | "faucet") => {
-    setBusy(true);
+    setSending(kind);
     setFailed(null);
+    setAdded(false);
     const r =
       kind === "take"
         ? await act({ kind: "claim_rewards", owner, feePayer: "house" })
         : await act({ kind: "faucet", owner, feePayer: "house", turnstileToken: token ?? undefined }, undefined, token ?? undefined);
-    setBusy(false);
+    setSending(null);
     if (kind === "faucet") setRound((x) => x + 1);
-    if (r.ok) refresh();
+    if (r.ok) {
+      refresh();
+      if (kind === "faucet") setAdded(true);
+    }
     else {
       setWrongNet(r.error === "WrongNetwork");
       setUnsure(r.error === "Unconfirmed");
@@ -221,7 +245,26 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         </button>
       </div>
       <div ref={box} className="turnstile" />
-      <Key label="Get 100 test USDC" lit={!busy && token !== null} onClick={() => run("faucet")} />
+      <Key label="Get 100 test USDC" lit={sending === "faucet" || (!busy && token !== null)} held={sending === "faucet"} onClick={() => run("faucet")} />
+      <p className="sub" role="status">
+        {added
+          ? "Added 100 test USDC"
+          : busy || failed !== null
+            ? ""
+            : token !== null
+              ? ""
+              : check === "failed"
+                ? (
+                    <>
+                      The check failed.{" "}
+                      <button type="button" className="link" onClick={() => setRound((x) => x + 1)}>
+                        Try again
+                      </button>
+                      .
+                    </>
+                  )
+                : "Waiting for the check"}
+      </p>
       {failed !== null && (
         <p>
           {unsure

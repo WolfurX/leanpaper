@@ -76,6 +76,8 @@ export function Sentence(p: {
   loading: boolean;
   fWinPpm: string | null;
   flash: boolean;
+  /** The amount's field flashes once (the amount is over what the wallet holds). */
+  flashAmount?: boolean;
   dim: boolean;
   /** The values roll as the cue while this holds. */
   cue: boolean;
@@ -88,7 +90,7 @@ export function Sentence(p: {
   onInfo: () => void;
 }) {
   const q = p.quote;
-  const ph = p.loading ? "ph" : "";
+  const ph = p.loading ? "stale" : "";
   const word = p.side === "Above" ? "above" : "below";
   const strike = p.strike === null ? null : price(p.strike);
   const date = p.dateTs === null ? null : dateShort(p.dateTs);
@@ -118,22 +120,22 @@ export function Sentence(p: {
           </span>
         </button>
         . If I put{" "}
-        <button type="button" className="lp-blank hw-field" aria-label={`Amount ${amount}`} onClick={p.onAmount}>
+        <button type="button" className={`lp-blank hw-field${p.flashAmount ? " flash" : ""}`} aria-label={`Amount ${amount}`} onClick={p.onAmount}>
           <span className="lp-blank__v" ref={values[3]}>
             {amount}
           </span>
         </button>{" "}
-        I&nbsp;get <span className={`lp-mark${pending ? " ph" : ""}`}>{q?.net === undefined ? "$00.00" : usd(q.net)}</span>.
+        I&nbsp;get <span className={`lp-mark${q?.net === undefined ? " ph" : p.loading ? " stale" : ""}`}>{q?.net === undefined ? "$00.00" : usd(q.net)}</span>.
       </p>
       <Items
         className={p.dim ? "dim" : undefined}
         items={[
           {
             label: "Chance",
-            value: <span className={pSide === null ? "ph" : ph}>{pSide === null ? "00%" : pct(pSide)} options market</span>,
+            value: <span className={pSide === null ? "ph" : ph}>{pSide === null ? "00.0%" : pct(pSide, 1)} options market</span>,
             note: (
               <>
-                <span className={q?.q === undefined ? "ph" : ph}>priced at {q?.q === undefined ? "00%" : pct(q.q)}</span>{" "}
+                <span className={q?.q === undefined ? "ph" : ph}>priced at {q?.q === undefined ? "00.0%" : pct(q.q, 1)}</span>{" "}
                 <button type="button" className="link info" aria-label="How the chance is priced" onClick={p.onInfo}>
                   (i)
                 </button>

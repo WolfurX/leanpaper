@@ -247,7 +247,7 @@ export async function runPasses(env: Env, conn: Connection, sel: Sel, payer?: Pu
                 { owner: r.p.owner, position: r.key, expiry: pubkey, seq: r.p.seq, outcome: BigInt(e.status === STATUS_VOIDED ? 2 : r.lost ? 1 : 0), amount, mint, stake: r.p.stake, payout: r.p.payout },
                 ran.signature,
                 t?.slot ?? 0,
-                { expiryTs: e.ts, side: r.p.side, strike: e.base + r.p.strikeIdx * e.step },
+                { expiryTs: e.ts, side: r.p.side, strike: e.base + r.p.strikeIdx * e.step, openedTs: r.p.openedTs, spotOpen: r.p.spotOpen },
               );
               await putClaim(env.LOG, record);
             }

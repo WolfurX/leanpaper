@@ -5,7 +5,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import type { Quote, Side } from "../lib/api.ts";
-import { age, count, dateShort, hourUtc, leafOf, lean, monthDay, pct, price, signedPct, timeLocal, timeUtc, usd, usdFloor, usdWhole, zoneName } from "../lib/format.ts";
+import { age, atBoth, atBothSec, count, dateShort, hourUtc, leafOf, lean, monthDay, pct, price, signedPct, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
 import { Key } from "./hardware.tsx";
@@ -176,6 +176,19 @@ export function StrikeSheet(p: {
           commit(next);
         }}
       />
+      {p.candidates.length > 1 && p.spot !== null && (
+        // where BTC is now on the slider's scale (the thumb's centre runs from 22 px to the width less 22 px)
+        <div className="now-mark" aria-hidden="true">
+          <span
+            className="now-mark__at label"
+            style={{
+              left: `clamp(2rem, calc(22px + ${Math.min(1, Math.max(0, (Number(p.spot) - Number(p.strikeOf(p.candidates[0]))) / (Number(p.strikeOf(p.candidates[last])) - Number(p.strikeOf(p.candidates[0])))))} * (100% - 44px)), calc(100% - 2rem))`,
+            }}
+          >
+            BTC now
+          </span>
+        </div>
+      )}
       {p.candidates.length > 0 && (
         <div className="ends muted">
           <span>{price(p.strikeOf(p.candidates[0]))}</span>
@@ -183,7 +196,7 @@ export function StrikeSheet(p: {
         </div>
       )}
       <p>
-        {chance === null ? <span className="ph">00%</span> : pct(chance)} chance, pays{" "}
+        {chance === null ? <span className="ph">00.0%</span> : pct(chance, 1)} chance, pays{" "}
         {p.multiple === null ? <span className="ph">0.00x</span> : p.multiple}
       </p>
       <div className="lp-field">
@@ -317,7 +330,7 @@ export function DateSheet(p: { open: boolean; onClose: () => void; rows: DateRow
       </div>
       {ts !== null && p.cutoffS !== null && (
         <p className="sub">
-          Each date settles at {hourUtc(ts)} UTC ({timeLocal(ts)} {zoneName(ts)}). New positions close {count(Number(p.cutoffS) / 3600, "hour", "hours")} before.
+          Each date settles at {atBoth(ts)}. New positions close {count(Number(p.cutoffS) / 3600, "hour", "hours")} before.
         </p>
       )}
     </Sheet>
@@ -338,9 +351,11 @@ export function AmountSheet(p: {
   useEffect(() => {
     if (p.open) setText(usdWhole(p.stake).slice(1));
   }, [p.open]);
+  const over = p.maxStake !== null && p.stake > BigInt(p.maxStake);
+  // the max floored to the cent, the amount "Use" sets
+  const cap = p.maxStake === null ? 0n : (BigInt(p.maxStake) / 10_000n) * 10_000n;
   const errors = [
     p.minStake !== null && p.stake < BigInt(p.minStake) ? `Minimum ${usdWhole(p.minStake)}.` : null,
-    p.maxStake !== null && p.stake > BigInt(p.maxStake) ? `Max ${usdFloor(p.maxStake)} for this one right now.` : null,
     p.usdc !== null && p.stake > BigInt(p.usdc) ? `Your wallet has ${usd(p.usdc)} USDC.` : null,
   ].filter((x) => x !== null);
   return (
@@ -394,6 +409,21 @@ export function AmountSheet(p: {
         {p.maxStake !== null && <span>Max {usdFloor(p.maxStake)} for this one</span>}
         {p.usdc !== null && <span>Wallet {usd(p.usdc)} USDC</span>}
       </p>
+      {over && (
+        <div className="use-row">
+          <p>Max {usdFloor(cap)} for this one right now.</p>
+          <Key
+            small
+            plain
+            lit={false}
+            label={`Use ${usdFloor(cap)}`}
+            onClick={() => {
+              p.onStake(cap);
+              setText(usdWhole(cap).slice(1));
+            }}
+          />
+        </div>
+      )}
       {errors.map((e) => (
         <p key={e}>{e}</p>
       ))}
@@ -460,7 +490,7 @@ export function ConfirmSheet(p: {
       }
     >
       <p>
-        BTC {p.side === "Above" ? "at or above" : "below"} {price(p.strike)} at {timeLocal(p.ts)} {dateShort(p.ts)} ({hourUtc(p.ts)} UTC).
+        BTC {p.side === "Above" ? "above" : "below"} {price(p.strike)} at {timeLocal(p.ts)} {dateShort(p.ts)} ({hourUtc(p.ts)} UTC).
       </p>
       <div>
         <div className="row">
@@ -506,7 +536,7 @@ export function ConfirmSheet(p: {
         <div className="row wide">
           <span>Settles on</span>
           <span>
-            Pyth BTC/USD, the earliest price recorded on chain at or after {timeUtc(p.ts)}, within {count(Number(p.settleWindowS) / 60, "minute", "minutes")}
+            Pyth BTC/USD, the earliest price recorded on chain at or after {atBothSec(p.ts)}, within {count(Number(p.settleWindowS) / 60, "minute", "minutes")}
           </span>
         </div>
         <div className="row wide">
@@ -556,13 +586,40 @@ export function InfoSheet(p: {
 }
 
 // ---- wallet list ----
+// With no wallet in the browser the list names three. On a desktop each links to its install page; on a phone (a coarse
+// pointer and no hover, never the user agent) Phantom and Solflare open this page inside their own browser by their
+// documented browse links (docs.phantom.com and docs.solflare.com, "other methods: browse", url and ref encoded);
+// Backpack documents no browse link, so it keeps its install page.
+const here = () => encodeURIComponent(location.href);
+const ref = () => encodeURIComponent(location.origin);
+const WALLETS: { name: string; install: string; browse: (() => string) | null }[] = [
+  { name: "Phantom", install: "https://phantom.com/download", browse: () => `https://phantom.com/ul/browse/${here()}?ref=${ref()}` },
+  { name: "Solflare", install: "https://solflare.com/download", browse: () => `https://solflare.com/ul/v1/browse/${here()}?ref=${ref()}` },
+  { name: "Backpack", install: "https://backpack.app/download", browse: null },
+];
+const onPhone = () => matchMedia("(pointer: coarse) and (hover: none)").matches;
+
 export function WalletListSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { wallets, select } = useWallet();
   const found = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
+  const phone = open && onPhone();
   return (
     <Sheet open={open} onClose={onClose} title="Connect a wallet">
       {found.length === 0 ? (
-        <p>No Solana wallet found in this browser.</p>
+        <>
+          {WALLETS.map((w) => (
+            <a
+              key={w.name}
+              className={btn("quiet", true)}
+              href={phone && w.browse !== null ? w.browse() : w.install}
+              target={phone && w.browse !== null ? undefined : "_blank"}
+              rel="noreferrer"
+            >
+              {phone && w.browse !== null ? `Open in ${w.name}` : `Install ${w.name}`}
+            </a>
+          ))}
+          <p className="sub">lean paper runs on Solana Devnet with test money. Set your wallet to Devnet.</p>
+        </>
       ) : (
         found.map((w) => (
           <button

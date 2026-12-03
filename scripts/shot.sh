@@ -11,6 +11,11 @@
 # calendar.json, with 3x crops of a leaf beside the printer's paper and key), every focus ring whole inside the box that
 # cuts it, every tray closed by its key, Escape, a press outside and the browser's back with focus returned, the bar's
 # Predict key, the Position page's way back, and no paper over the monitor's glass while a receipt prints.
+# Since the audit's second pass (2026-12-03, brief design-system/TASK-ux-audit-fixes.md): the wallet list with no wallet
+# (install links, and the wallets' browse links on a phone), the cold first read (fixture waiting.json: "Getting a fresh
+# chance", never paused), the key's label per state, the amount over the wallet (overwallet.json), a position seen by
+# someone who is not its owner (stranger.json), settled positions not yet paid (unpaid.json), no Fee row on lost and
+# refunded receipts, a zone on every settle time, the payout book's cover line, and the landing with no date has no key.
 # usage: sh scripts/shot.sh (OUT=dir writes the PNGs elsewhere than app/shots; PORT=n serves the app on another port)
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -82,7 +87,11 @@ claimable=$(python3 -I -c 'import json; print(next(k for k, v in json.load(open(
 wid=$(python3 -I -c 'import json; print(next(iter(json.load(open("app/fixtures/worst.json"))["position"])))')
 rm -f "$OUT"/*.png
 for w in 390 1280 320; do
-  for s in live spotstale stale keeper paused closed offband overmax nowallet loading empty; do shot "bet-$s" "/app?$D=$s" "$w"; done
+  for s in live spotstale stale keeper paused closed offband overmax overwallet waiting nowallet loading empty; do shot "bet-$s" "/app?$D=$s" "$w"; done
+  # the wallet list with no wallet in the browser, a position someone else owns, and settled positions not yet paid
+  shot sheet-walletlist "/app?$D=nowallet" "$w" 'document.querySelector(".lp-printer__key").click()'
+  shot position-stranger "/p/K3qY7wT1rZm9Ks4XbVd6LnJf5PeGuA2oRiCkHyMwDp?$D=stranger" "$w"
+  shot positions-unpaid "/positions?$D=unpaid" "$w" "" 2500
   # the print, held on two frames of the feed (4 and 11 of 14) and on the torn rest, from fixtures
   for s in print4 print11 printed; do shot "bet-$s" "/app?$D=$s" "$w"; done
   shot bet-nofixture /app "$w" "" 5000
@@ -252,7 +261,7 @@ done
 # has scrolled away (its bottom less the pitch's bottom fits the screen), at 1280 the machine to the right of the pitch;
 # at every width the machine's foot on the rule that opens the next section, and the hero as tall loading as ready
 # (the layout is reserved) and the glass as tall with the state line as without. The plate's key a full target.
-HERO='(async()=>{await new Promise(r=>setTimeout(r,800));const q=s=>document.querySelector(s).getBoundingClientRect();const k=q(".papers .lp-printer__key"),p=q(".pitch"),m=q(".papers .lp-printer__rig"),l=[...document.querySelectorAll(".tapesec .in,.story .in")].find(e=>e.offsetParent!==null).getBoundingClientRect(),g=q(".papers .lp-printer__glass"),f=q(".papers");return [Math.round(k.height),Math.round(k.bottom-p.bottom),innerHeight,Math.round(m.left-p.right),Math.round(Math.abs(m.bottom-l.top)),Math.round(f.height),g.height,Math.round(q(".lp-plate .hw-key").height)].join(" ")})()'
+HERO='(async()=>{await new Promise(r=>setTimeout(r,800));const q=s=>document.querySelector(s).getBoundingClientRect();const k=document.querySelector(".papers .lp-printer__key")?.getBoundingClientRect()??{height:0,bottom:0},p=q(".pitch"),m=q(".papers .lp-printer__rig"),l=[...document.querySelectorAll(".tapesec .in,.story .in")].find(e=>e.offsetParent!==null).getBoundingClientRect(),g=q(".papers .lp-printer__glass"),f=q(".papers");return [Math.round(k.height),Math.round(k.bottom-p.bottom),innerHeight,Math.round(m.left-p.right),Math.round(Math.abs(m.bottom-l.top)),Math.round(f.height),g.height,Math.round(q(".lp-plate .hw-key").height)].join(" ")})()'
 for size in 320x780 390x844 1280x800; do
   w=${size%x*}
   r=$(ev "/?$D=live" "$size" "$HERO" 2500); set -- $r
@@ -270,7 +279,7 @@ done
 # Contrast on the landing's objects, colours as the page paints them: the printer's and the plate's key legend on the
 # darkest of the lit cap, the gauges' figures on the desk; with no date open the unlit key's legend on the darkest of
 # the unlit cap and the state line on the lightest of the glass.
-LCON='(()=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const bg=v=>{const s=document.createElement("span");s.style.background=v;document.body.append(s);const r=getComputedStyle(s).backgroundColor;s.remove();return hex(r)};const fg=q=>hex(getComputedStyle(document.querySelector(q)).color);const o=[fg(".papers .hw-legend"),bg("var(--cap-low)"),fg(".lp-plate .hw-legend"),bg("var(--cap-off)"),fg(".papers .lp-printer__status"),bg("var(--glass-hi)"),bg("var(--desk)")];if(document.querySelector(".meter__head"))o.push(fg(".meter__head span:last-child"),fg(".meter__foot"));return o.join(" ")})()'
+LCON='(()=>{const c=document.createElement("canvas").getContext("2d",{willReadFrequently:true});const hex=v=>{c.clearRect(0,0,1,1);c.fillStyle="#000";c.fillStyle=v;c.fillRect(0,0,1,1);return "#"+[...c.getImageData(0,0,1,1).data.slice(0,3)].map(n=>n.toString(16).padStart(2,"0")).join("")};const bg=v=>{const s=document.createElement("span");s.style.background=v;document.body.append(s);const r=getComputedStyle(s).backgroundColor;s.remove();return hex(r)};const fg=q=>document.querySelector(q)===null?"none":hex(getComputedStyle(document.querySelector(q)).color);const o=[fg(".papers .hw-legend"),bg("var(--cap-low)"),fg(".lp-plate .hw-legend"),bg("var(--cap-off)"),fg(".papers .lp-printer__status"),bg("var(--glass-hi)"),bg("var(--desk)")];if(document.querySelector(".meter__head"))o.push(fg(".meter__head span:last-child"),fg(".meter__foot"));return o.join(" ")})()'
 r=$(ev "/?$D=live" 390x844 "$LCON" 2500)
 set -- $r
 if [ $# -eq 9 ]; then
@@ -284,7 +293,8 @@ fi
 r=$(ev "/?$D=empty-market" 390x844 "$LCON" 2500)
 set -- $r
 if [ $# -eq 7 ]; then
-  x=$(cr "$1" "$4"); gate "contrast landing printer key legend unlit $1 on $4" "$x" ">= 3" "$(ge "$x" 3)"
+  # with no date open the machine has no key (SPEC 7.12; audit item 13): nothing to read the legend of
+  gate "landing with no open date: key on the machine" "$1" "none" "$([ "$1" = none ] && echo 1 || echo 0)"
   x=$(cr "$5" "$6"); gate "contrast landing display state line $5 on $6" "$x" ">= 4.5" "$(ge "$x" 4.5)"
 else
   gate "contrast probe on the landing, empty market" "${r:-none}" "7 colours" 0
@@ -373,8 +383,9 @@ def said(f0,t0,v):
     w="below "+price(hi) if lo is None else ("at "+price(lo)+" or above" if hi is None else "from "+price(lo)+" to under "+price(hi))
     return "If BTC settles %s, the house pays %s." % (w, usd(v))
 W=max(L); within=(0 <= X+P-W <= -(-c*P//10**6)) if X>0 else W<=P
-print(json.dumps({"worst":"Worst case "+usd(W),"stakes":"Stakes taken in "+usd(P),"res":usd(X)+" reserved" if X>0 else None,"reads":[said(*x) for x in bands],"within":within}))'
-BREAD='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const tx=[...document.querySelectorAll(".book svg text")].map(e=>e.textContent);const reads=[];for(const h of document.querySelectorAll(".book .bk-hit")){h.dispatchEvent(new MouseEvent("click",{bubbles:true}));await w(60);reads.push(document.querySelector(".book__read").textContent)}return JSON.stringify({texts:tx,reads})})()'
+cover="Worst case %s is covered by %s of stakes taken in%s." % (usd(W), usd(P), " and %s reserved" % usd(X) if X>0 else "")
+print(json.dumps({"worst":"Worst case "+usd(W),"stakes":"Stakes taken in "+usd(P),"res":usd(X)+" reserved" if X>0 else None,"reads":[said(*x) for x in bands],"within":within,"cover":cover}))'
+BREAD='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const tx=[...document.querySelectorAll(".book svg text")].map(e=>e.textContent);const reads=[];for(const h of document.querySelectorAll(".book .bk-hit")){h.dispatchEvent(new MouseEvent("click",{bubbles:true}));await w(60);reads.push(document.querySelector(".book__read").textContent)}return JSON.stringify({texts:tx,reads,cover:(document.querySelector(".book__cover")||{}).textContent||null})})()'
 for pair in "/?$D=live live 2140243200" "/how?$D=live live 2139897600" "/how?$WORST worst 2139897600"; do
   set -- $pair
   page=$1 fx=$2 ts=$3
@@ -382,7 +393,7 @@ for pair in "/?$D=live live 2140243200" "/how?$D=live live 2139897600" "/how?$WO
   got_json=$(timeout 60 "$B/brave-eval" "$U$page" 390x844 "$BREAD" 2500 2>/dev/null)
   r=$(python3 -I -c 'import json,sys
 w=json.loads(sys.argv[1]); g=json.loads(json.loads(sys.argv[2]))
-ok=w["within"] and w["worst"] in g["texts"] and w["stakes"] in g["texts"] and (w["res"] is None or w["res"] in g["texts"]) and g["reads"]==w["reads"]
+ok=w["within"] and w["worst"] in g["texts"] and w["stakes"] in g["texts"] and (w["res"] is None or w["res"] in g["texts"]) and g["reads"]==w["reads"] and g["cover"]==w["cover"]
 print(("ok" if ok else "MISMATCH")+" "+str(len(g["reads"]))+" bands, "+w["worst"]+(", "+w["res"] if w["res"] else "")+(", within the carve" if w["within"] else ", OUTSIDE the carve"))' "$want_json" "$got_json" 2>/dev/null || echo "MISMATCH unreadable")
   gate "payout book figures on $page vs Python ($fx.json, expiry $ts)" "$r" "ok" "$(case "$r" in ok*) echo 1 ;; *) echo 0 ;; esac)"
 done
@@ -522,6 +533,89 @@ for size in 320x844 390x844 1280x800; do
     gate "print $f at ${size%x*}: paper over the monitor's glass (papers, over, monitor)" "$r" "3 0 moved" "$([ "$r" = "3 0 moved" ] && echo 1 || echo 0)"
   done
 done
+
+# ---- the audit's second pass (2026-12-03) ----
+# The printer's key says what it will do in each state: its label, lit, held or unlit, the light, the state line and the
+# small "Use" key; a press on Use sets the amount to the max.
+KEYJ='(async()=>{await new Promise(r=>setTimeout(r,1200));const k=document.querySelector(".lp-printer__key");const u=document.querySelector(".lp-printer__use");const st=k.hasAttribute("data-held")?(k.classList.contains("is-unlit")?"held-unlit":"held-lit"):(k.disabled?"unlit":"lit");return [k.textContent.trim(),st,document.querySelector(".lp-printer__rig").dataset.light,document.querySelector(".lp-printer__status").textContent.trim()||"-",u?u.textContent.trim():"-"].join("|")})()'
+while IFS=';' read -r fx want; do
+  [ -n "$fx" ] || continue
+  r=$(ev "/app?$D=$fx" 390x844 "$KEYJ" 2500)
+  gate "key on /app ($fx): label|key|light|line|Use" "$r" "$want" "$([ "$r" = "$want" ] && echo 1 || echo 0)"
+done <<EOF3
+live;Sign and put in \$10|lit|ready|-|-
+nowallet;Connect a wallet|lit|ready|-|-
+empty;Get test USDC|lit|ready|-|-
+overwallet;Sign and put in \$100|unlit|stopped|You have \$46.20. Change the amount.|-
+overmax;Sign and put in \$300|unlit|stopped|Max \$278.62 for this one right now.|Use \$278.62
+waiting;Sign and put in \$10|unlit|off|Getting a fresh chance|-
+printed;Opened|held-unlit|busy|Opened|-
+EOF3
+r=$(ev "/app?$D=overmax" 390x844 '(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));await w(1200);document.querySelector(".lp-printer__use").click();await w(600);return document.querySelector("[aria-label^=Amount]").textContent.trim()})()' 2500)
+gate "Use on /app (overmax) sets the amount" "$r" "\$278.62" "$([ "$r" = "\$278.62" ] && echo 1 || echo 0)"
+# A cold first read never says paused while the chosen date's answer is on its way (sampled for 4 s); with the answer
+# back and the curve still old (stale.json) it does.
+COLD='(async()=>{const seen=new Set();for(let i=0;i<40;i++){seen.add(document.querySelector(".lp-printer__status").textContent.trim()||"-");await new Promise(r=>setTimeout(r,100))}return [...seen].join("+")})()'
+r=$(ev "/app?$D=waiting" 390x844 "$COLD" 300)
+gate "cold /app (waiting): state lines over 4 s, none paused" "$r" "no paused" "$(case "$r" in *aused*) echo 0 ;; *Getting*) echo 1 ;; *) echo 0 ;; esac)"
+r=$(ev "/app?$D=stale" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,1500));return document.querySelector(".lp-printer__status").textContent.trim()})()' 300)
+gate "stale /app: the answer came back old, the line says paused" "$r" "Chance paused..." "$(case "$r" in "Chance paused"*) echo 1 ;; *) echo 0 ;; esac)"
+# The wallet list with no wallet: install pages on a desktop; on a phone (a coarse pointer, emulated) the browse links of
+# Phantom and Solflare to this page (url and ref encoded) and Backpack's install page; the Devnet line under them.
+WL='(async(phone)=>{const w=t=>new Promise(r=>setTimeout(r,t));if(phone){const mm=window.matchMedia.bind(window);window.matchMedia=q=>q.includes("pointer: coarse")?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:mm(q)}await w(600);document.querySelector(".lp-printer__key").click();await w(700);const d=document.querySelector("dialog[open]");return JSON.stringify({a:[...d.querySelectorAll("a[href]")].map(e=>e.textContent.trim()+"="+e.getAttribute("href")),line:d.querySelector(".sub").textContent,here:location.href,origin:location.origin})})'
+for phone in false true; do
+  got=$(timeout 60 "$B/brave-eval" "$U/app?$D=nowallet" 390x844 "$WL($phone)" 300 2>/dev/null)
+  r=$(python3 -I -c 'import json,sys
+from urllib.parse import quote
+g=json.loads(json.loads(sys.argv[1])); phone=sys.argv[2]=="true"
+e=lambda s: quote(s, safe="-_.!~*\x27()")
+want=["Open in Phantom=https://phantom.com/ul/browse/%s?ref=%s" % (e(g["here"]), e(g["origin"])), "Open in Solflare=https://solflare.com/ul/v1/browse/%s?ref=%s" % (e(g["here"]), e(g["origin"])), "Install Backpack=https://backpack.app/download"] if phone else ["Install Phantom=https://phantom.com/download", "Install Solflare=https://solflare.com/download", "Install Backpack=https://backpack.app/download"]
+ok=g["a"]==want and g["line"]=="lean paper runs on Solana Devnet with test money. Set your wallet to Devnet."
+print(("ok" if ok else "MISMATCH")+" "+" ".join(a.split("=")[0].replace(" ","_") for a in g["a"]))' "$got" "$phone" 2>/dev/null || echo "MISMATCH unreadable")
+  gate "wallet list with no wallet, phone $phone (links, Devnet line)" "$r" "ok" "$(case "$r" in ok*) echo 1 ;; *) echo 0 ;; esac)"
+done
+# Receipts: someone else's position says whose it is and offers no claim; the owner's own keeps "You think" and the
+# claim. No Fee row on a lost or refunded receipt, and one on the rest. Every settle or record time on a receipt is local
+# first with UTC once in brackets (a date between is allowed), and so is every UTC time.
+RJ='(async()=>{await new Promise(r=>setTimeout(r,900));const h=document.querySelector(".lp-receipt__sentence").textContent.replace(/\s+/g," ").trim();const keys=[...document.querySelectorAll(".hw-plate .hw-key")].map(e=>e.textContent.trim()).join("+");const subs=[...document.querySelectorAll(".lp-receipt__state p.text")].map(e=>e.textContent).join(" ");const fee=[...document.querySelectorAll(".lp-receipt .lp-items__label")].some(e=>e.textContent.trim()==="Fee");const t=[...document.querySelectorAll(".lp-receipt__sentence,.lp-receipt__state,.lp-receipt .lp-items__note")].map(e=>e.textContent.replace(/\s+/g," ")).join(" ");const L=/\b\d{1,2}:\d{2}(?::\d{2})? (?:am|pm)\b/g,Z=/\d{2}:\d{2}(?::\d{2})? UTC/g;let n=0,bad=0;for(const m of t.matchAll(L)){n++;if(!/^(?: [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2})? \(\d{2}:\d{2}(?::\d{2})? UTC\)/.test(t.slice(m.index+m[0].length)))bad++}for(const m of t.matchAll(Z)){if(!/\d{1,2}:\d{2}(?::\d{2})? (?:am|pm)(?: [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2})? \($/.test(t.slice(0,m.index)))bad++}return [/^You think/.test(h)?"you":/^\S+ thinks BTC/.test(h)?"them":"none",keys.replace(/ /g,"_")||"-",/claim it now/.test(subs)?"claimline":"noclaimline",fee?"fee":"nofee",n,bad].join(" ")})()'
+r=$(ev "/p/K3qY7wT1rZm9Ks4XbVd6LnJf5PeGuA2oRiCkHyMwDp?$D=stranger" 390x844 "$RJ" 2500); set -- $r
+gate "receipt of someone else's position (stranger.json): whose, plate keys, claim line" "$1 $2 $3" "them Save_receipt noclaimline" "$([ "$1 $2 $3" = "them Save_receipt noclaimline" ] && echo 1 || echo 0)"
+gate "receipt of someone else's position: times local first with UTC once (times, bad)" "$5 $6" "> 0, 0" "$([ "${5:-0}" -gt 0 ] && [ "${6:-1}" = 0 ] && echo 1 || echo 0)"
+r=$(ev "/p/$claimable?$D=live" 390x844 "$RJ" 2500); set -- $r
+gate "receipt of the owner's won position, not yet paid: whose, claim key, claim line" "$1 ${2%%+*} $3" "you Claim_\$32.33 claimline" "$([ "$1 ${2%%+*} $3" = "you Claim_\$32.33 claimline" ] && echo 1 || echo 0)"
+for id in $ids; do
+  wf=$(python3 -I -c 'import json,sys; v=json.load(open("app/fixtures/live.json"))["position"][sys.argv[1]]; s=v["position"]["state"] if "position" in v else {"0":"won","1":"lost","2":"refunded"}[v["ended"]["outcome"]]; print("nofee" if s in ("lost","refunded") else "fee")' "$id")
+  r=$(ev "/p/$id?$D=live" 390x844 "$RJ" 2500); set -- $r
+  gate "receipt $id: Fee row, times local first with UTC once (fee, times, bad)" "$4 $5 $6" "$wf >0 0" "$([ "${4:-}" = "$wf" ] && [ "${5:-0}" -gt 0 ] && [ "${6:-1}" = 0 ] && echo 1 || echo 0)"
+done
+# The date tray's footer and the confirm tray name settle times by the same rule; the confirm tray says "above".
+TJ='(async(q)=>{document.querySelector(q).click();await new Promise(r=>setTimeout(r,900));const t=document.querySelector("dialog[open]").textContent.replace(/\s+/g," ");const L=/\b\d{1,2}:\d{2}(?::\d{2})? (?:am|pm)\b/g,Z=/\d{2}:\d{2}(?::\d{2})? UTC/g;let n=0,bad=0;for(const m of t.matchAll(L)){if(/^ (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(t.slice(m.index+m[0].length,m.index+m[0].length+4))&&!/\(/.test(t.slice(m.index+m[0].length,m.index+m[0].length+20)))continue;n++;if(!/^(?: [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2})? \(\d{2}:\d{2}(?::\d{2})? UTC\)/.test(t.slice(m.index+m[0].length)))bad++}for(const m of t.matchAll(Z)){if(!/\d{1,2}:\d{2}(?::\d{2})? (?:am|pm)(?: [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2})? \($/.test(t.slice(0,m.index)))bad++}return n+" "+bad+" "+(/at or above/.test(t)?"atorabove":"above")})'
+r=$(ev "/app?$D=calendar" 390x844 "$TJ(\"[aria-label^=Date]\")" 2500); set -- $r
+gate "date tray footer: settle time local first with UTC once (times, bad)" "${1:-none} ${2:-none}" ">0 0" "$([ "${1:-0}" -gt 0 ] && [ "${2:-1}" = 0 ] && echo 1 || echo 0)"
+r=$(ev "/app?$D=live" 390x844 "$TJ(\".lp-printer__key\")" 2500); set -- $r
+gate "confirm tray: settle times local first with UTC once, and above (times, bad, word)" "$r" ">0 0 above" "$([ "${1:-0}" -gt 0 ] && [ "${2:-1}" = 0 ] && [ "${3:-}" = above ] && echo 1 || echo 0)"
+# Positions: settled positions not yet paid in their own group, between Open and Ended, and only open ones counted.
+UNP='(async()=>{await new Promise(r=>setTimeout(r,900));const g=[...document.querySelectorAll(".pos__mine .group")].map(e=>e.querySelector("h2").textContent+":"+e.querySelectorAll(".lp-stub").length).join("|");const t=document.querySelector(".tally__glass p").textContent.split(",")[0];const b=[...document.querySelectorAll(".lp-topbar__nav a")].find(e=>e.getAttribute("href")==="/positions").textContent.trim();const st=[...document.querySelectorAll(".lp-stamp")].map(e=>e.textContent);return [g,t,b,st.includes("VOID")?"VOID":"noVOID",st.includes("REFUNDED")?"REFUNDED":"none"].join(";")})()'
+r=$(ev "/positions?$D=unpaid" 390x844 "$UNP" 2500)
+want="Open:3|Settled, not yet paid:3|Ended (30 days):3;3 open;Positions 3;noVOID;REFUNDED"
+gate "positions (unpaid.json): groups, open count, bar count, stamps" "$r" "$want" "$([ "$r" = "$want" ] && echo 1 || echo 0)"
+# Chance at one decimal on the paper.
+r=$(ev "/app?$D=live" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,1200));const v=document.querySelector(".lp-printer__form .lp-items__value");return v.firstChild.textContent.trim()+"|"+v.querySelector(".lp-items__note").textContent.replace(/\s+/g," ").trim()})()' 2500)
+gate "chance on the paper at one decimal" "$r" "25.4% options market|priced at 27.9% (i)" "$([ "$r" = "25.4% options market|priced at 27.9% (i)" ] && echo 1 || echo 0)"
+# The faucet says it waits for the check; Stake's keys say all with the field empty, and with no LEAN a plate leads to /app.
+r=$(ev "/app?$D=live" 390x844 '(async()=>{document.querySelector("[aria-label=Wallet]").click();await new Promise(r=>setTimeout(r,800));const k=[...document.querySelectorAll("dialog[open] .hw-key")].find(e=>e.textContent.includes("test USDC"));return [...document.querySelectorAll("dialog[open] [role=status]")].map(e=>e.textContent.trim()).join("|")+";"+(k.disabled?"unlit":"lit")})()' 2500)
+# headless the Turnstile check either has not answered or has failed (no token is handed to a headless browser here)
+gate "wallet tray: the faucet's line before a token, key unlit" "$r" "Waiting for the check;unlit or The check failed. Try again.;unlit" "$(case "$r" in "Waiting for the check;unlit"|"The check failed. Try again.;unlit") echo 1 ;; *) echo 0 ;; esac)"
+r=$(ev "/stake?$D=live" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,800));return [...document.querySelectorAll(".card .hw-key")].map(e=>e.textContent.trim()).join("|")})()' 2500)
+gate "stake keys with the field empty" "$r" "All|Stake all 124 LEAN|Unstake all 100 LEAN|Take \$0.42" "$([ "$r" = "All|Stake all 124 LEAN|Unstake all 100 LEAN|Take \$0.42" ] && echo 1 || echo 0)"
+r=$(ev "/stake?$D=empty" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,800));const k=document.querySelector(".hw-plate .hw-key");return k?k.textContent.trim()+" "+k.getAttribute("href"):"none"})()' 2500)
+gate "stake with no LEAN: the plate's key" "$r" "Make a prediction /app" "$([ "$r" = "Make a prediction /app" ] && echo 1 || echo 0)"
+# The landing's keys: the hero's says what it does, and the bar's Open the app carries the same line.
+r=$(ev "/?$D=live" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,900));const k=document.querySelector(".papers .lp-printer__key");const b=[...document.querySelectorAll(".landing .top .hw-key")].find(e=>e.textContent.includes("Open the app"));return [k.textContent.trim(),k.getAttribute("href")===b.getAttribute("href")?"same":"differ"].join("|")})()' 2500)
+gate "landing hero key and bar link (label, line)" "$r" "Make this prediction|same" "$([ "$r" = "Make this prediction|same" ] && echo 1 || echo 0)"
+# How speaks plainly and keeps the operator's numbers under its last heading.
+r=$(ev "/how?$D=live" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,900));const t=document.querySelector("main").innerText;const h=[...document.querySelectorAll("main h2")].map(e=>e.textContent.trim());return [(t.match(/keeper|crank|vol authority|options feed|reference equity/gi)||[]).length,h[h.length-1]].join("|")})()' 2500)
+gate "How: insider words, last heading" "$r" "0|For the curious" "$([ "$r" = "0|For the curious" ] && echo 1 || echo 0)"
 
 # ---- pre-flight greps over the shipped sources ----
 EM=$(printf '\342\200\224')

@@ -19,19 +19,22 @@ const PAGE = 50;
 /** What the stub prints: the position, stake and payout, the date with a LEAN note, and Open words or a stamp. */
 type Stub = { key: string; what: ReactNode; amount: string; date: string | null; lean: string | null; word: string | null; stamp: StampKind | null };
 
+/** Still open: not yet decided (open, or settling). A decided position still on chain is settled, not yet paid. */
+export const isOpen = (r: Row): boolean => r.state === "open" || r.state === "settling";
+
 const what = (side: string, strike: string) => `BTC ${side === "Above" ? "above" : "below"} ${price(strike)}`;
 
 function openStub(r: Row): Stub {
   const base = { key: r.position, what: what(r.side, r.strike), amount: `${usdWhole(r.stake)} → ${usd(r.net)}`, date: dateShort(r.expiry_ts), lean: null, word: null, stamp: null };
   switch (r.state) {
     case "open":
-      return { ...base, word: r.p_mid === null || r.p_mid === undefined ? "Open" : `${pct(r.side === "Above" ? BigInt(r.p_mid) : 1_000_000n - BigInt(r.p_mid))} now` };
+      return { ...base, word: r.p_mid === null || r.p_mid === undefined ? "Open" : `${pct(r.side === "Above" ? BigInt(r.p_mid) : 1_000_000n - BigInt(r.p_mid), 1)} now` };
     case "settling":
       return { ...base, word: "Settling" };
     case "won":
-      return { ...base, word: `Won ${usd(r.net)}, sending` };
+      return { ...base, word: `Pays ${usd(r.net)}` };
     case "lost":
-      return { ...base, lean: "LEAN on the way", stamp: "lost" };
+      return { ...base, lean: `+${lean(r.mint ?? "0")} LEAN`, stamp: "lost" };
     default:
       return { ...base, stamp: "void" };
   }
@@ -139,19 +142,22 @@ export function Positions() {
       </Page>
     );
   }
-  const stakes = data.open.reduce((a, r) => a + BigInt(r.stake), 0n);
-  const back = data.open.reduce((a, r) => a + BigInt(r.net), 0n);
+  const open = data.open.filter(isOpen);
+  const unpaid = data.open.filter((r) => !isOpen(r));
+  const stakes = open.reduce((a, r) => a + BigInt(r.stake), 0n);
+  const back = open.reduce((a, r) => a + BigInt(r.net), 0n);
   return (
     <Page>
       <div className="tally">
         <Glass className="tally__glass">
           <p className="text">
-            {count(data.open.length, "open", "open")}, {usdWhole(stakes)} in, up to {usd(back)} back
+            {count(open.length, "open", "open")}, {usdWhole(stakes)} in, up to {usd(back)} back
           </p>
           <p className="text-sm hw-dim">LEAN {lean(data.token.lean)}</p>
         </Glass>
       </div>
-      <Group title="Open" rows={data.open.map(openStub)} />
+      <Group title="Open" rows={open.map(openStub)} />
+      <Group title="Settled, not yet paid" rows={unpaid.map(openStub)} />
       <Group title="Ended (30 days)" rows={data.ended.map(endedStub)} />
     </Page>
   );

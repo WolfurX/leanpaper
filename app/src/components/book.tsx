@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { ExpiryRow } from "../lib/api.ts";
 import { book, bandOf } from "../lib/book.ts";
 import type { Band, Book } from "../lib/book.ts";
-import { age, price, usd } from "../lib/format.ts";
+import { age, atBoth, price, usd } from "../lib/format.ts";
 import { useNow } from "../lib/api.ts";
 import { Glass } from "./hardware.tsx";
 import { SourceLine } from "./paper.tsx";
@@ -62,10 +62,10 @@ function place(labels: Label[], taken: Box[], area: Box): ReactNode[] {
   return out;
 }
 
-function Chart({ bk, sel, spot, day, width, onPick }: { bk: Book; sel: number; spot: bigint | null; day: string; width: number; onPick: (i: number) => void }) {
+function Chart({ bk, sel, spot, day, at, width, onPick }: { bk: Book; sel: number; spot: bigint | null; day: string; at: string; width: number; onPick: (i: number) => void }) {
   const W = width;
   const small = W < 520;
-  const XT = "BTC/USD at 08:00 UTC,";
+  const XT = `BTC/USD at ${at},`;
   const R = 6;
   const T = 44;
   // the price axis: every bound the bands have, BTC now, and a margin either side
@@ -86,10 +86,17 @@ function Chart({ bk, sel, spot, day, width, onPick }: { bk: Book; sel: number; s
   for (let v = 0; !bk.empty && v <= YMAX + 1e-9; v += yStep) yLabels.push(v);
   const yText = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const L = Math.max(52, Math.ceil(Math.max(0, ...yLabels.map((v) => yText(v).length)) * ADV) + 12);
-  // the axis title, set from the left margin, takes a second line where one does not fit
-  const two = (XT.length + 1 + day.length) * ADV > W - L;
-  const H = (small ? 300 : 360) + (two ? 16 : 0);
-  const B = 50 + (two ? 16 : 0);
+  // the axis title, wrapped at words to the room right of the left margin: one line where it fits, else two or three
+  const room = Math.max(8, Math.floor((W - L) / ADV));
+  const xt: string[] = [];
+  for (const word of `${XT} ${day}`.split(" ")) {
+    const last = xt[xt.length - 1];
+    if (last !== undefined && last.length + 1 + word.length <= room) xt[xt.length - 1] = `${last} ${word}`;
+    else xt.push(word);
+  }
+  const extra = (xt.length - 1) * 16;
+  const H = (small ? 300 : 360) + extra;
+  const B = 50 + extra;
   const y =(v: number) => r1(T + ((YMAX - v) / YMAX) * (H - T - B));
   const y0 = y(0);
   const out: ReactNode[] = [];
@@ -197,18 +204,13 @@ function Chart({ bk, sel, spot, day, width, onPick }: { bk: Book; sel: number; s
     );
   }
   out.push(
-    two ? (
-      <text key="xt" x={L} y={H - 22}>
-        <tspan x={L}>{XT}</tspan>
-        <tspan x={L} dy={16}>
-          {day}
+    <text key="xt" x={L} y={H - 6 - extra}>
+      {xt.map((line, i) => (
+        <tspan key={i} x={L} dy={i === 0 ? 0 : 16}>
+          {line}
         </tspan>
-      </text>
-    ) : (
-      <text key="xt" x={L} y={H - 6}>
-        {`${XT} ${day}`}
-      </text>
-    ),
+      ))}
+    </text>,
   );
 
   if (!bk.empty) {
@@ -220,8 +222,8 @@ function Chart({ bk, sel, spot, day, width, onPick }: { bk: Book; sel: number; s
   }
 
   const label = bk.empty
-    ? `Step chart of what the house pays at 08:00 UTC on ${day}: no position is open.`
-    : `Step chart of what the house pays at 08:00 UTC on ${day} by where BTC prints, at most ${usd(bk.worst)}, against ${usd(bk.premiums)} of stakes taken in`;
+    ? `Step chart of what the house pays at ${at} on ${day}: no position is open.`
+    : `Step chart of what the house pays at ${at} on ${day} by where BTC prints, at most ${usd(bk.worst)}, against ${usd(bk.premiums)} of stakes taken in`;
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       <defs>
@@ -267,12 +269,15 @@ function Instrument({ exp, spot, day, readAt, sourced = true, bk }: BookProps & 
   const b = bk.bands[sel];
   const said = `If BTC settles ${bandText(b)}, the house pays ${usd(b.pays)}.`;
   const pick = (i: number) => setPicked({ ts: exp.ts, i });
+  const at = atBoth(exp.ts);
   return (
     <figure className="book">
-      <figcaption className="text">What the house pays at 08:00 UTC on {day}, by where BTC prints.</figcaption>
+      <figcaption className="text">
+        What the house pays at {at} on {day}, by where BTC prints.
+      </figcaption>
       <Glass className="book__glass">
         <div className="book__plot" ref={box}>
-          {width > 0 && <Chart bk={bk} sel={sel} spot={spotU} day={day} width={width} onPick={pick} />}
+          {width > 0 && <Chart bk={bk} sel={sel} spot={spotU} day={day} at={at} width={width} onPick={pick} />}
         </div>
         {!bk.empty && (
           <p className="book__read sentence-sm" aria-live="polite">
@@ -280,6 +285,12 @@ function Instrument({ exp, spot, day, readAt, sourced = true, bk }: BookProps & 
           </p>
         )}
       </Glass>
+      {!bk.empty && (
+        <p className="book__cover text">
+          Worst case {usd(bk.worst)} is covered by {usd(bk.premiums)} of stakes taken in
+          {bk.exposure > 0n ? ` and ${usd(bk.exposure)} reserved` : ""}.
+        </p>
+      )}
       {!bk.empty && bk.bands.length > 1 && (
         <input
           type="range"

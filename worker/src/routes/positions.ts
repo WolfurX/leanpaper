@@ -53,6 +53,7 @@ function row(key: PublicKey, p: Position, e: Expiry, core: Core, print: unknown)
   const strikeU = e.base + p.strikeIdx * e.step;
   const base: Row = {
     position: key.toBase58(),
+    owner: p.owner.toBase58(),
     seq: p.seq,
     expiry_ts: e.ts,
     side: p.side === 0n ? "Above" : "Below",

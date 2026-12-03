@@ -15,8 +15,10 @@ export function Stake() {
   const mk = usePoll("market", () => market(), 60_000);
   const act = useAct();
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<"stake" | "unstake" | "take" | null>(null);
+  const busy = running !== null;
   const [failed, setFailed] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const lStar = mk.data?.pool.l_star ?? null;
   const line = (
     <p>
@@ -42,23 +44,32 @@ export function Stake() {
   const typed = parseAmount(text, 6);
   const stakeAmt = typed ?? wallet;
   const unstakeAmt = typed ?? staked;
-  const run = async (body: BuildBody, what: string) => {
-    setBusy(true);
+  // Each action holds its key while it works, then says in one line what it did.
+  const run = async (body: BuildBody, what: "stake" | "unstake" | "take", result: string) => {
+    setRunning(what);
     setFailed(null);
+    setDone(null);
     const r = await act(body);
-    setBusy(false);
+    setRunning(null);
     if (r.ok) {
       setText("");
+      setDone(result);
       refresh();
     } else setFailed(what);
   };
+  const all = text.trim() === "";
   const empty = t !== null && wallet === 0n && staked === 0n && pending === 0n;
   const ph = (v: string) => <span className="ph">{v}</span>;
   return (
     <main>
       {line}
       {empty ? (
-        <p>No LEAN yet. Lost positions mint it.</p>
+        <>
+          <p>No LEAN yet. Lost positions mint it.</p>
+          <Stage>
+            <Plate keycap={{ label: "Make a prediction", lit: true, href: "/app" }} />
+          </Stage>
+        </>
       ) : (
         <>
           <Stage>
@@ -99,28 +110,32 @@ export function Stake() {
                 </div>
               </div>
               <Key
-                label={`Stake ${lean(stakeAmt)} LEAN`}
-                lit={!(busy || stakeAmt === 0n || stakeAmt > wallet)}
-                onClick={() => void run({ kind: "stake", owner, feePayer: "house", args: { amount: String(stakeAmt) } }, "stake")}
+                label={`Stake ${all ? "all " : ""}${lean(stakeAmt)} LEAN`}
+                lit={running === "stake" || !(busy || stakeAmt === 0n || stakeAmt > wallet)}
+                held={running === "stake"}
+                onClick={() => void run({ kind: "stake", owner, feePayer: "house", args: { amount: String(stakeAmt) } }, "stake", `Staked ${lean(stakeAmt)} LEAN`)}
               />
               <div className="card__keys">
                 <Key
                   plain
                   lit={false}
                   disabled={busy || unstakeAmt === 0n || unstakeAmt > staked}
-                  label={`Unstake ${lean(unstakeAmt)} LEAN`}
-                  onClick={() => void run({ kind: "unstake", owner, feePayer: "house", args: { amount: String(unstakeAmt) } }, "unstake")}
+                  held={running === "unstake"}
+                  label={`Unstake ${all ? "all " : ""}${lean(unstakeAmt)} LEAN`}
+                  onClick={() => void run({ kind: "unstake", owner, feePayer: "house", args: { amount: String(unstakeAmt) } }, "unstake", `Unstaked ${lean(unstakeAmt)} LEAN`)}
                 />
                 <Key
                   plain
                   lit={false}
                   disabled={busy || pending === 0n}
+                  held={running === "take"}
                   label={`Take ${usd(pending)}`}
-                  onClick={() => void run({ kind: "claim_rewards", owner, feePayer: "house" }, "take")}
+                  onClick={() => void run({ kind: "claim_rewards", owner, feePayer: "house" }, "take", `Took ${usd(pending)}`)}
                 />
               </div>
             </Body>
           </Stage>
+          {done !== null && <p role="status">{done}</p>}
           {failed !== null && <p>Couldn't {failed === "take" ? "take the dividends" : `${failed} LEAN`}. Nothing was sent.</p>}
           <p className="sub">LEAN cannot be transferred for now; it can be staked and unstaked.</p>
         </>

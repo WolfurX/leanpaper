@@ -5,6 +5,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { claimKeys, io, newest, resetTape, tape } from "../src/routes/tape.ts";
 import type { TapeRow } from "../src/routes/tape.ts";
 import { memoryKv } from "./kv.ts";
+import { claimRecord } from "../src/lib/log.ts";
 
 // The Expiry of Thu, Dec 3 2026 08:00 UTC and its one open Position, as devnet returned them on 2026-12-03.
 const dev = JSON.parse(readFileSync(new URL("./fixtures/devnet-2026-12-03.json", import.meta.url), "utf8"));
@@ -227,4 +228,14 @@ test("a burst of requests on a cold isolate shares one read", async () => {
   const { kv, count } = claims();
   await Promise.all(Array.from({ length: 5 }, () => tape.request("/api/tape", {}, env(kv))));
   assert.deepEqual([count.lists, calls.gpa], [1, 1]);
+});
+
+test("a claim record written with the Position in hand keeps when it opened and the price it opened on; a backfilled one has neither", () => {
+  const ev = { owner: Keypair.generate().publicKey, position: Keypair.generate().publicKey, expiry: Keypair.generate().publicKey, seq: 4n, outcome: 0n, amount: 31_600_090n, mint: 0n, stake: 10_000_000n, payout: 32_040_908n };
+  const full = claimRecord(ev, "sig", 9, { expiryTs: 1_796_284_800n, side: 0n, strike: 6_050_000_000_000n, openedTs: 1_796_206_920n, spotOpen: 5_981_234_000_000n });
+  assert.equal(full.opened_ts, "1796206920");
+  assert.equal(full.spot_open, "5981234000000");
+  const bare = claimRecord(ev, "sig", 9, null);
+  assert.equal("opened_ts" in bare, false);
+  assert.equal("spot_open" in bare, false);
 });

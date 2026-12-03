@@ -375,6 +375,8 @@ The Worker's `/api/build` sets one `SetComputeUnitLimit` at 1.1x the simulated u
 
 ### 6.1 Worker (Hono, `worker/`, name `leanpaper-api`, Workers Paid `[R 8]` `[M0 4]`)
 
+`/api/position/:id` rows carry `owner`; claim records written while the Position is in hand (the crank's claim pass, a claim through `/api/send`) carry `opened_ts` and `spot_open`, backfilled ones do not. `/api/house` low and refill lines name the keys by what they do (2026-12-03).
+
 Added 2026-12-03 (brief `design-system/TASK-features.md`): `GET /api/tape`, read-only: the newest positions across all wallets, at most 30 rows `{position, owner, side, strike, expiry_ts, stake, net, mint, state, ended, at}` (integers as decimal strings), open ones from `getProgramAccounts` on Position plus their expiries, ended ones from the KV `claim:` records (the `Claimed` event lacks side, strike and date, and the account is closed); one answer per isolate per 30 s. `/api/market` also returns, per expiry, `liab` (the 65 interval payouts of 2.1) and `premiums`. Every `/api/*` request first passes an in-memory per-client limit of 120 a minute per isolate (`lib/guard.ts`, 429 otherwise); `[limits] cpu_ms = 5000`.
 
 | Route | Does | Keys |
@@ -460,10 +462,14 @@ The client never encodes an instruction: it calls `/api/build`, the wallet signs
 
 ### 7.1 Routes
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): with no wallet in the browser the wallet list offers "Install Phantom", "Install Solflare", "Install Backpack" (their download pages); on a phone (coarse pointer, no hover) the first two are "Open in Phantom" and "Open in Solflare", the wallets' documented browse links (`https://phantom.com/ul/browse/<url>?ref=<origin>`, `https://solflare.com/ul/v1/browse/<url>?ref=<origin>`, both URL-encoded); under them: "lean paper runs on Solana Devnet with test money. Set your wallet to Devnet."
+
 Since 2026-12-03 (brief `design-system/TASK-ux-fixes.md`): the wordmark goes to `/`; the bar's page keys are Predict (`/app`), Positions, Stake, How, the current one down. Every tray has a small plain "Close" key in its head and also closes by Escape and a press outside, with focus back on the control that opened it; an open tray is a history entry, so the browser's back closes it first, a page reached from a tray replaces its entry, and a dead tray entry is stepped off.
 `/` the landing (7.12), `/app` Bet (it was `/` until 2026-12-02), `/positions`, `/p/:id`, `/stake`, `/how`; an unknown path shows the landing. Sheets are in-page `<dialog>` bottom sheets on phones, centred on desktop (640 px column).
 
 ### 7.2 Bet (`/app`, 390 x 844, the receipt printer)
+
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): the chosen date is asked for (`/api/market?expiry=`) as soon as it is known and on every date change; until that answer is back the glass says "Getting a fresh chance" with the light off and the key unlit, and "paused" is said only once the answer is back and the curve is still too old. Key labels by state: no wallet "Connect a wallet"; a wallet with no USDC "Get test USDC"; an amount over the wallet's USDC leaves the key unlit, the glass says "You have $X. Change the amount." and the amount field flashes once; over the maximum a small plain key "Use $X" sets the amount; while the receipt prints the key is held, unlit and reads "Opened". A side swap keeps the price where the other side lists it, else moves to the nearest listed one and flashes the price field. Chance shows one decimal everywhere. The glass gives the price's age as "N min ago" from 90 s. The strike tray's slider carries a "BTC now" tick. The date tray's footer: "Each date settles at 3:00 pm (08:00 UTC)." in the reader's zone.
 
 The date tray is a desk calendar since 2026-12-03: up to 8 paper leaves on steel rings (the weekday in a printed band, the day large, the month, then the local settle time, the chance and the multiple, and `from $X` when the date's ladder is off the current strike), each a real button, the chosen one under a canary band, a closed date disabled and reading closed; a wrapping grid, 4 to a row at 320 and 390, 8 at 1280, never a sideways scroll; arrows, Home and End move between leaves, Enter or Space picks. On opening every date is quoted; each open date without a fresh chance is then asked for with `/api/market?expiry=` one at a time, at most once per opening and 20 s each, showing placeholders meanwhile and "Chance paused" when the keeper cannot price it.
 
@@ -513,6 +519,8 @@ States:
 
 ### 7.3 Confirm sheet
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): the tray says "BTC above $K" as the sentence does, and its Settles row is local time with UTC in brackets.
+
 While a receipt prints the monitor moves up with the slip ahead of it in the same stepped advances (transform only), so no paper lies over the glass; at rest the receipt stands where the monitor was, and the monitor returns on the next visit (2026-12-03, Rizki: the receipt covering the graph was "not ok").
 
 While a position opens, the confirm sheet's step words also show on the printer's glass (second row). A confirmed send closes the sheet and prints the receipt from the slot (a 120 ms start, the feed 1,400 ms in 14 steps, the tear 280 ms, the next slip's foot 220 ms, 600 ms rest, then `/p/:id` with the receipt in router state; a timer fires the route 1.5 s after the print would have ended if the animation never finishes). A refused or cancelled send prints nothing. Under reduced motion nothing prints: confirm, then the route after 600 ms.
@@ -540,6 +548,8 @@ Button `Sign and put in $10`, sub `One wallet signature per position. No SOL nee
 
 ### 7.5 Position (`/p/:id`)
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): the big line is "$X if right" while open and while settling (the word Settling moves to the corner), "Pays $X" when won and not yet paid, "Paid $X" once claimed, each won receipt with a Profit row. Unclaimed lines: "The house sends it within minutes. You can also claim it now." (won, refunded), "The house sends your LEAN within minutes. You can also claim it now." (lost); the second sentence only where a Claim key shows. No Fee row on lost and refunded receipts. A viewer who is not the owner reads "{owner shortened} thinks BTC will be ..." and gets no Claim key (owner from the row, the claim record, the wallet's list or the tape; unknown falls back to "You think"). Ended receipts keep Opened and Price at open when the record carries them. Every settle and record time is local first with UTC once in brackets. A settled position's chart drops the Pays and Lose zones, marks "Settled $X" at the publish time and runs over the position's own dates; older than the week of history it says so.
+
 A small plain key "Open Positions" stands at the head of the page, over the receipt, in every state (2026-12-03).
 
 Since the site pass (2026-12-03, brief `design-system/TASK-skeuo-site.md`): the claim is a key on a plate under the receipt, not an ink button on the paper; a failure line and "Try again" stay flat above it.
@@ -561,6 +571,8 @@ Rows: `Put in $10.00`, `Opened Oct 17, 11:04 am`, `Open tx`, `Price at open $81,
 
 ### 7.6 Positions (`/positions`)
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): a group "Settled, not yet paid" stands between Open and Ended; the tally and the bar count only open and settling positions; the stamp reads REFUNDED (was VOID); stubs say "Pays $X" and "+N LEAN".
+
 Since 2026-12-03: the summary line on a small glass in the desk, a receipt spike beside it (one slip per ended position, up to six); the empty and no-wallet actions are keys on plates.
 
 Row amounts: the stake whole-dollar when whole, the payout with cents, joined by the arrow character U+2192 (an arrow, never a dash; the ASCII `->` of revision 6 was raw on screen) `[M5]`.
@@ -568,15 +580,21 @@ Top `2 open · $20 in · up to $70.74 back` and `LEAN 124` (every LEAN figure in
 
 ### 7.7 Wallet sheet (tap the address)
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): under the faucet key: "Waiting for the check" until Turnstile answers, "The check failed. Try again." (Try again renders the check anew), and "Added 100 test USDC" on success with the balance read again; the tray stays open.
+
 Since 2026-12-03: a tray like the other sheets; "Get 100 test USDC" is a key, unlit until Turnstile hands over a token; the LEAN row links to Stake.
 `4xQ..9f` (copy) / `USDC $46.20` / `LEAN 124 · 100 staked` / `Dividends $0.42 · Take` / `Get 100 test USDC` (devnet) / `Disconnect`.
 
 ### 7.8 Stake (`/stake`)
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): with no LEAN a plate carries the key "Make a prediction" (to `/app`); with the field empty the keys read "Stake all N LEAN" and "Unstake all N LEAN"; a key is held while its transaction runs, then one result line ("Staked N LEAN", "Unstaked N LEAN", "Took $X").
+
 Since 2026-12-03: a graphite points card: a glass with LEAN in wallet, Staked and Dividends to take (lit), the amount field in a well with an "All" key, Stake the lit key, Unstake and Take plain keys, Connect on a plate.
 Line `Staked LEAN earns half of every fee the house collects, paid in USDC at each settlement, plus any pool equity above $105,000.` Rows `LEAN in wallet 24` / `Staked 100` / `Dividends to take $0.42`. One field with presets `All`, buttons `Stake 24 LEAN`, `Unstake 100 LEAN`, `Take $0.42`. Each is one wallet signature; the house pays the fee. Sub `LEAN cannot be transferred for now; it can be staked and unstaked.` Empty: `No LEAN yet. Lost positions mint it.`
 
 ### 7.9 How (`/how`, one plain list plus live numbers, on the desk)
+
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): plain words for the house's parts (the chance poster, the key that settles and pays out, the key that pays network fees, "Pool the caps are sized on"); the operator's numbers (SOL balances, transactions it still pays for today) sit under a last heading "For the curious".
 
 Since 2026-12-03: Pool, Reserved, Free, Reference equity and the read age on one glass at the top; the caps and the rest flat below.
 1. Every position is against the house, one pool run by this program, not against other people. There is no order book `[v3 minor 14]` `[v6 minor 12]`.
@@ -617,6 +635,8 @@ Rule (par): no number without a source and an age where the source has one; "opt
 
 ### 7.11 ui-craft gates (`/home/rizki/wiki/skills/ui-craft/SKILL.md` steps 2 to 5)
 
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): copy rules: one time rule (local time first, UTC once in brackets wherever a settle or record time is named) and one precision for chance (one decimal). Placeholders while loading are blank bars the width of their text, never digits; a figure being read again fades (`.stale`).
+
 Focus rings are whole on all four sides (2026-12-03): a scrolling box keeps the ring's room inside it (4 px, 20 px below) and focusable controls take `scroll-margin: 8px`; `shot.sh` focuses every control in every tray and page at three widths and checks its ring lies inside the nearest clipping ancestor. Under 480 px of bar the bar is two rows (wordmark, "test money" and the wallet key, then the page keys).
 
 Added 2026-12-03: the monitor, the top bar and latching keys join the drawn objects. The app's top bar is a strip of the body's graphite (top face, chamfer, a 4 px front face, its shade on the desk), 56 px, or 100 px in two rows: the wordmark debossed, "test money" engraved, Positions, Stake and How small plain latching keys with the current page's key down (`aria-current`), the wallet key plain, nothing lit; Stake leaves the bar under 380 px. The Bet screen's monitor and printer count as one setup under the one-object rule. Tokens `--hw-*` (glass drawing) and `--engrave`, `--engrave-quiet`.
@@ -633,6 +653,8 @@ Exception since 2026-12-02: the receipt printer and the landing's two gauges and
 - Verify: `bin/brave-shot` at 390 and 1280 (viewport-only for the chart), every state in 7.2 and 7.5, every image viewed; the recap says motion and touch are verified from code only unless Rizki records on his phone.
 
 ### 7.12 Landing (`/`, added 2026-12-02; briefs `design-system/TASK-landing-route.md`, `TASK-skeuo-landing.md`)
+
+Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): the hero key reads "Make this prediction"; with no open date the machine has no key; the bar's "Open the app" carries the hero's line like the key; every time is local first with UTC in brackets; under the payout book: "Worst case $X is covered by $P of stakes taken in and $R reserved."
 
 Since 2026-12-03 "What happens to $10" is the Bet screen's monitor, larger: two latching keys ("If BTC is $K or more", "If BTC is under $K") in the bezel over the glass, the chart, both endings, the outcome text and the Deribit source on the glass, the three captions engraved in the bezel under it on the time axis, the Pyth and curve source lines flat below. The landing's bar is the same graphite strip with "How it works" and "Open the app" as small plain keys; "How it works" leaves the bar under 420 px and stays in the footer.
 

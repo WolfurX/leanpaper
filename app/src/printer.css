@@ -120,6 +120,11 @@
 .lp-printer__glass { min-height: calc(3.5rem + 12px); }
 .lp-printer__read { display: flex; align-items: baseline; gap: 0 var(--space-3); white-space: nowrap; }
 .lp-printer__status { text-wrap: balance; }
+/* the small plain key that mends the state line, beside the key where there is room, else under it */
+.lp-printer .hw-front > .lp-printer__keys { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-top: 10px; }
+.lp-printer__keys > .lp-printer__key { flex: 1 1 12rem; }
+.lp-printer__keys > .lp-printer__use { flex: 0 0 auto; }
+.lp-printer__keys > .lp-printer__use .hw-cap { height: 100%; }
 /* on a phone the longest state line ("This date is full on this side right now. ...") takes three lines, so the glass
    keeps room for three at every state there; under 360 it also stacks the reading over its source, a line taller */
 @media (max-width: 419px) {

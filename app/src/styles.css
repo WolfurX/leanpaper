@@ -154,7 +154,18 @@ a { color: inherit; }
 button { font: inherit; font-variation-settings: inherit; }
 .muted, .sub { color: var(--lp-muted); }
 .sub { font-size: .75rem; line-height: 1.125rem; }
-.ph { opacity: .6; }
+/* A placeholder holds the place of a figure not read yet: a blank bar the width of its text, never a figure that reads
+   as one ("Oct 00", "$00,000"). The bar is the surface's own ink, faint. A figure being read again stays and fades. */
+.ph { --ph-bar: color-mix(in srgb, var(--lp-fg) 16%, var(--clear)); }
+.ph, .ph * { color: var(--clear) !important; }
+.ph:not(.lp-slip):not(:has(> *)), .ph:not(.lp-slip):has(> *) > *, .lp-slip.ph :is(.lp-stub__what, .lp-stub__sub) {
+  background-color: var(--ph-bar);
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+:is(p, h1, h2, div, dd).ph:not(:has(> *)) { width: fit-content; max-width: 100%; }
+.stale { opacity: .6; }
 .dim { opacity: .5; }
 .nw { white-space: nowrap; }
 .id { overflow-wrap: anywhere; }
@@ -307,6 +318,7 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
   box-decoration-break: clone;
 }
 .lp-sentence--pending .lp-mark, .lp-slip .lp-sentence--pending .lp-mark { background: none; }
+.lp-sentence--pending .lp-mark.ph, .lp-slip .lp-sentence--pending .lp-mark.ph { background-color: var(--ph-bar); }
 
 /* ---- LineItems: label left, value right ---- */
 .lp-items { display: grid; gap: var(--space-2); margin: 0; }
@@ -497,7 +509,14 @@ select {
   color: var(--lp-fg);
 }
 .presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* a line that names a problem and the small plain key that mends it, side by side where they fit */
+.use-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.use-row > p { flex: 1 1 12rem; margin: 0; }
 .ends { display: flex; justify-content: space-between; gap: var(--space-3); }
+/* BTC now on the strike slider's scale: a tick up to the channel and its words under it, kept on the tray */
+.now-mark { position: relative; height: 1.75rem; margin-top: -10px; color: var(--lp-muted); }
+.now-mark__at { position: absolute; top: 0; padding-top: 10px; transform: translateX(-50%); white-space: nowrap; }
+.now-mark__at::before { content: ""; position: absolute; top: 0; left: 50%; height: 8px; border-left: 1px solid currentColor; }
 
 /* ---- sheets: a tray of the body's graphite (hardware.css) that rises from the bottom edge on a phone and stands in
         the middle on a wide screen; its rim is the body's top face seen from above, the chamfer one lit pixel under
@@ -600,6 +619,7 @@ dialog.sheet::backdrop { background: var(--desk); opacity: .72; }
 .lp-chart__tag--strike, .lp-chart__tag--pays { color: var(--canary); text-shadow: 0 0 8px color-mix(in srgb, var(--canary) 40%, var(--clear)); }
 .lp-chart__axis { display: flex; justify-content: space-between; gap: var(--space-4); color: var(--hw-dim); }
 .lp-chart__axis > :last-child { text-align: right; }
+.lp-chart__axis > :first-child { flex-shrink: 0; }
 .lp-chart .lp-source { color: var(--hw-dim); }
 .lp-chart .lp-source + .lp-source { margin-top: calc(-1 * var(--space-1)); }
 

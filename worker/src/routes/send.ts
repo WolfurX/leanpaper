@@ -90,7 +90,7 @@ send.post("/api/send", async (c) => {
       const p = decodePosition(program, positionData!);
       const ex = await conn.getAccountInfo(p.expiry);
       const e = ex === null ? null : decodeExpiry(program, ex.data);
-      const info = e === null ? null : { expiryTs: e.ts, side: p.side, strike: e.base + p.strikeIdx * e.step };
+      const info = e === null ? null : { expiryTs: e.ts, side: p.side, strike: e.base + p.strikeIdx * e.step, openedTs: p.openedTs, spotOpen: p.spotOpen };
       for (const ev of events) await putClaim(c.env.LOG, claimRecord(ev, signature, t?.slot ?? 0, info));
     } catch (e) {
       console.error("claim record", signature, e);

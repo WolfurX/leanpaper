@@ -84,6 +84,8 @@ export type Row = {
   amount?: string;
   mint?: string;
   open_tx?: string | null;
+  /** The position's owner, when the Worker's row carries it. */
+  owner?: string;
 };
 export type ClaimRecord = {
   owner: string;
@@ -99,6 +101,9 @@ export type ClaimRecord = {
   mint: string;
   sig: string;
   slot: number;
+  /** When the position opened and the price it opened on, when the Worker's record carries them. */
+  opened_ts?: string;
+  spot_open?: string;
 };
 export type Token = { lean: string; staked: string; pending: string; usdc: string };
 export type PositionsResponse = { owner: string; open: Row[]; ended: ClaimRecord[]; token: Token };
