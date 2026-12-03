@@ -3,8 +3,9 @@
 // records that /api/send and the crank write from each Claimed event (SPEC 6.2). Owners travel in full; the app shortens
 // them on screen.
 //
-// Cost. The answer is kept 30 s in isolate memory and a burst takes turns on one read, so a read is at most two RPC calls
-// (getProgramAccounts on Position, getMultipleAccountsInfo on their expiries) every 30 s per isolate. The claim records
+// Cost. The answer is kept 10 s in isolate memory and a burst takes turns on one read, so a read is at most two RPC calls
+// (getProgramAccounts on Position, getMultipleAccountsInfo on their expiries) every 10 s per isolate, and only while
+// someone has a spike on screen (30 s until 2026-12-04, when the RPC plan's allowance grew tenfold). The claim records
 // are listed once a minute per isolate (one KV list page in practice, at most LIST_PAGES), ranked by the expiration
 // the list returns (each record is written with the same 30-day TTL, so expiration less 30 days is when it was written),
 // and only the newest 30 are read; a record never changes, so each is read once per isolate. The other way, Claimed
@@ -25,7 +26,7 @@ import type { App } from "./market.ts";
 export const tape = new Hono<App>();
 
 export const ROWS = 30;
-const TTL_MS = 30_000;
+const TTL_MS = 10_000;
 const LIST_TTL_MS = 60_000;
 const LIST_PAGES = 5;
 const CLAIM_TTL_S = 30 * 86_400;

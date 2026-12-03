@@ -185,22 +185,22 @@ test("GET /api/tape: open, settled and claimed positions in one list, integers a
   assert.deepEqual([count.lists, count.gets, calls.gpa, calls.gma], [1, 30, 1, 1]);
 });
 
-test("GET /api/tape answers from isolate memory for 30 s, then reads again; the claim list is kept a minute", async () => {
+test("GET /api/tape answers from isolate memory for 10 s, then reads again; the claim list is kept a minute", async () => {
   const calls = { gpa: 0, gma: 0 };
   const conn = await fakeConn(calls);
   io.connect = () => conn as never;
   const { kv, count } = claims();
   await tape.request("/api/tape", {}, env(kv));
-  mock.timers.tick(29_000);
+  mock.timers.tick(9_000);
   const again = await (await tape.request("/api/tape", {}, env(kv))).json();
-  assert.equal(again.age_s, 29);
+  assert.equal(again.age_s, 9);
   assert.deepEqual([count.lists, count.gets, calls.gpa, calls.gma], [1, 30, 1, 1]);
   mock.timers.tick(2_000);
   const fresh = await (await tape.request("/api/tape", {}, env(kv))).json();
-  assert.equal(fresh.read_at, NOW + 31);
+  assert.equal(fresh.read_at, NOW + 11);
   // a second read of the chain, the list still in memory and no record read twice
   assert.deepEqual([count.lists, count.gets, calls.gpa, calls.gma], [1, 30, 2, 2]);
-  mock.timers.tick(30_000);
+  mock.timers.tick(50_000);
   await tape.request("/api/tape", {}, env(kv));
   assert.deepEqual([count.lists, count.gets, calls.gpa, calls.gma], [2, 30, 3, 3]);
 });

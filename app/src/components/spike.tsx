@@ -14,7 +14,7 @@ import { Link } from "../main.tsx";
 import "../instruments.css";
 
 /** The tape, polled as often as the Worker reads it. */
-export const useTape = (): Polled<Tape> => usePoll("tape", getTape, 30_000);
+export const useTape = (): Polled<Tape> => usePoll("tape", getTape, 10_000);
 
 // Each slip sits a little askew on the rod, the same way every time.
 const LAY = [

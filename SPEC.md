@@ -377,7 +377,7 @@ The Worker's `/api/build` sets one `SetComputeUnitLimit` at 1.1x the simulated u
 
 `/api/position/:id` rows carry `owner`; claim records written while the Position is in hand (the crank's claim pass, a claim through `/api/send`) carry `opened_ts` and `spot_open`, backfilled ones do not. `/api/house` low and refill lines name the keys by what they do (2026-12-03).
 
-Added 2026-12-03 (brief `design-system/TASK-features.md`): `GET /api/tape`, read-only: the newest positions across all wallets, at most 30 rows `{position, owner, side, strike, expiry_ts, stake, net, mint, state, ended, at}` (integers as decimal strings), open ones from `getProgramAccounts` on Position plus their expiries, ended ones from the KV `claim:` records (the `Claimed` event lacks side, strike and date, and the account is closed); one answer per isolate per 30 s. `/api/market` also returns, per expiry, `liab` (the 65 interval payouts of 2.1) and `premiums`. Every `/api/*` request first passes an in-memory per-client limit of 120 a minute per isolate (`lib/guard.ts`, 429 otherwise); `[limits] cpu_ms = 5000`.
+Added 2026-12-03 (brief `design-system/TASK-features.md`): `GET /api/tape`, read-only: the newest positions across all wallets, at most 30 rows `{position, owner, side, strike, expiry_ts, stake, net, mint, state, ended, at}` (integers as decimal strings), open ones from `getProgramAccounts` on Position plus their expiries, ended ones from the KV `claim:` records (the `Claimed` event lacks side, strike and date, and the account is closed); one answer per isolate per 10 s (30 s until 2026-12-04). `/api/market` also returns, per expiry, `liab` (the 65 interval payouts of 2.1) and `premiums`. Every `/api/*` request first passes an in-memory per-client limit of 120 a minute per isolate (`lib/guard.ts`, 429 otherwise); `[limits] cpu_ms = 5000`.
 
 | Route | Does | Keys |
 |---|---|---|
@@ -406,7 +406,7 @@ Since 2026-12-03 (found on production the same day): no request awaits a promise
 
 After the M7 review (2026-12-03, `deployments/review-m7.md`): `/api/send` charges the wallet, IP and global counters before the transaction goes out, one admission at a time per isolate (`reserveSend`); a counter write that fails refuses the send with nothing sent, which is the fail-closed rule this section states; nothing after the send can change its answer. The claim pass keeps the crank key above the settlement reserve plus `RELAY_HEADROOM` (9,795,760 lamports), since the print relay on the same key is what settlement now depends on. Across isolates the counters remain last-write-wins until the Durable Object counter named below.
 
-Isolate-memory caches added 2026-12-03: `/api/house` 60 s; `/api/positions/:owner` 15 s per owner; `/api/tape` 30 s, its `claim:` key list 60 s (at most 5 pages), claim records memoized per isolate. No route lists KV per request.
+Isolate-memory caches added 2026-12-03: `/api/house` 60 s; `/api/positions/:owner` 15 s per owner; `/api/tape` 10 s (30 s until 2026-12-04), its `claim:` key list 60 s (at most 5 pages), claim records memoized per isolate. No route lists KV per request.
 
 Cloudflare KV limits that bind here `[CF]`: `expirationTtl` minimum 60 s; one write per second per key (a faster second write returns 429); Workers Paid includes 1,000,000 writes a month, then $5 per million. Revision 1's "writes unmetered on Paid" was false. So the sub-minute caches never touch KV `[checker 10]`:
 
