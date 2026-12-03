@@ -386,7 +386,8 @@ W=max(L); within=(0 <= X+P-W <= -(-c*P//10**6)) if X>0 else W<=P
 cover="Worst case %s is covered by %s of stakes taken in%s." % (usd(W), usd(P), " and %s reserved" % usd(X) if X>0 else "")
 print(json.dumps({"worst":"Worst case "+usd(W),"stakes":"Stakes taken in "+usd(P),"res":usd(X)+" reserved" if X>0 else None,"reads":[said(*x) for x in bands],"within":within,"cover":cover}))'
 BREAD='(async()=>{const w=t=>new Promise(r=>setTimeout(r,t));const tx=[...document.querySelectorAll(".book svg text")].map(e=>e.textContent);const reads=[];for(const h of document.querySelectorAll(".book .bk-hit")){h.dispatchEvent(new MouseEvent("click",{bubbles:true}));await w(60);reads.push(document.querySelector(".book__read").textContent)}return JSON.stringify({texts:tx,reads,cover:(document.querySelector(".book__cover")||{}).textContent||null})})()'
-for pair in "/?$D=live live 2140243200" "/how?$D=live live 2139897600" "/how?$WORST worst 2139897600"; do
+# Since 2026-12-03 the landing and How show the book of the date with the most stakes: 2140243200 in live.json.
+for pair in "/?$D=live live 2140243200" "/how?$D=live live 2140243200" "/how?$WORST worst 2139897600"; do
   set -- $pair
   page=$1 fx=$2 ts=$3
   want_json=$(python3 -I -c "$BEXP" "app/fixtures/$fx.json" "$ts")
