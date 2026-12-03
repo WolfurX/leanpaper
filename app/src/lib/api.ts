@@ -105,7 +105,8 @@ export type ClaimRecord = {
   opened_ts?: string;
   spot_open?: string;
 };
-export type Token = { lean: string; staked: string; pending: string; usdc: string };
+/** `faucet_next_ts`: when the faucet gives to this owner again (0 or absent: now). */
+export type Token = { lean: string; staked: string; pending: string; usdc: string; faucet_next_ts?: string };
 export type PositionsResponse = { owner: string; open: Row[]; ended: ClaimRecord[]; token: Token };
 export type PositionResponse = { position: Row } | { ended: ClaimRecord; print: Print | null };
 export type Balance = { key: string; lamports: string; low: string | null; below_settlement_reserve?: boolean; refill: string };

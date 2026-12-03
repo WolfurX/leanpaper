@@ -580,6 +580,8 @@ Top `2 open · $20 in · up to $70.74 back` and `LEAN 124` (every LEAN figure in
 
 ### 7.7 Wallet sheet (tap the address)
 
+The faucet gives once per `faucet_cooldown_s` per wallet (6.5). `/api/positions/:owner` carries `token.faucet_next_ts` (`User.faucet_at` plus the cooldown, 0 for a wallet that never took any); while that is ahead the faucet key is unlit, no check is rendered and the line reads "Each wallet gets 100 test USDC a day. The next is ready at 9:54 am, Fri, Dec 4."; a `FaucetCooldown` refusal says "This wallet took its 100 test USDC in the last 24 hours. Nothing was sent." (2026-12-03, from Rizki's screenshot: the tray had said only "Couldn't get test USDC").
+
 Since 2026-12-03 (UX audit, brief `design-system/TASK-ux-audit-fixes.md`): under the faucet key: "Waiting for the check" until Turnstile answers, "The check failed. Try again." (Try again renders the check anew), and "Added 100 test USDC" on success with the balance read again; the tray stays open.
 
 Since 2026-12-03: a tray like the other sheets; "Get 100 test USDC" is a key, unlit until Turnstile hands over a token; the LEAN row links to Stake.

@@ -119,7 +119,8 @@ positions.get("/api/positions/:owner", async (c) => {
 
   // seq below User.next_seq with neither an account nor a record: a claim made outside the Worker.
   const have = new Set([...mine.map((m) => String(m.account.seq)), ...ended.map((r) => r.seq)]);
-  const nextSeq = userInfo === null ? 0n : decodeUser(program, userInfo.data).nextSeq;
+  const user = userInfo === null ? null : decodeUser(program, userInfo.data);
+  const nextSeq = user === null ? 0n : user.nextSeq;
   let tried = 0;
   for (let seq = 0n; seq < nextSeq && tried < BACKFILL_MAX; seq++) {
     if (have.has(String(seq))) continue;
@@ -136,6 +137,8 @@ positions.get("/api/positions/:owner", async (c) => {
     ended,
     token: {
       lean: leanBalance,
+      // When faucet() accepts this owner again: User.faucet_at plus the cooldown, 0 for an owner who never took any.
+      faucet_next_ts: user === null || user.faucetAt === 0n ? 0n : user.faucetAt + core.config.params.faucetCooldownS,
       staked: stake?.amount ?? 0n,
       pending: stake === null ? 0n : sync(stake.amount, core.pool.accRewardPerToken, stake.accSnapshot, stake.pending)[0],
       usdc: usdcInfo === null ? 0n : usdcInfo.data.readBigUInt64LE(64),

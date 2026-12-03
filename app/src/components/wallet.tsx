@@ -6,7 +6,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { VersionedMessage, VersionedTransaction } from "@solana/web3.js";
 import { build, fixtureNow, positions, send, usePoll } from "../lib/api.ts";
 import type { BuildBody, PositionsResponse } from "../lib/api.ts";
-import { lean, trunc, usd, usdWhole } from "../lib/format.ts";
+import { dateShort, lean, timeLocal, trunc, usd, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
 import { Key } from "./hardware.tsx";
@@ -176,10 +176,14 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   // What the faucet key's line says: the check is pending or failed, or test USDC was added.
   const [check, setCheck] = useState<"waiting" | "failed">("waiting");
   const [added, setAdded] = useState(false);
+  // The faucet gives once per day per wallet (SPEC 6.5): while it cools the key is unlit and the line says when.
+  const [cooled, setCooled] = useState(false);
+  const nextTs = Number(data?.token.faucet_next_ts ?? 0);
+  const cooling = nextTs > Date.now() / 1000;
 
   // One Turnstile token per faucet send: a used or failed token is replaced by rendering the widget again.
   useEffect(() => {
-    if (!open || box.current === null || window.turnstile === undefined) return;
+    if (!open || cooling || box.current === null || window.turnstile === undefined) return;
     setCheck("waiting");
     const id = window.turnstile.render(box.current, {
       sitekey: SITEKEY,
@@ -192,7 +196,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       window.turnstile?.remove(id);
       setToken(null);
     };
-  }, [open, round]);
+  }, [open, round, cooling]);
   useEffect(() => {
     if (!open) setAdded(false);
   }, [open]);
@@ -215,6 +219,8 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     else {
       setWrongNet(r.error === "WrongNetwork");
       setUnsure(r.error === "Unconfirmed");
+      setCooled(r.error === "FaucetCooldown");
+      if (r.error === "FaucetCooldown") refresh();
       setFailed(kind);
     }
   };
@@ -245,10 +251,12 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         </button>
       </div>
       <div ref={box} className="turnstile" />
-      <Key label="Get 100 test USDC" lit={sending === "faucet" || (!busy && token !== null)} held={sending === "faucet"} onClick={() => run("faucet")} />
+      <Key label="Get 100 test USDC" lit={sending === "faucet" || (!busy && !cooling && token !== null)} held={sending === "faucet"} onClick={() => run("faucet")} />
       <p className="sub" role="status">
         {added
           ? "Added 100 test USDC"
+          : cooling
+            ? `Each wallet gets 100 test USDC a day. The next is ready at ${timeLocal(nextTs)}, ${dateShort(nextTs)}.`
           : busy || failed !== null
             ? ""
             : token !== null
@@ -265,18 +273,22 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
                   )
                 : "Waiting for the check"}
       </p>
-      {failed !== null && (
+      {failed !== null && !(cooled && cooling) && (
         <p>
-          {unsure
+          {cooled
+            ? "This wallet took its 100 test USDC in the last 24 hours. Nothing was sent."
+            : unsure
             ? "Couldn't confirm it. Check your balance before trying again."
             : wrongNet
             ? "Your wallet is on another Solana network. Switch it to Devnet. Nothing was sent."
             : failed === "take"
               ? "Couldn't take the dividends. Nothing was sent."
               : "Couldn't get test USDC. Nothing was sent."}{" "}
-          <button type="button" className="link" onClick={() => (failed === "take" ? run("take") : setFailed(null))}>
-            Try again
-          </button>
+          {!cooled && (
+            <button type="button" className="link" onClick={() => (failed === "take" ? run("take") : setFailed(null))}>
+              Try again
+            </button>
+          )}
         </p>
       )}
       <button
