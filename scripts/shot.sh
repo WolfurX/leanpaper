@@ -562,7 +562,8 @@ r=$(ev "/app?$D=stale" 390x844 '(async()=>{await new Promise(r=>setTimeout(r,150
 gate "stale /app: the answer came back old, the line says paused" "$r" "Chance paused..." "$(case "$r" in "Chance paused"*) echo 1 ;; *) echo 0 ;; esac)"
 # The wallet list with no wallet: install pages on a desktop; on a phone (a coarse pointer, emulated) the browse links of
 # Phantom and Solflare to this page (url and ref encoded) and Backpack's install page; the Devnet line under them.
-WL='(async(phone)=>{const w=t=>new Promise(r=>setTimeout(r,t));if(phone){const mm=window.matchMedia.bind(window);window.matchMedia=q=>q.includes("pointer: coarse")?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:mm(q)}await w(600);document.querySelector(".lp-printer__key").click();await w(700);const d=document.querySelector("dialog[open]");return JSON.stringify({a:[...d.querySelectorAll("a[href]")].map(e=>e.textContent.trim()+"="+e.getAttribute("href")),line:d.querySelector(".sub").textContent,here:location.href,origin:location.origin})})'
+# Since 2026-12-03 the guest key comes first: its button and its line, then the links and the Devnet line.
+WL='(async(phone)=>{const w=t=>new Promise(r=>setTimeout(r,t));if(phone){const mm=window.matchMedia.bind(window);window.matchMedia=q=>q.includes("pointer: coarse")?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:mm(q)}await w(600);document.querySelector(".lp-printer__key").click();await w(700);const d=document.querySelector("dialog[open]");return JSON.stringify({a:[...d.querySelectorAll("a[href]")].map(e=>e.textContent.trim()+"="+e.getAttribute("href")),first:d.querySelector(".sheet-body").firstElementChild.textContent,lines:[...d.querySelectorAll(".sub")].map(e=>e.textContent),here:location.href,origin:location.origin})})'
 for phone in false true; do
   got=$(timeout 60 "$B/brave-eval" "$U/app?$D=nowallet" 390x844 "$WL($phone)" 300 2>/dev/null)
   r=$(python3 -I -c 'import json,sys
@@ -570,9 +571,9 @@ from urllib.parse import quote
 g=json.loads(json.loads(sys.argv[1])); phone=sys.argv[2]=="true"
 e=lambda s: quote(s, safe="-_.!~*\x27()")
 want=["Open in Phantom=https://phantom.com/ul/browse/%s?ref=%s" % (e(g["here"]), e(g["origin"])), "Open in Solflare=https://solflare.com/ul/v1/browse/%s?ref=%s" % (e(g["here"]), e(g["origin"])), "Install Backpack=https://backpack.app/download"] if phone else ["Install Phantom=https://phantom.com/download", "Install Solflare=https://solflare.com/download", "Install Backpack=https://backpack.app/download"]
-ok=g["a"]==want and g["line"]=="lean paper runs on Solana Devnet with test money. Set your wallet to Devnet."
+ok=g["a"]==want and g["first"]=="Use a guest key" and g["lines"]==["A key made and kept in this browser. No wallet needed.", "lean paper runs on Solana Devnet with test money. Set your wallet to Devnet."]
 print(("ok" if ok else "MISMATCH")+" "+" ".join(a.split("=")[0].replace(" ","_") for a in g["a"]))' "$got" "$phone" 2>/dev/null || echo "MISMATCH unreadable")
-  gate "wallet list with no wallet, phone $phone (links, Devnet line)" "$r" "ok" "$(case "$r" in ok*) echo 1 ;; *) echo 0 ;; esac)"
+  gate "wallet list with no wallet, phone $phone (guest key, links, Devnet line)" "$r" "ok" "$(case "$r" in ok*) echo 1 ;; *) echo 0 ;; esac)"
 done
 # Receipts: someone else's position says whose it is and offers no claim; the owner's own keeps "You think" and the
 # claim. No Fee row on a lost or refunded receipt, and one on the rest. Every settle or record time on a receipt is local

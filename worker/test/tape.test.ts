@@ -239,3 +239,17 @@ test("a claim record written with the Position in hand keeps when it opened and 
   assert.equal("opened_ts" in bare, false);
   assert.equal("spot_open" in bare, false);
 });
+
+// 2026-12-03: a burst shared one read through a promise kept in isolate memory, and the Workers runtime never settles
+// a promise whose request has ended. The first request here is the one that ended: its read never answers.
+test("GET /api/tape: a read whose request ended does not hold the requests after it", { timeout: 8_000 }, async () => {
+  io.connect = () => ({ getProgramAccounts: () => new Promise<never>(() => {}) }) as never;
+  void tape.request("/api/tape", {}, env(claims().kv));
+  await new Promise((r) => setImmediate(r));
+  mock.timers.tick(60_000);
+  const conn = await fakeConn({ gpa: 0, gma: 0 });
+  io.connect = () => conn as never;
+  const res = await tape.request("/api/tape", {}, env(claims().kv));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).rows.length, 30);
+});

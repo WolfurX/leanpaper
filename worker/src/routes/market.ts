@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Connection, PublicKey } from "@solana/web3.js";
 import { groups, history1W, smilePoints, snapshot } from "../lib/deribit.ts";
+import { inTurn } from "../lib/turn.ts";
 import type { Snapshot } from "../lib/deribit.ts";
 import { addTicket, admit, caps, exposure } from "../lib/caps.ts";
 import type { Caps } from "../lib/caps.ts";
@@ -138,16 +139,16 @@ export function fitExpiry(expiry: Expiry, config: Config, mkt: Market, spot: Spo
 
 // ---- the lazy post ----
 export type PostOutcome = { posted: string } | { skipped: string };
-const inflight = new Map<string, Promise<PostOutcome>>();
+// A fit, a post and its confirmation take a few seconds. An attempt still marked after this long went with its request
+// (lib/turn.ts); a live one that slow gets a second attempt beside it, which the re-read at processed below skips.
+const POST_MS = 8_000;
 
-/** Fit and post when the curve is older than 45 s. Two callers in one isolate share one attempt. */
+/**
+ * Fit and post when the curve is older than 45 s. Two callers in one isolate take turns: the second finds the curve
+ * the first posted and skips.
+ */
 export function lazyPost(env: Env, conn: Connection, expiryKey: PublicKey): Promise<PostOutcome> {
-  const k = expiryKey.toBase58();
-  const running = inflight.get(k);
-  if (running !== undefined) return running;
-  const p = lazyPostOnce(env, conn, expiryKey).finally(() => inflight.delete(k));
-  inflight.set(k, p);
-  return p;
+  return inTurn(`post:${expiryKey.toBase58()}`, POST_MS, () => lazyPostOnce(env, conn, expiryKey));
 }
 
 async function lazyPostOnce(env: Env, conn: Connection, expiryKey: PublicKey): Promise<PostOutcome> {

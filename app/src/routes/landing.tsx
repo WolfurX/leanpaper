@@ -365,6 +365,10 @@ export function Landing() {
               <p>No. It is test USDC on Solana devnet for now, free from the faucet in the wallet menu.</p>
             </details>
             <details>
+              <summary className="sentence-sm">Do I need a wallet?</summary>
+              <p>No. Use a guest key, made and kept in this browser. Phantom, Solflare and Backpack work too, set to Devnet.</p>
+            </details>
+            <details>
               <summary className="sentence-sm">Who is on the other side?</summary>
               <p>One house pool run by the program. Anyone can add to it.</p>
             </details>

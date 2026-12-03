@@ -3,7 +3,7 @@
 // records that /api/send and the crank write from each Claimed event (SPEC 6.2). Owners travel in full; the app shortens
 // them on screen.
 //
-// Cost. The answer is kept 30 s in isolate memory and a burst shares one read, so a read is at most two RPC calls
+// Cost. The answer is kept 30 s in isolate memory and a burst takes turns on one read, so a read is at most two RPC calls
 // (getProgramAccounts on Position, getMultipleAccountsInfo on their expiries) every 30 s per isolate. The claim records
 // are listed once a minute per isolate (one KV list page in practice, at most LIST_PAGES), ranked by the expiration
 // the list returns (each record is written with the same 30-day TTL, so expiration less 30 days is when it was written),
@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import type { Connection } from "@solana/web3.js";
 import { PublicKey } from "@solana/web3.js";
 import { feeWinI } from "../lib/fees.ts";
+import { inTurn } from "../lib/turn.ts";
 import { reply } from "../lib/log.ts";
 import type { ClaimRecord } from "../lib/log.ts";
 import { STATUS_OPEN, STATUS_VOIDED, decodeExpiry, decodePosition, listAccounts, programFor, rpc } from "../lib/program.ts";
@@ -106,7 +107,8 @@ export function claimKeys(keys: { name: string; expiration?: number }[]): { name
 let listMemo: { at: number; keys: { name: string; at: number }[] } | null = null;
 const records = new Map<string, ClaimRecord | null>();
 let memo: { at: number; tape: Tape } | null = null;
-let running: Promise<Tape> | null = null;
+// Two RPC calls and a few KV reads; a read still marked after this long went with its request (lib/turn.ts).
+const READ_MS = 15_000;
 
 /** Test hooks: the connection the route reads through, and a clean isolate. */
 export const io = { connect: (env: Env): Connection => rpc(env) };
@@ -114,7 +116,6 @@ export function resetTape(): void {
   listMemo = null;
   records.clear();
   memo = null;
-  running = null;
 }
 
 async function listed(kv: KVNamespace, nowMs: number): Promise<{ name: string; at: number }[]> {
@@ -178,17 +179,12 @@ export async function readTape(conn: Connection, kv: KVNamespace, nowMs = Date.n
 }
 
 tape.get("/api/tape", async (c) => {
-  const now = Date.now();
-  if (memo === null || now - memo.at >= TTL_MS) {
-    running ??= readTape(io.connect(c.env), c.env.LOG, now)
-      .then((t) => {
-        memo = { at: Date.now(), tape: t };
-        return t;
-      })
-      .finally(() => {
-        running = null;
-      });
-    await running;
+  const stale = () => memo === null || Date.now() - memo.at >= TTL_MS;
+  // A burst takes turns: the first reads, the rest find its answer.
+  if (stale()) {
+    await inTurn("tape", READ_MS, async () => {
+      if (stale()) memo = { at: Date.now(), tape: await readTape(io.connect(c.env), c.env.LOG, Date.now()) };
+    });
   }
   const t = memo!.tape;
   return reply({ ...t, age_s: Math.max(0, Math.floor(Date.now() / 1000) - t.read_at) });

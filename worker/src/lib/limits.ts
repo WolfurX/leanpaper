@@ -1,5 +1,6 @@
 // Send budgets and crank counters (SPEC 6.2, 6.3). Pure except the KV calls; every TTL here is at least 60 s.
 import type { Env } from "./program.ts";
+import { inTurn } from "./turn.ts";
 
 const TTL_S = 172_800;
 const LOCK_TTL_S = 60;
@@ -67,7 +68,6 @@ export async function recordSend(kv: KVNamespace, keys: SendKeys, amount: bigint
 // it reads. Across isolates the counters are still last-write-wins: the strict bound is a Durable Object (SPEC 6.2).
 const OWN_MS = 90_000;
 const own = new WeakMap<object, Map<string, { c: Counter; at: number }>>();
-let turn: Promise<unknown> = Promise.resolve();
 
 function ownOf(kv: KVNamespace): Map<string, { c: Counter; at: number }> {
   let m = own.get(kv);
@@ -96,15 +96,15 @@ async function write(kv: KVNamespace, keys: SendKeys, c: { wallet: Counter; ip: 
   await Promise.all([put(keys.wallet, c.wallet), put(keys.ip, c.ip), put(keys.global, c.global)]);
 }
 
-const inTurn = <T>(f: () => Promise<T>): Promise<T> => {
-  const p = turn.then(f, f);
-  turn = p.catch(() => {});
-  return p;
-};
+// An admission is a few KV reads and writes. One still marked after this long was dropped with its request (lib/turn.ts)
+// and the next send takes the turn; a live one that slow would let two sends be admitted against one reading, the same
+// last-write-wins the counters already have across isolates.
+const ADMIT_MS = 3_000;
+const admitTurn = <T>(f: () => Promise<T>): Promise<T> => inTurn("send", ADMIT_MS, f);
 
 /** Admit and charge in one step: "ok" once the three counters hold this send, a Budget refusal, or "FailClosed". */
 export function reserveSend(kv: KVNamespace, keys: SendKeys, amount: bigint, env: Env, now = Date.now()): Promise<"ok" | Refusal | "FailClosed"> {
-  return inTurn(async () => {
+  return admitTurn(async () => {
     try {
       const c = await current(kv, keys, now);
       const admitted = admitSend(c, amount, env);
@@ -119,7 +119,7 @@ export function reserveSend(kv: KVNamespace, keys: SendKeys, amount: bigint, env
 
 /** Give a reservation back when the transaction never went out. Best effort: a failure leaves the send charged. */
 export function releaseSend(kv: KVNamespace, keys: SendKeys, amount: bigint, now = Date.now()): Promise<void> {
-  return inTurn(async () => {
+  return admitTurn(async () => {
     try {
       await write(kv, keys, await current(kv, keys, now), -1, -Number(amount), now);
     } catch {

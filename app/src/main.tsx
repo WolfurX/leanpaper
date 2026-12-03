@@ -1,10 +1,11 @@
-// Entry and shell (SPEC 7.1): the fixture settles first, then the wallet provider (Standard Wallets only, no
-// ConnectionProvider: the app never talks to an RPC), the wallet data and a router of six routes.
+// Entry and shell (SPEC 7.1): the fixture settles first, then the wallet provider (Standard Wallets and the guest key
+// of lib/guest.ts, no ConnectionProvider: the app never talks to an RPC), the wallet data and a router of six routes.
 import { useEffect, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { WalletProvider } from "@solana/wallet-adapter-react";
 import { fixture } from "./lib/api.ts";
+import { GuestAdapter } from "./lib/guest.ts";
 import { num } from "./lib/format.ts";
 import { Key } from "./components/hardware.tsx";
 import { onTrayEntry } from "./components/sheets.tsx";
@@ -136,9 +137,11 @@ function Shell() {
   );
 }
 
+const WALLETS = [new GuestAdapter()];
+
 await fixture;
 createRoot(document.getElementById("root")!).render(
-  <WalletProvider wallets={[]} autoConnect>
+  <WalletProvider wallets={WALLETS} autoConnect>
     <WalletData>
       <Shell />
     </WalletData>

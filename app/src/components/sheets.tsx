@@ -5,6 +5,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import type { Quote, Side } from "../lib/api.ts";
+import { GUEST, guestIsNew } from "../lib/guest.ts";
 import { age, atBoth, atBothSec, count, dateShort, hourUtc, leafOf, lean, monthDay, pct, price, signedPct, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
@@ -586,6 +587,7 @@ export function InfoSheet(p: {
 }
 
 // ---- wallet list ----
+// The guest key (lib/guest.ts) is always offered: first when the browser has no wallet, after the wallets it has.
 // With no wallet in the browser the list names three. On a desktop each links to its install page; on a phone (a coarse
 // pointer and no hover, never the user agent) Phantom and Solflare open this page inside their own browser by their
 // documented browse links (docs.phantom.com and docs.solflare.com, "other methods: browse", url and ref encoded);
@@ -599,14 +601,35 @@ const WALLETS: { name: string; install: string; browse: (() => string) | null }[
 ];
 const onPhone = () => matchMedia("(pointer: coarse) and (hover: none)").matches;
 
-export function WalletListSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** `onFirstGuest`: this browser's guest key is being made, so it holds nothing yet; the parent closes the list. */
+export function WalletListSheet({ open, onClose, onFirstGuest }: { open: boolean; onClose: () => void; onFirstGuest: () => void }) {
   const { wallets, select } = useWallet();
-  const found = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
+  const found = wallets.filter(
+    (w) => w.adapter.name !== GUEST && (w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable),
+  );
   const phone = open && onPhone();
+  const guest = (
+    <>
+      <button
+        type="button"
+        className={btn("quiet", true)}
+        onClick={() => {
+          const made = guestIsNew();
+          select(GUEST);
+          if (made) onFirstGuest();
+          else onClose();
+        }}
+      >
+        Use a guest key
+      </button>
+      <p className="sub">A key made and kept in this browser. No wallet needed.</p>
+    </>
+  );
   return (
     <Sheet open={open} onClose={onClose} title="Connect a wallet">
       {found.length === 0 ? (
         <>
+          {guest}
           {WALLETS.map((w) => (
             <a
               key={w.name}
@@ -621,19 +644,22 @@ export function WalletListSheet({ open, onClose }: { open: boolean; onClose: () 
           <p className="sub">lean paper runs on Solana Devnet with test money. Set your wallet to Devnet.</p>
         </>
       ) : (
-        found.map((w) => (
-          <button
-            key={w.adapter.name}
-            type="button"
-            className={btn("quiet", true)}
-            onClick={() => {
-              select(w.adapter.name);
-              onClose();
-            }}
-          >
-            Connect {w.adapter.name}
-          </button>
-        ))
+        <>
+          {found.map((w) => (
+            <button
+              key={w.adapter.name}
+              type="button"
+              className={btn("quiet", true)}
+              onClick={() => {
+                select(w.adapter.name);
+                onClose();
+              }}
+            >
+              Connect {w.adapter.name}
+            </button>
+          ))}
+          {guest}
+        </>
       )}
     </Sheet>
   );

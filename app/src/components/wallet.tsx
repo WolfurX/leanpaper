@@ -6,6 +6,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { VersionedMessage, VersionedTransaction } from "@solana/web3.js";
 import { build, fixtureNow, positions, send, usePoll } from "../lib/api.ts";
 import type { BuildBody, PositionsResponse } from "../lib/api.ts";
+import { GUEST } from "../lib/guest.ts";
 import { dateShort, lean, num, timeLocal, trunc, usd, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
@@ -108,6 +109,12 @@ export function WalletData({ children }: { children: ReactNode }) {
   const polled = usePoll(owner === null ? null : `${owner}:${n}`, () => positions(owner!), 15_000);
   const [list, setList] = useState(false);
   const [sheet, setSheet] = useState(false);
+  // A new guest key holds nothing, so its wallet tray (the faucet) opens in the place of the list: the list stays up
+  // until the owner is here and both change in one render, or the list's history entry would go and take the tray
+  // with it.
+  useEffect(() => {
+    if (owner !== null) setList(false);
+  }, [owner]);
   const value: Ctx = {
     owner,
     data: owner !== null && polled.data?.owner === owner ? polled.data : null,
@@ -118,7 +125,7 @@ export function WalletData({ children }: { children: ReactNode }) {
   return (
     <WalletCtx.Provider value={value}>
       {children}
-      <WalletListSheet open={list && owner === null} onClose={() => setList(false)} />
+      <WalletListSheet open={list && owner === null} onClose={() => setList(false)} onFirstGuest={() => setSheet(true)} />
       <WalletSheet open={sheet && owner !== null} onClose={() => setSheet(false)} />
     </WalletCtx.Provider>
   );
@@ -162,7 +169,7 @@ export function HeaderWallet() {
 
 function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { owner, data, refresh } = useWalletData();
-  const { disconnect } = useWallet();
+  const { disconnect, wallet } = useWallet();
   const act = useAct();
   const box = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
@@ -236,6 +243,7 @@ function WalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
+      {wallet?.adapter.name === GUEST && <p className="sub">Guest key, kept in this browser.</p>}
       <div className="row">
         <span>USDC</span>
         <span>{data === null ? <span className="ph">$00.00</span> : usd(data.token.usdc)}</span>

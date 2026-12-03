@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { admitSend, charge, day, ipHash, lock, recordSend, sendKeys, unlock } from "../src/lib/limits.ts";
+import { admitSend, charge, day, ipHash, lock, recordSend, reserveSend, sendKeys, unlock } from "../src/lib/limits.ts";
 import type { Env } from "../src/lib/program.ts";
 import { memoryKv } from "./kv.ts";
 
@@ -96,4 +96,23 @@ test("the crank lock refuses a second holder until it is released", async () => 
   await unlock(kv);
   assert.equal(await lock(kv), true);
   assert.ok(puts.every((p) => p.expirationTtl! >= 60));
+});
+
+// 2026-12-03: the admissions queued on a promise chain kept in isolate memory. The Workers runtime never settles a
+// promise whose request has ended, so one send dropped mid-admission held every later send of the isolate. The first
+// call here is that send: its counter read never answers.
+test("a send whose request ended mid-admission does not hold the sends after it", { timeout: 8_000 }, async () => {
+  const gone = { get: () => new Promise<never>(() => {}), put: async () => {} } as unknown as KVNamespace;
+  void reserveSend(gone, sendKeys("a", "h", "2026-12-03"), OPEN, env);
+  const { kv, store } = memoryKv();
+  assert.equal(await reserveSend(kv, sendKeys("b", "h", "2026-12-03"), OPEN, env), "ok");
+  assert.deepEqual(JSON.parse(store.get("rl:w:b:2026-12-03")!), { n: 1, lamports: 1_513_680 });
+});
+
+test("two sends that arrive together are admitted one after the other, the second against the first's charge", async () => {
+  const { kv } = memoryKv({ "rl:w:c:2026-12-03": JSON.stringify({ n: 19, lamports: 0 }) });
+  const keys = sendKeys("c", "h", "2026-12-03");
+  const [first, second] = await Promise.all([reserveSend(kv, keys, OPEN, env), reserveSend(kv, keys, OPEN, env)]);
+  assert.equal(first, "ok");
+  assert.notEqual(second, "ok");
 });
