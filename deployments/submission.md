@@ -16,8 +16,8 @@ Say where BTC will be on a date, sign one sentence, get a printed receipt. A pre
 
 - GitHub: https://github.com/WolfurX/leanpaper
 - Demo: https://leanpaper.pages.dev
-- Pitch video: https://leanpaper-video.leanpaper.workers.dev/pitch
-- Technical video: https://leanpaper-video.leanpaper.workers.dev/technical
+- Pitch video: https://youtu.be/56cEWHUbyIc (until 2026-12-04: https://leanpaper-video.leanpaper.workers.dev/pitch)
+- Technical video: https://youtu.be/_KaWJVzvSrs (until 2026-12-04: https://leanpaper-video.leanpaper.workers.dev/technical)
 
 ## Full description (4606 characters)
 
