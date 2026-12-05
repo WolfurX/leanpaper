@@ -19,7 +19,7 @@ Say where BTC will be on a date, sign one sentence, get a printed receipt. A pre
 - Pitch video: https://youtu.be/56cEWHUbyIc (until 2026-12-04: https://leanpaper-video.leanpaper.workers.dev/pitch)
 - Technical video: https://youtu.be/_KaWJVzvSrs (until 2026-12-04: https://leanpaper-video.leanpaper.workers.dev/technical)
 
-## Full description (4606 characters)
+## Full description (about 4,800 characters, receipt line added 2026-12-05)
 
 ## What it is
 
@@ -56,6 +56,8 @@ The baseline before 2026-12-01 13:30 UTC was the Anchor program, the pricing mat
 ## Try it
 
 No wallet needed: open the demo, press Connect a wallet, then Use a guest key, take test USDC from the wallet menu, and sign the sentence. Phantom, Solflare and Backpack work too, set to devnet. Program `FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn` on devnet. `SPEC.md` in the repo is the full specification and `deployments/devnet.md` logs every deploy and on-chain action.
+
+A settled receipt from the first date with positions on both sides (Dec 5, BTC printed $44,761.91, the Below $53,000 side paid $52.01 on $20): https://leanpaper.pages.dev/p/HeJoyEmXQ9N3Jn6ezBER7VWbVmojSBweKurhMKHnDngQ
 
 ## Path to mainnet
 
