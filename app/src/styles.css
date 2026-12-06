@@ -465,6 +465,30 @@ a.lp-stub:active .lp-stub__amount { background: var(--canary); }
 .toc ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 .doc section + section { border-top: 1px solid var(--lp-line); padding-top: var(--space-6); }
 .doc { display: grid; gap: var(--space-6); }
+/* How (Rizki 2026-12-06: "on desktop it looks so narrow"): one column of slip width on a phone, a wider reading column
+   from 640px, and from 1024px the contents as a sticky column on the left of a 720px body, as docs sites lay it out. */
+.how-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.how-body > * { width: 100%; flex-shrink: 0; }
+@media (min-width: 640px) {
+  main.how-page > * { max-width: 640px; }
+}
+@media (min-width: 1024px) {
+  main.how-page {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 720px);
+    grid-template-areas: "toc title" "toc body";
+    justify-content: center;
+    align-items: start;
+    column-gap: var(--space-12);
+    row-gap: var(--space-4);
+  }
+  main.how-page > * { max-width: none; }
+  main.how-page > h1 { grid-area: title; }
+  main.how-page > .how-body { grid-area: body; }
+  main.how-page > .toc { grid-area: toc; position: sticky; top: 0; padding-top: var(--space-2); }
+  main.how-page > .toc ul { flex-direction: column; align-items: flex-start; }
+  main.how-page > .toc .link { min-height: 32px; }
+}
 .doc section { display: grid; gap: var(--space-2); scroll-margin-top: var(--space-12); }
 .doc p { margin: 0; }
 .doc ul, .doc ol { margin: 0; padding-left: 1.75rem; display: grid; gap: var(--space-2); }
