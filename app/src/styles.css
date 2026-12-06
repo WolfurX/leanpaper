@@ -461,7 +461,13 @@ a.lp-stub:active .lp-stub__amount { background: var(--canary); }
 .trunc { display: inline-flex; max-width: 100%; min-width: 0; }
 .trunc > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .trunc > span:last-child { flex-shrink: 0; }
-ol.how { margin: 0; padding-left: 1.75rem; display: grid; gap: var(--space-2); }
+.toc { display: grid; gap: var(--space-1); }
+.toc ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.doc section + section { border-top: 1px solid var(--lp-line); padding-top: var(--space-6); }
+.doc { display: grid; gap: var(--space-6); }
+.doc section { display: grid; gap: var(--space-2); scroll-margin-top: var(--space-12); }
+.doc p { margin: 0; }
+.doc ul, .doc ol { margin: 0; padding-left: 1.75rem; display: grid; gap: var(--space-2); }
 .pair { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 
 /* ---- SourceLine: a figure, where it came from, how old it is ---- */
