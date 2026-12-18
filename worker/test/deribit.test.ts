@@ -3,7 +3,7 @@
 // depends on the body's content beyond it being carried into the message.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { history1W } from "../src/lib/deribit.ts";
+import { history1W, useDeribitOrigin } from "../src/lib/deribit.ts";
 
 function stubFetch(status: number, body: string, headers: Record<string, string> = {}) {
   const calls: { url: string; init?: RequestInit }[] = [];
@@ -39,6 +39,30 @@ test("every read identifies itself and asks for JSON", async () => {
     const h = new Headers(f.calls[0].init?.headers);
     assert.ok((h.get("user-agent") ?? "").startsWith("leanpaper"));
     assert.equal(h.get("accept"), "application/json");
+  } finally {
+    f.restore();
+  }
+});
+
+test("with a relay named, reads go to the relay with its key and the same path", async () => {
+  const f = stubFetch(403, "");
+  useDeribitOrigin("http://192.0.2.7:8881/", "k-test");
+  try {
+    await assert.rejects(history1W(Date.parse("2026-12-18T14:00:00Z")));
+    assert.ok(f.calls[0].url.startsWith("http://192.0.2.7:8881/api/v2/public/get_tradingview_chart_data?"));
+    assert.equal(new Headers(f.calls[0].init?.headers).get("x-relay-key"), "k-test");
+  } finally {
+    useDeribitOrigin();
+    f.restore();
+  }
+});
+
+test("with no relay named, reads go to Deribit and carry no relay key", async () => {
+  const f = stubFetch(403, "");
+  try {
+    await assert.rejects(history1W(Date.parse("2026-12-18T14:00:00Z")));
+    assert.ok(f.calls[0].url.startsWith("https://www.deribit.com/api/v2/public/"));
+    assert.equal(new Headers(f.calls[0].init?.headers).get("x-relay-key"), null);
   } finally {
     f.restore();
   }

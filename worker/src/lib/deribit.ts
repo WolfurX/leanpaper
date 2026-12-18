@@ -3,7 +3,20 @@
 import { N } from "./smile.ts";
 import type { Point } from "./smile.ts";
 
-const API = "https://www.deribit.com/api/v2/public";
+const DIRECT = "https://www.deribit.com";
+let origin = DIRECT;
+let originKey: string | undefined;
+
+/**
+ * Deribit's edge refuses every read that leaves from a Worker (a block page, from 2026-12-05 on), so a deployment may
+ * name a relay that forwards the public API unchanged (secrets DERIBIT_ORIGIN and DERIBIT_ORIGIN_KEY). With none named
+ * the reads go to Deribit directly.
+ */
+export function useDeribitOrigin(o?: string, key?: string): void {
+  origin = o !== undefined && o !== "" ? o.replace(/\/+$/, "") : DIRECT;
+  originKey = key !== undefined && key !== "" ? key : undefined;
+}
+const api = () => `${origin}/api/v2/public`;
 const SNAPSHOT_TTL_MS = 15_000;
 
 type Book = {
@@ -29,7 +42,7 @@ export type Group = { ts: number; days: number; rows: Rows };
 const HEADERS = { "User-Agent": "leanpaper-api (+https://leanpaper.pages.dev)", Accept: "application/json" };
 
 async function json(url: string): Promise<any> {
-  const r = await fetch(url, { headers: HEADERS });
+  const r = await fetch(url, { headers: originKey === undefined ? HEADERS : { ...HEADERS, "x-relay-key": originKey } });
   if (!r.ok) {
     const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").trim();
     // An edge block page opens with markup boilerplate; its title and error code are what say who refused.
@@ -46,9 +59,9 @@ let cached: Snapshot | null = null;
 export async function snapshot(nowMs = Date.now()): Promise<Snapshot> {
   if (cached !== null && nowMs - cached.fetchedAt < SNAPSHOT_TTL_MS) return cached;
   const [book, inst, idx] = await Promise.all([
-    json(`${API}/get_book_summary_by_currency?currency=BTC&kind=option`),
-    json(`${API}/get_instruments?currency=BTC&kind=option`),
-    json(`${API}/get_index_price?index_name=btc_usd`),
+    json(`${api()}/get_book_summary_by_currency?currency=BTC&kind=option`),
+    json(`${api()}/get_instruments?currency=BTC&kind=option`),
+    json(`${api()}/get_index_price?index_name=btc_usd`),
   ]);
   cached = { fetchedAt: nowMs, index: idx.index_price, book, inst };
   return cached;
@@ -126,7 +139,7 @@ export type History = { ticks: number[]; close: number[]; source: string };
 /** 1W hourly closes of BTC-PERPETUAL (SPEC 6.1 /api/history). */
 export async function history1W(nowMs = Date.now()): Promise<History> {
   const r = await json(
-    `${API}/get_tradingview_chart_data?instrument_name=BTC-PERPETUAL&resolution=60&start_timestamp=${nowMs - 7 * 86_400_000}&end_timestamp=${nowMs}`,
+    `${api()}/get_tradingview_chart_data?instrument_name=BTC-PERPETUAL&resolution=60&start_timestamp=${nowMs - 7 * 86_400_000}&end_timestamp=${nowMs}`,
   );
   return { ticks: r.ticks, close: r.close, source: "Deribit BTC-PERPETUAL" };
 }

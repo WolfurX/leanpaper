@@ -27,6 +27,8 @@ export type Env = {
   LAZY_POST_PAUSED: string;
   RELAY_PAUSED: string;
   RELAY_SOURCE_RPC: string;
+  DERIBIT_ORIGIN?: string;
+  DERIBIT_ORIGIN_KEY?: string;
   FIT_LOG_EVERY_MIN?: string;
   FEE_PAYER_LOW_LAMPORTS: string;
   CU_LIMIT_MAX: string;

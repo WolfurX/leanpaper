@@ -7,7 +7,7 @@ import { putFit, reply } from "./lib/log.ts";
 import { STATUS_OPEN, assertProgramId, decodeExpiry, keypair, listAccounts, programFor, rpc } from "./lib/program.ts";
 import type { Env } from "./lib/program.ts";
 import { relayOnce, sourceRpc } from "./lib/relay.ts";
-import { snapshot } from "./lib/deribit.ts";
+import { snapshot, useDeribitOrigin } from "./lib/deribit.ts";
 import { build } from "./routes/build.ts";
 import { crank, fiveMinutePasses, runPasses, selectPasses, writeDigest } from "./routes/crank.ts";
 import type { Pass } from "./routes/crank.ts";
@@ -21,6 +21,7 @@ import { tape } from "./routes/tape.ts";
 export const app = new Hono<App>();
 app.use("*", (c, next) => {
   assertProgramId(c.env);
+  useDeribitOrigin(c.env.DERIBIT_ORIGIN, c.env.DERIBIT_ORIGIN_KEY);
   return next();
 });
 app.use("/api/*", (c, next) => cors({ origin: c.env.APP_ORIGIN })(c, next));
@@ -60,6 +61,7 @@ async function fitOpenExpiries(env: Env, conn: ReturnType<typeof rpc>, minute: n
 
 async function scheduled(event: ScheduledController, env: Env): Promise<void> {
   assertProgramId(env);
+  useDeribitOrigin(env.DERIBIT_ORIGIN, env.DERIBIT_ORIGIN_KEY);
   const conn = rpc(env);
   const at = new Date(event.scheduledTime);
   const run = async (sel: Awaited<ReturnType<typeof scheduledSel>>) => {
