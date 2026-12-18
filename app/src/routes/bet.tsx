@@ -140,25 +140,51 @@ export function Bet() {
   // The first read lists the dates and never fits (it works without Workers Paid). Once the date is known it is asked
   // for at once (/api/market?expiry=, the request that has the keeper fit and post its curve), and every 30 s after.
   // Until that first answer for a date is back the chance is on its way, not paused.
+  // A list read that fails while no list is held is kept (the state table says so) and asked again every 5 s until
+  // one answers. Only that bare read is retried: a read for a date can have the keeper post a curve, so it keeps to
+  // its own times.
   const [answered, setAnswered] = useState<Record<string, true>>({});
   const heard = (ts: string) => setAnswered((a) => (a[ts] ? a : { ...a, [ts]: true }));
+  const [listFailed, setListFailed] = useState(false);
+  const held = useRef(false);
+  held.current = mkt !== null;
   useEffect(() => {
     let live = true;
+    let retry = 0;
     const run = (expiry?: string) =>
       getMarket(expiry).then(
         (m) => {
           if (!live) return;
           setMkt({ m, at: Date.now() });
+          setListFailed(false);
           if (expiry !== undefined) heard(expiry);
         },
-        () => live && expiry !== undefined && heard(expiry),
+        () => {
+          if (!live) return;
+          if (expiry !== undefined) return heard(expiry);
+          if (held.current) return;
+          setListFailed(true);
+          clearTimeout(retry);
+          retry = window.setTimeout(() => !held.current && run(), 5_000);
+        },
       );
     run();
     const id = setInterval(() => run(dateRef.current ?? undefined), 30_000);
-    getHistory().then((h) => live && setHist(h), () => {});
+    // The week of prices behind the chart is one read; a failed one is asked again every 5 s until it answers.
+    let again = 0;
+    const week = () =>
+      getHistory().then(
+        (h) => live && setHist(h),
+        () => {
+          if (live) again = window.setTimeout(week, 5_000);
+        },
+      );
+    week();
     return () => {
       live = false;
       clearInterval(id);
+      clearTimeout(retry);
+      clearTimeout(again);
     };
   }, []);
   useEffect(() => {
@@ -249,6 +275,8 @@ export function Bet() {
     },
     5_000,
   );
+  // The last quote that came, kept while the next is on its way (the paper shows it faded). A line with no key (a date
+  // that lists no price) has no quote of its own: the paper and the chart are given none, never another date's.
   const q = polled.data;
   const fresh = q !== null && polled.key === qKey;
 
@@ -301,6 +329,13 @@ export function Bet() {
       live = false;
     };
   }, [sheet === "date"]);
+
+  // The chart is given the week of prices once the line is known: with its strike, or with none for good (no date is
+  // open, or the chosen date lists no price on this side). Until then it holds its place, so a load never draws the
+  // line twice; after that it keeps the prices through every change of the line.
+  const noStrike = m !== null && (m.expiries.length === 0 || (exp !== null && cands.length === 0));
+  const lineKnown = useRef(false);
+  if (K !== null || noStrike) lineKnown.current = true;
 
   const P = m?.params ?? null;
   const elapsed = (at: number) => Math.max(0, now - at) / 1000;
@@ -408,8 +443,11 @@ export function Bet() {
   const overMax = (maxStake !== null && stake > maxStake) || q?.reason === "TicketCap";
   const overWallet = usdc !== null && usdc > 0n && stake > usdc && (maxStake === null || usdc < maxStake || !overMax);
   const cap = ((maxStake ?? 0n) / 10_000n) * 10_000n;
+  // A read that failed with nothing to show in its place: the list while none is held, or the quote while none has come.
+  const failed = (m === null && listFailed) || (j !== null && q === null && polled.error !== null);
   let v: View;
-  if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false, loading: true };
+  if (failed) v = { line: "Prices could not be loaded. Try again in a minute.", label: "Waiting for prices", disabled: true, dim: false };
+  else if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false, loading: true };
   else if (q?.reason === "Paused") v = { line: "Opening is paused. Open positions still settle.", label: putIn, disabled: true, dim: false };
   else if (spotAge !== null && P.spot_max_age_s !== null && spotAge > Number(P.spot_max_age_s)) {
     v = { line: `BTC price is ${old(spotAge)}. Waiting for a fresh one.`, label: "Waiting for a fresh price", disabled: true, dim: true };
@@ -478,11 +516,11 @@ export function Bet() {
     <>
       <main className="bet">
         <Chart
-          history={hist}
+          history={lineKnown.current ? hist : null}
           strike={K}
           endTs={dateTs}
           side={side}
-          pays={q?.net === undefined ? null : `Pays ${usd(q.net)}`}
+          pays={qKey === null || q?.net === undefined ? null : `Pays ${usd(q.net)}`}
           lose={`Lose ${usdWhole(stake)}`}
           housed
           ref={monitor}
@@ -506,7 +544,7 @@ export function Bet() {
             strike={K}
             dateTs={dateTs}
             stake={stake}
-            quote={q}
+            quote={qKey === null ? null : q}
             loading={!fresh}
             fWinPpm={exp?.f_win_ppm ?? null}
             flash={flash}

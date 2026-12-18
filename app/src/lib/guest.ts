@@ -20,9 +20,16 @@ const kept = (): string | null => {
 /** Whether this browser has no guest key yet, so the next connect makes one. */
 export const guestIsNew = (): boolean => kept() === null;
 
+/** The kept key. A kept value that is no key (cut short, edited) is replaced by a fresh one; a key that reads is never rewritten. */
 function load(): Keypair {
   const k = kept();
-  if (k !== null) return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(k) as number[]));
+  if (k !== null) {
+    try {
+      return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(k) as number[]));
+    } catch {
+      // not a key: a fresh one takes its place below
+    }
+  }
   const made = Keypair.generate();
   try {
     localStorage.setItem(STORE, JSON.stringify([...made.secretKey]));

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { crank, history as getHistory, market, position, tape, useNow, usePoll } from "../lib/api.ts";
 import type { History, PositionResponse, Row } from "../lib/api.ts";
+import { statusOf } from "../lib/http.ts";
 import { usd, usdWhole } from "../lib/format.ts";
 import { Chart } from "../components/chart.tsx";
 import { Key, Plate, Stage } from "../components/hardware.tsx";
@@ -22,6 +23,9 @@ const back = (
   </div>
 );
 
+/** A position's id is an account address: base58, 32 to 44 characters. Anything else names no position and is never asked for. */
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 /** What the Bet screen hands over with the route: the record its printer printed and the BTC price it showed. */
 export type Printed = { id: string; res: PositionResponse; spot: string | null };
 
@@ -30,8 +34,9 @@ export function Position({ id }: { id: string }) {
   const act = useAct();
   const now = useNow();
   const [n, setN] = useState(0);
-  const polled = usePoll(`${id}:${n}`, () => position(id), 15_000);
-  const mk = usePoll("market", () => market(), 30_000);
+  const named = ADDRESS.test(id);
+  const polled = usePoll(named ? `${id}:${n}` : null, () => position(id), 15_000);
+  const mk = usePoll(named ? "market" : null, () => market(), 30_000);
   const [hist, setHist] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -44,12 +49,27 @@ export function Position({ id }: { id: string }) {
   useEffect(() => {
     if (handed !== null) history.replaceState(null, "", location.href);
   }, [handed]);
+  // The week of prices under the receipt is one read; a failed one is asked again every 5 s until it answers.
   useEffect(() => {
-    getHistory().then(setHist, () => {});
-  }, []);
+    if (!named) return;
+    let live = true;
+    let again = 0;
+    const week = () =>
+      getHistory().then(
+        (h) => live && setHist(h),
+        () => {
+          if (live) again = window.setTimeout(week, 5_000);
+        },
+      );
+    week();
+    return () => {
+      live = false;
+      clearTimeout(again);
+    };
+  }, [named]);
 
   const printed = handed?.id === id ? handed : null;
-  const res = polled.data ?? printed?.res ?? null;
+  const res = named ? (polled.data ?? printed?.res ?? null) : null;
   const row: Row | null = res !== null && "position" in res ? res.position : null;
 
   // The position's opening lines, kept from the last live read, so its ended record still says when and at what it opened.
@@ -74,15 +94,20 @@ export function Position({ id }: { id: string }) {
   }, [row?.state]);
 
   if (res === null) {
-    if (polled.error !== null) {
+    // No such position: an id that is no address, or the Worker's own word for it (404, or 400 for a key it cannot read).
+    const status = statusOf(polled.error);
+    if (!named || status === 404 || status === 400) {
       return (
         <main>
           {back}
           <h1 className="display-sm">No position with this id.</h1>
+          <Stage>
+            <Plate keycap={{ label: "Make a prediction", lit: true, href: "/app" }} />
+          </Stage>
         </main>
       );
     }
-    // the paper's place is held while the position is read
+    // the paper's place is held while the position is read; a read that failed is said, and the poll asks again
     return (
       <main>
         {back}
@@ -91,6 +116,11 @@ export function Position({ id }: { id: string }) {
             <span className="ph">You think BTC will be above $00,000.</span>
           </h1>
         </div>
+        {polled.error !== null && (
+          <p className="text" role="status">
+            Could not load this position. Trying again.
+          </p>
+        )}
       </main>
     );
   }
