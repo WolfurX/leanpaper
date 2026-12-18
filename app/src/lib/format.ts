@@ -77,8 +77,15 @@ const monthDayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "num
 const dateTimeFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 const zoneFmt = new Intl.DateTimeFormat("en-US", { timeZoneName: "short" });
+// A time is one word on a line: its digits and its "am", "pm" or "UTC" are joined by a no-break space, so neither is
+// left alone at a line's end or start. The face holds U+00A0.
+const NBSP = "\u00a0";
+// The space a runtime prints before the day period is 0x20 in Node and may be U+202F in a browser; either becomes U+00A0.
 const lower = (f: Intl.DateTimeFormat, ts: Num) =>
-  f.formatToParts(at(ts)).map((p) => (p.type === "dayPeriod" ? p.value.toLowerCase() : p.value)).join("");
+  f
+    .formatToParts(at(ts))
+    .map((p, i, all) => (p.type === "dayPeriod" ? p.value.toLowerCase() : p.type === "literal" && all[i + 1]?.type === "dayPeriod" && /^\s+$/.test(p.value) ? NBSP : p.value))
+    .join("");
 
 /** `Fri, Oct 23` in the viewer's zone. */
 export const dateShort = (ts: Num): string => dayFmt.format(at(ts));
@@ -101,8 +108,8 @@ export const zoneName = (ts: Num): string => zoneFmt.formatToParts(at(ts)).find(
 const weekdayFmt = new Intl.DateTimeFormat("en-US", { weekday: "long" });
 const timeSecFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
 // The time rule: a settle or record time is the viewer's local time first, then UTC once in brackets.
-/** `3:00 pm (08:00 UTC)`. */
-export const atBoth = (ts: Num): string => `${timeLocal(ts)} (${hourUtc(ts)} UTC)`;
+/** `3:00 pm (08:00 UTC)`; a line may break before the bracket only. */
+export const atBoth = (ts: Num): string => `${timeLocal(ts)} (${clockUtc(ts)})`;
 /** `3:03:41 pm (08:03:41 UTC)`, for a price's own publish time. */
 export const atBothSec = (ts: Num): string => `${lower(timeSecFmt, ts)} (${timeUtc(ts)})`;
 /** `Sun, Dec 6, 3:00 pm (08:00 UTC)`. */
@@ -112,13 +119,15 @@ export const weekday = (ts: Num): string => weekdayFmt.format(at(ts));
 /** `08:03:41 UTC`. */
 export function timeUtc(ts: Num): string {
   const d = at(ts);
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}${NBSP}UTC`;
 }
 /** `08:15`. */
 export function hourUtc(ts: Num): string {
   const d = at(ts);
   return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
+/** `08:15 UTC`. */
+export const clockUtc = (ts: Num): string => `${hourUtc(ts)}${NBSP}UTC`;
 
 /** Head and tail for a two-span middle truncation: the first 3 and the last 2 characters. */
 export const trunc = (s: string): [string, string] => (s.length <= 5 ? [s, ""] : [s.slice(0, 3), s.slice(-2)]);

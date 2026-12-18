@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { ClaimRecord, Params, PositionResponse, Print, Row, Side } from "../lib/api.ts";
-import { atBoth, atBothSec, countdown, dateShort, dateTime, explorerTx, hourUtc, lean, pct, price, signedPct, timeLocal, usd, usdWhole } from "../lib/format.ts";
+import { atBoth, atBothSec, clockUtc, countdown, dateShort, dateTime, explorerTx, lean, pct, price, signedPct, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { Items, Stamp } from "./paper.tsx";
 import type { Item, StampKind } from "./paper.tsx";
 import { Trunc } from "./wallet.tsx";
@@ -191,7 +191,7 @@ export function Receipt(p: { id: string; res: PositionResponse; spot: string | n
         {side !== null && strike !== null && ts !== null ? (
           <>
             {name === null ? "You think" : <><Trunc s={name} /> thinks</>} BTC will be {side === "Above" ? "above" : "below"} {price(strike)} at {timeLocal(ts)}{" "}
-            {dateShort(ts)} ({hourUtc(ts)} UTC).
+            {dateShort(ts)} ({clockUtc(ts)}).
           </>
         ) : (
           <>

@@ -286,7 +286,7 @@ export function Landing() {
             </div>
             <div className="item">
               <h3 className="sentence-sm">One print settles it</h3>
-              <p>One Pyth BTC/USD print at {farExp === null ? "08:00 UTC" : atBoth(farExp.ts)} decides every position on the date.</p>
+              <p>One Pyth BTC/USD print at {farExp === null ? "08:00\u00a0UTC" : atBoth(farExp.ts)} decides every position on the date.</p>
             </div>
             <div className="item">
               <h3 className="sentence-sm">The chance has a source</h3>
@@ -306,7 +306,7 @@ export function Landing() {
               <>
                 <table className="board text">
                   <caption className="label">
-                    {F(v.date)}, settles {sel === null ? "08:00 UTC" : atBoth(sel.exp.ts)}. The options market's chance at each price.
+                    {F(v.date)}, settles {sel === null ? "08:00\u00a0UTC" : atBoth(sel.exp.ts)}. The options market's chance at each price.
                   </caption>
                   <thead>
                     <tr>

@@ -6,7 +6,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
 import type { Quote, Side } from "../lib/api.ts";
 import { GUEST, guestIsNew } from "../lib/guest.ts";
-import { age, atBoth, atBothSec, count, dateShort, hourUtc, leafOf, lean, monthDay, pct, price, signedPct, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
+import { age, atBoth, atBothSec, clockUtc, count, dateShort, leafOf, lean, monthDay, pct, price, signedPct, timeLocal, usd, usdFloor, usdWhole } from "../lib/format.ts";
 import { Link } from "../main.tsx";
 import { btn } from "./paper.tsx";
 import { Key } from "./hardware.tsx";
@@ -491,7 +491,7 @@ export function ConfirmSheet(p: {
       }
     >
       <p>
-        BTC {p.side === "Above" ? "above" : "below"} {price(p.strike)} at {timeLocal(p.ts)} {dateShort(p.ts)} ({hourUtc(p.ts)} UTC).
+        BTC {p.side === "Above" ? "above" : "below"} {price(p.strike)} at {timeLocal(p.ts)} {dateShort(p.ts)} ({clockUtc(p.ts)}).
       </p>
       <div>
         <div className="row">

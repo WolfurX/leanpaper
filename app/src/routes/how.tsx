@@ -95,7 +95,7 @@ export function How() {
             <h2 className="sentence-sm">What is lean paper?</h2>
             <p>
               lean paper is a prediction on the price of BTC, on Solana: will BTC be above or below one price at{" "}
-              {e === null ? "3:00 pm" : timeLocal(e.ts)} (08:00 UTC) on one date. Every position is against the house, one pool run by this program,
+              {e === null ? "3:00\u00a0pm" : timeLocal(e.ts)} (08:00&nbsp;UTC) on one date. Every position is against the house, one pool run by this program,
               not against other people.
             </p>
             <ul>
@@ -115,7 +115,7 @@ export function How() {
               <li>Get test USDC from the wallet tray.</li>
               <li>Open the app and pick a date, above or below, a price and an amount. The slip shows the chance and what it pays.</li>
               <li>Sign in your wallet. The receipt that prints is your position.</li>
-              <li>The date settles at {e === null ? "3:00 pm" : timeLocal(e.ts)} (08:00 UTC). If you won, the payout comes to your wallet minutes later.</li>
+              <li>The date settles at {e === null ? "3:00\u00a0pm" : timeLocal(e.ts)} (08:00&nbsp;UTC). If you won, the payout comes to your wallet minutes later.</li>
             </ol>
           </section>
 
@@ -148,14 +148,14 @@ export function How() {
           <section id="settlement">
             <h2 className="sentence-sm">Settlement</h2>
             <p>
-              Devnet: the earliest Pyth BTC/USD price recorded on chain at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00 UTC), within{" "}
+              Devnet: the earliest Pyth BTC/USD price recorded on chain at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00&nbsp;UTC), within{" "}
               {window ?? ""} minutes. Pyth no longer publishes BTC on Solana devnet, so each minute we copy the price Pyth signs and publishes on Fogo
               to the devnet price account, where Pyth's program checks the signatures, and record it. A price we do not copy is skipped, and if none
               is recorded in the window every position on the date is refunded. Anyone with Pyth access could post an earlier price, which is why
               this mode is devnet only.
             </p>
             <p>
-              Mainnet: the unique Pyth update with the first publish time at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00 UTC), valid
+              Mainnet: the unique Pyth update with the first publish time at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00&nbsp;UTC), valid
               for 7 days from the expiry; after that every position on the date is refunded. We hold the only key that can fetch the mainnet print.
             </p>
           </section>
