@@ -4,6 +4,7 @@
 // age of the read, the caps and the rest flat on the desk below.
 import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
+import type { ExpiryRow } from "../lib/api.ts";
 import { age, atBothSec, dateShort, lean, monthDay, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
 import { PayoutBook, busiest } from "../components/book.tsx";
@@ -66,7 +67,10 @@ export function How() {
   const H = h.data;
   const m = mk.data;
   const e = m === null ? null : (m.expiries.find((x) => Number(x.ts) - now / 1000 >= 5 * 86_400) ?? m.expiries[0] ?? null);
-  const bookExp = m === null ? null : busiest(m.expiries, e);
+  // With no stake on any date the book is drawn for the latest date the options market has a curve for, the date the
+  // landing's sentence names; a date days out has none until the keeper can price it.
+  const priced = m === null ? null : m.expiries.reduce<ExpiryRow | null>((a, x) => (x.curve_age_s !== null && (a === null || BigInt(x.ts) > BigInt(a.ts)) ? x : a), null);
+  const bookExp = m === null ? null : busiest(m.expiries, priced ?? e);
   const ph = (v: string | null | undefined, f: (x: string) => string, holder: string) => (v === null || v === undefined ? <span className="ph">{holder}</span> : f(v));
   const window = m === null ? null : Number(m.params.settle_window_s) / 60;
   return (

@@ -153,8 +153,8 @@ export function Landing() {
   const H: House | null = hs.data;
   const tp = useTape();
   const farExp = m === null || latest === null ? null : (m.expiries.find((e) => e.ts === latest) ?? null);
-  const bookExp = m === null ? null : busiest(m.expiries, farExp);
   const sel = m === null ? null : pick(m);
+  const bookExp = m === null ? null : busiest(m.expiries, sel?.exp ?? farExp);
   const k1 = sel === null ? null : `${sel.exp.ts}|${sel.j}`;
   const ask = (k: string) => () => {
     const [expiry, j] = k.split("|");
