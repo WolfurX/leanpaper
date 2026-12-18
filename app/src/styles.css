@@ -221,8 +221,9 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
 /* ---- TopBar: the bar (hardware.css), with the wordmark debossed in it and test money engraved beside it, the page
         keys Predict, Positions, Stake and How as small latching keys (the page you are on stays down), and the wallet
         key. Under 480px of its own width it is two rows, wordmark, money and wallet then the page keys; a wallet too
-        long to sit beside the wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's
-        list (its LEAN row links to Stake) and test money is set in two short lines. ---- */
+        long to sit beside the wordmark takes a row of its own. Under 380px test money is set in two short lines. Under
+        375px Stake leaves the bar for the wallet sheet's list (its LEAN row links to Stake): from 375px the four page
+        keys fit the row with a two digit count of positions, and under it they run into the bar's side padding. ---- */
 .lp-topbar { container-type: inline-size; }
 .lp-topbar__in {
   display: flex;
@@ -253,8 +254,10 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
   .lp-topbar__nav { order: 1; flex: 1 0 100%; }
 }
 @container (max-width: 379px) {
-  .lp-topbar__stake { display: none; }
   .lp-topbar__money { width: min-content; white-space: normal; }
+}
+@container (max-width: 374px) {
+  .lp-topbar__stake { display: none; }
 }
 
 /* ---- Slip: the paper surface. The one implementation of the serrated edge. ---- */
