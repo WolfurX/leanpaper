@@ -6,7 +6,7 @@ lean paper runs on Solana devnet with test money. It is not for mainnet, and no 
 
 - The money path got one independent adversarial review on 2026-12-03, read-only, by an Opus agent, as [deployments/review-m7.md](deployments/review-m7.md) records. It covered the whole Anchor program, `/api/send`, `/api/build`, `/api/crank`, the price relay, the scheduled handler, the request guard and the app's sign and send path. It found nothing in the program that lets anyone take from the vault, redirect a payout or claim more than settlement booked, and five problems in the Worker. All five are fixed. The findings, the fixes, the regression tests and the items the reviewer suspected but did not confirm are in that file.
 - Tests: the program has litesvm suites (adversarial, invariants, flow, token and stake) that run with `cargo test` in `program/`, and the Worker has more than 130 tests that run with `npm test` in `worker/`. Every expected number in them comes from the Python reference in `vectors/`, not from the code under test.
-- Keys live in Cloudflare Worker secrets. None is in this repository, and nothing secret is a `VITE_` variable, so none is in the app bundle. [deployments/devnet.md](deployments/devnet.md) holds public addresses only.
+- The Worker's signing keys (fee payer, crank, vol authority) and its API keys live in Cloudflare Worker secrets. The admin key and the deployer key, which is also the upgrade authority, are kept on the operator's machine and never in the Worker. None is in this repository, and nothing secret is a `VITE_` variable, so none is in the app bundle. [deployments/devnet.md](deployments/devnet.md) holds public addresses only.
 
 ## What is not done
 
