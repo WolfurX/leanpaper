@@ -20,4 +20,4 @@ The gate before real USDC is named in [SPEC.md](SPEC.md) section 0: an external 
 
 ## Reporting a problem
 
-Open an issue on this repository that names the class of problem and leaves out how to trigger it, or send a direct message to `@wolfur` on X. The details go there.
+Report it privately through this repository's Security tab (Report a vulnerability). If that is not open to you, open an issue that names the class of problem and leaves out how to trigger it, or send a direct message to `@wolfur` on X, and the details go there.

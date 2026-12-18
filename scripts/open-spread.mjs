@@ -3,11 +3,11 @@
 // on the public record (Rizki, 2026-12-03: daily until 2026-12-08). For each open date that is still before its entry
 // cutoff it opens the lines of PLAN: a side, the listed strike nearest a target chance, a stake. Above and Below near
 // the middle on one date guarantee one won and one lost receipt at that date's settlement. Sends on devnet only:
-// post_curve from the vol authority when a date's curve is older than 30 s, open_position from the test wallet, and
+// post_curve from the vol authority when the Worker left a date's curve older than 60 s, open_position from the test wallet, and
 // the faucet for the test wallet when it holds less than the plan costs.
 // DRY=1 prints what it would open and sends nothing.
 import { createRequire } from "node:module";
-import { connection, ensureFreshCurve, loadKey, readState } from "./open-position.mjs";
+import { API, connection, ensureFreshCurve, loadKey, readState } from "./open-position.mjs";
 
 const require = createRequire(new URL("../worker/package.json", import.meta.url));
 require("@solana/web3.js");
@@ -60,7 +60,10 @@ for (const [n, { pubkey, account }] of dates.entries()) {
       console.log(`skip ${side} $${dollars}: the wallet holds ${usd(left)} USDC`);
       continue;
     }
-    if (!DRY) await ensureFreshCurve(conn, volKey, pubkey, 30).catch((e) => console.log(`curve ${new Date(Number(account.ts) * 1000).toISOString().slice(0, 10)}: ${e.message}`));
+    // The Worker posts the curve first (its reads reach Deribit through the relay; this machine's network may not),
+    // so the fit here runs only when the Worker left a curve older than a minute.
+    if (!DRY) await fetch(`${API}/api/market?expiry=${account.ts}`).catch(() => null);
+    if (!DRY) await ensureFreshCurve(conn, volKey, pubkey, 60).catch((e) => console.log(`curve ${new Date(Number(account.ts) * 1000).toISOString().slice(0, 10)}: ${e.message}`));
     const { ctx, seq } = await readState(conn, pubkey, wallet.publicKey);
     let best = null;
     for (let j = 0; j < 64; j++) {
