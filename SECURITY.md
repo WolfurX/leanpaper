@@ -20,4 +20,4 @@ The gate before real USDC is named in [SPEC.md](SPEC.md) section 0: an external 
 
 ## Reporting a problem
 
-Open an issue on this repository that names the class of problem and leaves out how to trigger it, or send a direct message to @wolfur on X. The details go there.
+Open an issue on this repository that names the class of problem and leaves out how to trigger it, or send a direct message to `@wolfur` on X. The details go there.
