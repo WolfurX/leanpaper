@@ -3,7 +3,8 @@
 // pays and dim dotting where it loses, each labelled in text so the zones are never colour-only. Under the plot the
 // week's first day and the date's settle time, then the source line. Deribit's own last tick time is the age shown;
 // there is no client clock in it. A label keeps to the plot: on a low plot (the Bet screen gives the chart the room
-// that is left) one that would leave it stays at the edge, over its line.
+// that is left) one that would leave it stays at the edge, over its line. With history and no strike (nothing is
+// offered on the line) the glass shows the price line alone; placeholders are for a chart still being read.
 // On the Bet screen the glass stands in a monitor (hardware.tsx) behind the printer; elsewhere it is set in the desk.
 import { useId } from "react";
 import type { ReactNode, Ref } from "react";
@@ -11,6 +12,9 @@ import type { History, Side } from "../lib/api.ts";
 import { atBoth, monthDay, price, timeLocal } from "../lib/format.ts";
 import { Glass, Monitor } from "./hardware.tsx";
 import { SourceLine } from "./paper.tsx";
+
+/** Where the price line of a chart with no strike ends, in hundredths of the plot's width. */
+const BARE_TO = 97;
 
 export function Chart(p: {
   history: History | null;
@@ -53,6 +57,32 @@ export function Chart(p: {
       <>
         <p className="text-sm">The week of BTC prices shown here no longer reaches this date.</p>
         <SourceLine source={h.source} />
+      </>,
+    );
+  }
+  // An open line with no strike (no date is open, or the chosen date lists no price): the week's price line alone, to
+  // its last close a little short of the glass's edge so the dot is whole. Nothing is offered, so nothing else is drawn.
+  if (done === null && h !== null && h.ticks.length >= 2 && p.strike === null) {
+    const t0 = h.ticks[0];
+    const tLast = h.ticks[h.ticks.length - 1];
+    const lo0 = Math.min(...h.close);
+    const hi0 = Math.max(...h.close);
+    const pad = (hi0 - lo0) * 0.18 || 1;
+    const [lo, hi] = [lo0 - pad, hi0 + pad];
+    const x = (t: number) => ((t - t0) / (tLast - t0)) * BARE_TO;
+    const y = (v: number) => (1 - (v - lo) / (hi - lo)) * 100;
+    return frame(
+      <>
+        <div className="lp-chart__plot" role="img" aria-label="BTC over one week">
+          <svg className="lp-chart__layer lp-chart__layer--line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path className="lp-chart__line" d={h.ticks.map((t, i) => `${i === 0 ? "M" : "L"}${x(t).toFixed(2)} ${y(h.close[i]).toFixed(2)}`).join(" ")} vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="lp-chart__last" style={{ left: `${BARE_TO}%`, top: `${y(h.close[h.close.length - 1])}%` }} />
+        </div>
+        <div className="lp-chart__axis label" aria-hidden="true">
+          <span>{monthDay(t0 / 1000)}</span>
+        </div>
+        <SourceLine source={h.source} age={`hourly closes to ${timeLocal(tLast / 1000)}`} />
       </>,
     );
   }

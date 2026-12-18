@@ -330,6 +330,13 @@ export function Bet() {
     };
   }, [sheet === "date"]);
 
+  // The chart is given the week of prices once the line is known: with its strike, or with none for good (no date is
+  // open, or the chosen date lists no price on this side). Until then it holds its place, so a load never draws the
+  // line twice; after that it keeps the prices through every change of the line.
+  const noStrike = m !== null && (m.expiries.length === 0 || (exp !== null && cands.length === 0));
+  const lineKnown = useRef(false);
+  if (K !== null || noStrike) lineKnown.current = true;
+
   const P = m?.params ?? null;
   const elapsed = (at: number) => Math.max(0, now - at) / 1000;
   const sp = q !== null ? { s: q.spot, at: polled.fetchedAt } : mkt !== null ? { s: mkt.m.spot, at: mkt.at } : null;
@@ -509,7 +516,7 @@ export function Bet() {
     <>
       <main className="bet">
         <Chart
-          history={hist}
+          history={lineKnown.current ? hist : null}
           strike={K}
           endTs={dateTs}
           side={side}
