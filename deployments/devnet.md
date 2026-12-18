@@ -2,6 +2,12 @@
 
 Public data only: addresses, transaction signatures and balances. No key material is ever written here.
 
+This file is the public record of the devnet deployment: where everything lives, and what was done to it and when.
+- Addresses is the current deployment. Balances is a snapshot, dated on its own line.
+- Run log and the sections after it are chronological, oldest first, and keep the operator's notes as they were written.
+- M6 soak plan has one row per calendar day. Its result column gives the price, the print's `publish_time` and the prefix of the settlement signature.
+- The rows of 2026-10-18 to 2026-10-23 are the October soak: 10-18, 10-19 and 10-20 settled and are the three October entries of `/api/house`; for the other three the log records no result.
+
 ## Addresses
 
 <!-- addresses -->
@@ -30,6 +36,8 @@ KV namespace LOG: `1a1c57f6d7b64c48aa975dfe82ac9716`
 <!-- /addresses -->
 
 ## Balances
+
+Balances as of 2026-10-18.
 
 <!-- balances -->
 | key | balance |
@@ -88,7 +96,7 @@ Vault: 100030 mock USDC
 - Workers Free allows 10 ms CPU, so the Worker's own fit cannot run there; `send-checks.mjs` and `open-position.mjs` post the curve with the vol authority key through the same worker libs and refresh it under 30 s so the Worker's 45 s lazy fit never fires.
 - 2026-10-18, version `b3f93c8c-d386-4846-9099-6283d98e61e8` for M5: `/api/market` adds per-expiry `p_mid` (64 entries, null outside the band), `f_win_ppm` and `c_loss_ppm` and a top-level `params` (cutoff, curve and spot max ages, min stake, settle window); `/api/positions/:owner` and `/api/position/:id` add `net`, `p_side_ppm`, `spot_open`, `f_win_ppm`, `settle_price` and `settle_publish_time` on final expiries, `print` on every non-open row, `token.usdc`, `open_tx` on a live Position and `print` beside an ended record; `/api/build` returns `position` and an `error` name on a Simulation refusal; `/api/send` now returns an `error` name beside `detail` on a Simulation refusal and beside `err` on a failed confirm, a money-path response change for the M7 reviewer to see. Checked live the same day: `params.cutoff_s` 21600, `settle_window_s` 900, `f_win_ppm` 20000 on every expiry, `p_mid[36]` 236839 on 1792742400 equal to `/api/quote` j 36 while `listed` was empty (CurveStale), `token.usdc` 60000000 for the test wallet, `open_tx` on its seq 7 Position, and after a post_curve (3dsZ1p6vFsws1f2mcEij58ZXqhdiTy9azxY631NtXwubTwr1VzTHodrVhi5kLWQppV1HkhpsBQWxuKT5WP7iUD4Z) a build with `min_payout` 999999999 refused `Simulation` with `error` PayoutBelowMin and one with 0 returned `message`, `net` 3673157 and `position`.
 
-## ! for Rizki
+## Operator notes
 
 1. Done by Rook 2026-10-18: the workers.dev subdomain `leanpaper` was created through the API and the Worker published; the `API` constant of `scripts/open-position.mjs` carries the URL.
 2. Workers Paid on the personal account (the fit takes tens of ms of CPU; Free stops at 10 ms).
@@ -188,12 +196,12 @@ The crons run on the Free plan: the record, settle, void, claim, close and sweep
 
 | day (UTC) | expiry | positions | what is tested | result |
 |---|---|---|---|---|
-| 2026-10-18 | 1792310400 (created, no curve: the 10 h fit was refused) | 0 | the record and settle passes on an empty expiry, close_expiry rent return | |
-| 2026-10-19 | 1792396800 | 1 ($10 Above 81,750) | the first real settlement, a Won or Lost claim with LEAN, the claim indexer, I1 to I3 and I13 | |
-| 2026-10-20 | to open | | the `0-14 8` trigger removed before 07:40 UTC, a visitor's `POST /api/crank` at about 08:07 records, the 08:15:33 settle | |
-| 2026-10-21 | to open | | `CRANK_RECORD_PAUSED=1` from before 08:00: the 08:15:33 void, every position Refunded | |
-| 2026-10-22 | to open | | `CRANK_CLAIM_PAUSED=1`: one position left unclaimed shows `Sending to your wallet` and the owner's claim through `/api/send` lands | |
-| 2026-10-23 | 1792742400 | 21 | the five-claim batches, Claimed events equal the records | |
+| 2026-10-18 | 1792310400 (created, no curve: the 10 h fit was refused) | 0 | the record and settle passes on an empty expiry, close_expiry rent return | settled: price 81,560.72731625, `publish_time` 1792310460 (08:01:00Z), `i_star` 38; `settle_expiry` `27tG1Hhb...` (`/api/house`) |
+| 2026-10-19 | 1792396800 | 1 ($10 Above 81,750) | the first real settlement, a Won or Lost claim with LEAN, the claim indexer, I1 to I3 and I13 | settled: price 82,669.04014462, `publish_time` 1792396961 (08:02:41Z), `i_star` 39; `settle_expiry` `4RDhu99U...` (`/api/house`) |
+| 2026-10-20 | to open | | the `0-14 8` trigger removed before 07:40 UTC, a visitor's `POST /api/crank` at about 08:07 records, the 08:15:33 settle | settled: price 81,450.02364862, `publish_time` 1792483211 (08:00:11Z), `i_star` 32; `settle_expiry` `LxctKfvn...` (`/api/house`) |
+| 2026-10-21 | to open | | `CRANK_RECORD_PAUSED=1` from before 08:00: the 08:15:33 void, every position Refunded | no result recorded; the Worker's crons were paused on 2026-10-20 (Run log) |
+| 2026-10-22 | to open | | `CRANK_CLAIM_PAUSED=1`: one position left unclaimed shows `Sending to your wallet` and the owner's claim through `/api/send` lands | no result recorded; the Worker's crons were paused on 2026-10-20 (Run log) |
+| 2026-10-23 | 1792742400 | 21 | the five-claim batches, Claimed events equal the records | no result recorded; the Worker's crons were paused on 2026-10-20 (Run log) |
 | 2026-12-03 | 1796284800 | 1 ($10 Above 60,500, test wallet) | the first settlement on the relayed print: record, settle, a Lost claim with LEAN, close, all by the cron | record `5moKLuAx...` in the 08:01Z firing: price 56,038.57584387, `publish_time` 1796284817 (08:00:17Z, 17 s into the window); `settle_expiry` `4TqLG49v...` by 08:16Z, `i_star` 16; claim `5BQxmyE4...` at 08:15:4xZ: Lost, 0 USDC, mint 160.4866 LEAN (the token's whole supply); expiry closed by 08:21Z. Crank 3.03765 to 3.03665 SOL over the day's passes. `/api/tape` showed the row from 08:15:42Z, missed it for one read at 08:21:37Z (an isolate whose claim list was up to a minute old, as designed) and has it since. Not run: `check-invariants.mjs`. |
 | 2026-12-04 | 1796371200 | 0 (no position on the date) | an empty date on the relayed print: record and settle with nothing to claim, then close, all by the cron | record in the 08:00Z to 08:01Z firings: price 50,459.60600532, `publish_time` 1796371252 (08:00:52Z, 52 s into the window); `settle_expiry` `Ldf9oUi5...` at 08:15:01Z (block time), `i_star` 12; no claims; `/api/house` shows the date `closed` at the 22:05 WIB check. Not run: `check-invariants.mjs`. |
 | 2026-12-05 | 1796457600 | 4 (test wallet: Above $60,500 $5 and Below $59,000 $20 from the 12-03 spread, Above $55,500 $5 and Below $53,000 $20 from 12-04) | the first date with both sides on it: Won and Lost claims in one settlement | record in the 08:00Z firing: price 44,761.90914710, `publish_time` 1796457610 (08:00:10Z, 10 s into the window); `settle_expiry` `3RBkXseu...` at 08:15:01Z (block time), `i_star` 1. Claims, one payout tx `vUnG5epW...` (slot 529681560): Below $53,000 Won, paid $52.01 net (payout 52.664424, fee $0.65), receipt `/p/HeJoyEmXQ9N3Jn6ezBER7VWbVmojSBweKurhMKHnDngQ` renders PAID; Below $59,000 Won, paid $45.87; Above $55,500 Lost, 65.0121 LEAN; Above $60,500 Lost, 63.0906 LEAN. Status `settled` at the 15:20 WIB check, not yet closed. Not run: `check-invariants.mjs`. |
