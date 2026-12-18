@@ -85,7 +85,7 @@ flowchart TB
 
 ## Path to mainnet
 
-The mainnet oracle modes are already in the program and tested on fixtures: spot from Pyth Lazer, and settlement on the one Pyth print at or after 08:00 UTC, where nobody can pick the print. The relay is a devnet-only part and goes away. A mainnet build compiles out the faucet and the test mint. The gate before real USDC is named in the spec: an external audit, a multisig with a timelock on the admin key, a seeded pool and a Pyth plan.
+The mainnet oracle modes are already in the program and tested on fixtures: spot from Pyth Lazer, and settlement on the one Pyth print at or after 08:00 UTC, where nobody can pick the print. The relay is a devnet-only part and goes away. A mainnet build compiles out the faucet and the test mint. The gate before real USDC is named in the spec: an external audit, a multisig with a timelock on the admin key, a seeded pool and a Pyth plan. What was reviewed, what is not done and how to report a problem are in [SECURITY.md](SECURITY.md).
 
 ## Layout
 
