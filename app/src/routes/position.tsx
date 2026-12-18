@@ -66,10 +66,10 @@ export function Position({ id }: { id: string }) {
       live = false;
       clearTimeout(again);
     };
-  }, []);
+  }, [named]);
 
   const printed = handed?.id === id ? handed : null;
-  const res = polled.data ?? printed?.res ?? null;
+  const res = named ? (polled.data ?? printed?.res ?? null) : null;
   const row: Row | null = res !== null && "position" in res ? res.position : null;
 
   // The position's opening lines, kept from the last live read, so its ended record still says when and at what it opened.
