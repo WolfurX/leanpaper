@@ -87,6 +87,18 @@ export async function createIxFor(program: ReturnType<typeof programFor>, volAut
 }
 
 /**
+ * The passes of a five-minute firing. The 08:15 daily firing owns its own minute. The top of each hour retries the
+ * create pass, so a failed Deribit read costs an hour of listings and not a day; dates already on chain are skipped
+ * before any fit, so a retry with nothing to list costs one book read.
+ */
+export function fiveMinutePasses(at: Date): Pass[] {
+  if (at.getUTCHours() === 8 && at.getUTCMinutes() === 15) return [];
+  const passes: Pass[] = ["settle", "void", "claim", "close"];
+  if (at.getUTCMinutes() === 0) passes.push("create");
+  return passes;
+}
+
+/**
  * An ATA is created only while the pass leaves the key above the reserve plus what the print relay needs on the same
  * key (its VAA rent and fees: without it no print lands and the date voids), and the day's budget has room.
  */

@@ -24,9 +24,16 @@ export type Snapshot = { fetchedAt: number; index: number; book: Book[]; inst: I
 export type Rows = [Book, Instrument][];
 export type Group = { ts: number; days: number; rows: Rows };
 
+// A Worker's fetch sends no User-Agent of its own. A refusal carries what Deribit's edge said into the log line,
+// since `Deribit 403` alone (every read from 2026-12-05 on) does not say who refused or why.
+const HEADERS = { "User-Agent": "leanpaper-api (+https://leanpaper.pages.dev)", Accept: "application/json" };
+
 async function json(url: string): Promise<any> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`Deribit ${r.status}`);
+  const r = await fetch(url, { headers: HEADERS });
+  if (!r.ok) {
+    const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 160);
+    throw new Error([`Deribit ${r.status}`, r.headers.get("cf-mitigated"), body].filter(Boolean).join(" "));
+  }
   return (await r.json<{ result: unknown }>()).result;
 }
 

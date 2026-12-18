@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ataAllowed, selectPasses } from "../src/routes/crank.ts";
+import { ataAllowed, fiveMinutePasses, selectPasses } from "../src/routes/crank.ts";
 import { RELAY_HEADROOM } from "../src/lib/relay.ts";
 
 const RESERVE = 50_000_000n;
@@ -90,4 +90,16 @@ test("whatever the claim pass leaves on the key still covers the relay's VAA ren
 
 test("a scheduled run just above the bare reserve creates no ATA", () => {
   assert.equal(selectPasses({ ...base, crankLamports: RESERVE + 3_500_000n }).claimCreatesAta, false);
+});
+
+test("a five-minute firing at the top of an hour also retries the create pass", () => {
+  assert.deepEqual(fiveMinutePasses(new Date("2026-12-19T09:00:00Z")), ["settle", "void", "claim", "close", "create"]);
+});
+
+test("a five-minute firing off the hour runs the chain passes only", () => {
+  assert.deepEqual(fiveMinutePasses(new Date("2026-12-19T09:05:00Z")), ["settle", "void", "claim", "close"]);
+});
+
+test("the five-minute firing of 08:15 runs nothing: the daily firing owns that minute", () => {
+  assert.deepEqual(fiveMinutePasses(new Date("2026-12-19T08:15:00Z")), []);
 });

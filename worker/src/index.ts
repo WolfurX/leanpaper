@@ -9,7 +9,7 @@ import type { Env } from "./lib/program.ts";
 import { relayOnce, sourceRpc } from "./lib/relay.ts";
 import { snapshot } from "./lib/deribit.ts";
 import { build } from "./routes/build.ts";
-import { crank, runPasses, selectPasses, writeDigest } from "./routes/crank.ts";
+import { crank, fiveMinutePasses, runPasses, selectPasses, writeDigest } from "./routes/crank.ts";
 import type { Pass } from "./routes/crank.ts";
 import { house } from "./routes/house.ts";
 import { fitExpiry, loadCore, market } from "./routes/market.ts";
@@ -97,9 +97,9 @@ async function scheduled(event: ScheduledController, env: Env): Promise<void> {
       } catch (e) {
         console.error("fit", e);
       }
-      // The 15 8 firing of the same minute owns the chain passes.
-      if (!(at.getUTCHours() === 8 && at.getUTCMinutes() === 15)) {
-        await run(await scheduledSel(env, conn, ["settle", "void", "claim", "close"]));
+      {
+        const passes = fiveMinutePasses(at);
+        if (passes.length > 0) await run(await scheduledSel(env, conn, passes));
       }
       break;
   }
