@@ -170,11 +170,21 @@ export function Bet() {
       );
     run();
     const id = setInterval(() => run(dateRef.current ?? undefined), 30_000);
-    getHistory().then((h) => live && setHist(h), () => {});
+    // The week of prices behind the chart is one read; a failed one is asked again every 5 s until it answers.
+    let again = 0;
+    const week = () =>
+      getHistory().then(
+        (h) => live && setHist(h),
+        () => {
+          if (live) again = window.setTimeout(week, 5_000);
+        },
+      );
+    week();
     return () => {
       live = false;
       clearInterval(id);
       clearTimeout(retry);
+      clearTimeout(again);
     };
   }, []);
   useEffect(() => {
