@@ -58,6 +58,28 @@ flowchart LR
 
 [`SPEC.md`](SPEC.md) is the full specification: every formula, account, instruction, limit and screen.
 
+## Check it yourself
+
+1. Open https://leanpaper.pages.dev, press Connect a wallet, then Use a guest key, take test USDC from the wallet menu and sign the sentence. Or read a finished position: [a settled receipt](https://leanpaper.pages.dev/p/HeJoyEmXQ9N3Jn6ezBER7VWbVmojSBweKurhMKHnDngQ) with its settlement transaction.
+2. Compare the house's books with the vault:
+
+   ```
+   curl -s https://leanpaper-api.leanpaper.workers.dev/api/house
+   curl -s https://api.devnet.solana.com -H 'content-type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"getTokenAccountBalance","params":["9jbWx3ey5Y989hxMnu3myonYJTyETWdWbEj3HSQX1hAr"]}'
+   ```
+
+   The first call is the Worker's own report and carries `program.vault.amount`; the second reads the same token account from a public devnet RPC, so it is the independent check. The vault holds at least `pool.e + pool.unclaimed + pool.staker_pool + pool.dev_accrued` from the first call, and more by the premiums of dates still open ([SPEC.md](SPEC.md) 2.4).
+3. Every settled date has its settlement transaction in `settlements[].tx` of the first call. Open it at `https://explorer.solana.com/tx/<tx>?cluster=devnet`.
+4. Run the tests. Every expected number comes from `vectors/`, not from the code under test.
+
+   ```
+   cd worker && npm ci && npm test
+   cd app    && npm ci && npm test && npm run build
+   ```
+
+   The Worker tests need `python3` on the path.
+
 ## Path to mainnet
 
 The mainnet oracle modes are already in the program and tested on fixtures: spot from Pyth Lazer, and settlement on the one Pyth print at or after 08:00 UTC, where nobody can pick the print. The relay is a devnet-only part and goes away. A mainnet build compiles out the faucet and the test mint. The gate before real USDC is named in the spec: an external audit, a multisig with a timelock on the admin key, a seeded pool and a Pyth plan.
