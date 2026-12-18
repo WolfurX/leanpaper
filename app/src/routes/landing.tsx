@@ -489,6 +489,7 @@ const TICKS = Array.from({ length: 11 }, (_, i) => i);
 /**
  * One level against its whole, as an instrument: a label line, a gauge, a foot line. The gauge is a well in the desk
  * with glass over it; behind the glass the level is lit for the share, in percent of the scale, over ticks at tenths.
+ * At zero nothing is lit: the level is not drawn, so its light is not thrown on the glass either.
  */
 function Gauge({ head, value, share, left, right }: { head: string; value: string; share: number; left: string; right: string }) {
   return (
@@ -498,9 +499,7 @@ function Gauge({ head, value, share, left, right }: { head: string; value: strin
         <span>{value}</span>
       </p>
       <Glass wellClassName="gauge" className="gauge__glass" over ariaHidden>
-        <span className="gauge__scale">
-          <span className="gauge__level" style={{ width: `${share}%` }} />
-        </span>
+        <span className="gauge__scale">{share > 0 && <span className="gauge__level" style={{ width: `${share}%` }} />}</span>
         <span className="gauge__ticks">
           {TICKS.map((i) => (
             <i key={i} className={i % 5 === 0 ? "gauge__tick gauge__tick--major" : "gauge__tick"} style={{ left: `${i * 10}%` }} />
