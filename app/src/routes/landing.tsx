@@ -244,8 +244,10 @@ export function Landing() {
           <figure className="papers" aria-label="The app: the sentence you sign">
             <Machine to={to} spot={spotS} readAt={spotAt} line={none} light={light} label={status === "closed" ? null : "Make this prediction"}>
               <p className={`lp-sentence sentence${v === null || loading ? " lp-sentence--pending" : ""}`}>
-                I think BTC will be <Field to={to} r={fields[0]} v={words.side} /> <Field to={to} r={fields[1]} v={words.strike} ph={loading} /> on{" "}
-                <Field to={to} r={fields[2]} v={words.date} ph={loading} />. If I put <Field to={to} r={fields[3]} v={words.amount} /> I&nbsp;get{" "}
+                I think BTC will be <Field to={to} r={fields[0]} v={words.side} name="Side" />{" "}
+                <Field to={to} r={fields[1]} v={words.strike} ph={loading} name={v === null ? undefined : "Strike"} /> on{" "}
+                <Field to={to} r={fields[2]} v={words.date} ph={loading} name={v === null ? undefined : "Date"} />. If I put{" "}
+                <Field to={to} r={fields[3]} v={words.amount} name="Amount" /> I&nbsp;get{" "}
                 <span className={`lp-mark${loading ? " ph" : ""}`}>{v === null ? "a payout" : v.a.get}</span>.
               </p>
               {v !== null && (
@@ -456,10 +458,14 @@ function CurveLine({ curveAge, readAt, loading }: { curveAge: string | null; rea
   return <SourceLine source="Options market" age={old(Number(curveAge) + Math.max(0, now - readAt) / 1000)} />;
 }
 
-/** A value the app lets you change, on the shade of a field; its own box rolls inside it. It goes to the app. */
-function Field({ v, r, ph, to }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean; to: string }) {
+/**
+ * A value the app lets you change, on the shade of a field; its own box rolls inside it. It goes to the app. Its name is
+ * the Bet screen's for the same field, the role word and then the value ("Strike $47,000"); a value still loading is
+ * not read, and with no date open the words on the paper ("a price", "a date") are the name.
+ */
+function Field({ v, r, ph, to, name }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean; to: string; name?: string }) {
   return (
-    <Link href={to} className="lp-blank hw-field">
+    <Link href={to} className="lp-blank hw-field" ariaLabel={name === undefined ? undefined : ph ? name : `${name} ${v}`}>
       <span className={`lp-blank__v${ph ? " ph" : ""}`} ref={r}>
         {v}
       </span>
