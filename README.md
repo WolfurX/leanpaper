@@ -78,7 +78,7 @@ flowchart TB
 
    ```
    cd worker && npm ci && npm test
-   cd app    && npm ci && npm test && npm run build
+   cd ../app && npm ci && npm test && npm run build
    ```
 
    The Worker tests need `python3` on the path.
