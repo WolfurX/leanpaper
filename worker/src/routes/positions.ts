@@ -1,7 +1,7 @@
 // GET /api/positions/:owner and /api/position/:id (SPEC 6.1): Position accounts with the live chance, ended positions
 // from the claim records, and the claim indexer's backfill by signature for positions with neither.
 import { Hono } from "hono";
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, SystemProgram } from "@solana/web3.js";
 import type { Connection } from "@solana/web3.js";
 import { feeWinI, sync } from "../lib/fees.ts";
 import { claimRecord, getClaim, getPrint, listClaims, putClaim, reply } from "../lib/log.ts";
@@ -31,18 +31,28 @@ import type { App, Core } from "./market.ts";
 export const positions = new Hono<App>();
 
 const BACKFILL_MAX = 20;
+// The closing transaction of a Position is the newest one on its address (getSignaturesForAddress answers newest
+// first), so a few signatures are enough and an address with a long history costs no more than a short one.
+const BACKFILL_SIGS = 3;
 
-/** The claim record of a Position that is gone, from the Claimed event in its closing transaction. */
+/**
+ * The claim record of a Position that is gone, from the Claimed event in its closing transaction. A node that fails
+ * answers null (no record found), so a page reads 404 or an empty list instead of a 500.
+ */
 async function backfill(env: App["Bindings"], conn: Connection, position: PublicKey): Promise<ClaimRecord | null> {
-  const program = programFor(conn);
-  for (const s of await conn.getSignaturesForAddress(position, { limit: 10 })) {
-    if (s.err !== null) continue;
-    const t = await conn.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-    const ev = claimedEvents(program, t?.meta?.logMessages ?? []).find((x) => x.position.equals(position));
-    if (ev === undefined) continue;
-    const record = claimRecord(ev, s.signature, s.slot, null);
-    await putClaim(env.LOG, record);
-    return record;
+  try {
+    const program = programFor(conn);
+    for (const s of (await conn.getSignaturesForAddress(position, { limit: BACKFILL_SIGS })).slice(0, BACKFILL_SIGS)) {
+      if (s.err !== null) continue;
+      const t = await conn.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      const ev = claimedEvents(program, t?.meta?.logMessages ?? []).find((x) => x.position.equals(position));
+      if (ev === undefined) continue;
+      const record = claimRecord(ev, s.signature, s.slot, null);
+      await putClaim(env.LOG, record);
+      return record;
+    }
+  } catch (e) {
+    console.error("backfill", position.toBase58(), e);
   }
   return null;
 }
@@ -101,15 +111,20 @@ positions.get("/api/positions/:owner", async (c) => {
   const conn = rpc(c.env);
   const program = programFor(conn);
   const lean = ata(owner, pda.lean(), TOKEN_2022);
-  const [core, mine, ended, [userInfo, stakeInfo, leanInfo, usdcInfo]] = await Promise.all([
+  const [core, mine, [userInfo, stakeInfo, leanInfo, usdcInfo]] = await Promise.all([
     loadCore(conn),
     listAccounts(conn, program, "position", decodePosition, [{ memcmp: { offset: 8, bytes: owner.toBase58() } }]),
-    // the daily KV list cap reads as no ended positions rather than a failed page
-    listClaims(c.env.LOG, owner.toBase58()).catch((): Awaited<ReturnType<typeof listClaims>> => []),
     conn.getMultipleAccountsInfo([pda.user(owner), pda.stake(owner), lean, ata(owner, pda.musdc())]),
   ]);
   const expiryKeys = [...new Set(mine.map((m) => m.account.expiry.toBase58()))].map((k) => new PublicKey(k));
-  const infos = expiryKeys.length === 0 ? [] : await conn.getMultipleAccountsInfo(expiryKeys);
+  // An owner with no User account has no claim records (they are written only for a position, and no instruction
+  // closes a User), so the KV list waits for the first batch and runs beside the expiry read, only for an owner who
+  // has one. The daily KV list cap reads as no ended positions rather than a failed page.
+  type Claims = Awaited<ReturnType<typeof listClaims>>;
+  const [infos, ended] = await Promise.all([
+    expiryKeys.length === 0 ? [] : conn.getMultipleAccountsInfo(expiryKeys),
+    userInfo === null ? ([] as Claims) : listClaims(c.env.LOG, owner.toBase58()).catch((): Claims => []),
+  ]);
   const expiries = new Map(expiryKeys.map((k, n) => [k.toBase58(), infos[n] === null ? null : decodeExpiry(program, infos[n]!.data)]));
   const open: Row[] = [];
   for (const { pubkey, account: p } of mine) {
@@ -173,6 +188,9 @@ positions.get("/api/position/:id", async (c) => {
     const openTx = sigs.length === 0 ? null : sigs[sigs.length - 1].signature;
     return reply({ position: { ...row(key, p, e, core, await getPrint(c.env.LOG, Number(e.ts))), open_tx: openTx } });
   }
+  // An account that exists and is neither the program's nor a System-owned empty one cannot be a closed Position (that
+  // address is a PDA of the program; anyone can only send it lamports), so there is nothing to walk.
+  if (info !== null && !(info.owner.equals(SystemProgram.programId) && info.data.length === 0)) return reply({ error: "no such position" }, 404);
   const record = (await getClaim(c.env.LOG, key.toBase58())) ?? (await backfill(c.env, conn, key));
   if (record === null) return reply({ error: "no such position" }, 404);
   return reply({ ended: record, print: record.expiry_ts === null ? null : await getPrint(c.env.LOG, Number(record.expiry_ts)) });
