@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { age, countdown, hourUtc, lean, multiple, pct, price, signedPct, timeUtc, trunc, usd, usdFloor, usdWhole } from "../src/lib/format.ts";
+import { age, countdown, hourUtc, lean, multiple, nextOpen, pct, price, signedPct, timeUtc, trunc, usd, usdFloor, usdWhole } from "../src/lib/format.ts";
 
 // Expected strings are the SPEC 7.2 and 7.3 figures ([C 4], [C 19]), not re-runs of the code.
 test("amounts round to the cent where shown and floor where they bound", () => {
@@ -33,4 +33,12 @@ test("ages, countdowns and UTC times", () => {
 
 test("a hash splits into a head of three and a tail of two", () => {
   assert.deepEqual(trunc("4xQabcdefghijklmnopqrstuvwxyz9f"), ["4xQ", "9f"]);
+});
+
+test("the next listing time is the top of the next hour, or 08:15 UTC when that comes first", () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  assert.equal(nextOpen(Date.parse("2026-12-18T16:54:00Z")), at("2026-12-18T17:00:00Z"));
+  assert.equal(nextOpen(Date.parse("2026-12-18T08:05:00Z")), at("2026-12-18T08:15:00Z"));
+  assert.equal(nextOpen(Date.parse("2026-12-18T08:15:00Z")), at("2026-12-18T09:00:00Z"));
+  assert.equal(nextOpen(Date.parse("2026-12-18T23:30:00Z")), at("2026-12-19T00:00:00Z"));
 });

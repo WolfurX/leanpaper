@@ -418,9 +418,11 @@ export function Bet() {
     else {
       const line = oddsPaused
         ? "Chance paused by the keeper."
-        : curveAge === null
-          ? "Chance paused: no options feed for this date yet."
-          : `Chance paused: the options feed is ${old(curveAge)}.`;
+        : dateTs === null
+          ? "No date is open right now."
+          : curveAge === null
+            ? "Chance paused: no options feed for this date yet."
+            : `Chance paused: the options feed is ${old(curveAge)}.`;
       v = { line, label: putIn, disabled: true, dim: true };
     }
   } else if (q?.reason === "EntryClosed") v = { line: null, label: putIn, disabled: true, dim: false };

@@ -132,3 +132,12 @@ export const count = (n: number, one: string, many: string): string =>
 
 export const explorerTx = (sig: string): string => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 export const explorerAccount = (key: string): string => `https://explorer.solana.com/address/${key}?cluster=devnet`;
+
+/** The next time the keeper lists dates: 08:15 UTC each day, and the top of every hour while a date is missing. */
+export function nextOpen(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  d.setUTCHours(8, 15, 0, 0);
+  if (d.getTime() <= nowMs) d.setUTCDate(d.getUTCDate() + 1);
+  const hour = (Math.floor(nowMs / 3_600_000) + 1) * 3_600_000;
+  return Math.min(d.getTime(), hour) / 1000;
+}

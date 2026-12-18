@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { house as getHouse, lineQuote, market as getMarket, useNow, usePoll } from "../lib/api.ts";
 import type { ExpiryRow, House, Market, Quote, Spot } from "../lib/api.ts";
-import { age, ago, atBoth, atBothSec, dateShort, explorerAccount, lean, multiple, num, old, pct, price, usd, usdWhole, weekday } from "../lib/format.ts";
+import { age, ago, atBoth, atBothSec, dateShort, explorerAccount, lean, multiple, nextOpen, num, old, pct, price, usd, usdWhole, weekday } from "../lib/format.ts";
 import { Items, SourceLine } from "../components/paper.tsx";
 import { Glass, Key, Plate } from "../components/hardware.tsx";
 import { PayoutBook, busiest } from "../components/book.tsx";
@@ -29,13 +29,6 @@ const PPM = 1_000_000n;
 
 // ---- dates: the viewer's local date and time first, UTC once in brackets where a settle time is named; the weekday
 // in a heading is the same local date the sentence names ----
-/** The next 08:15 UTC, when the day's new dates open. */
-function nextOpen(nowMs = Date.now()): number {
-  const d = new Date(nowMs);
-  d.setUTCHours(8, 15, 0, 0);
-  if (d.getTime() <= nowMs) d.setUTCDate(d.getUTCDate() + 1);
-  return d.getTime() / 1000;
-}
 
 // ---- the line the page shows ----
 type Pick = { exp: ExpiryRow; j: number };
