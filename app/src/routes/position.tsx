@@ -49,8 +49,23 @@ export function Position({ id }: { id: string }) {
   useEffect(() => {
     if (handed !== null) history.replaceState(null, "", location.href);
   }, [handed]);
+  // The week of prices under the receipt is one read; a failed one is asked again every 5 s until it answers.
   useEffect(() => {
-    if (named) getHistory().then(setHist, () => {});
+    if (!named) return;
+    let live = true;
+    let again = 0;
+    const week = () =>
+      getHistory().then(
+        (h) => live && setHist(h),
+        () => {
+          if (live) again = window.setTimeout(week, 5_000);
+        },
+      );
+    week();
+    return () => {
+      live = false;
+      clearTimeout(again);
+    };
   }, []);
 
   const printed = handed?.id === id ? handed : null;
