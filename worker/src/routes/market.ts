@@ -9,6 +9,7 @@ import type { Snapshot } from "../lib/deribit.ts";
 import { addTicket, admit, caps, exposure } from "../lib/caps.ts";
 import type { Caps } from "../lib/caps.ts";
 import { ladderFor, fitSmile, refuseReasons, sviSmile } from "../lib/smile.ts";
+import { u64 } from "../lib/input.ts";
 import { day } from "../lib/limits.ts";
 import { putPost, reply } from "../lib/log.ts";
 import {
@@ -320,6 +321,12 @@ const specSpot = (s: Spot, now: number) => ({
   slot: s.slot,
 });
 
+/** An expiry argument: a decimal under 2^63, since the program's seed holds it as an i64. */
+const expiryArg = (v: string | undefined): bigint | null => {
+  const n = u64(v);
+  return n !== null && n < 1n << 63n ? n : null;
+};
+
 // ---- routes ----
 market.get("/api/spot", async (c) => {
   const spot = await readSpot(rpc(c.env));
@@ -335,19 +342,21 @@ market.get("/api/quote", (c) =>
     const q = c.req.query();
     const side = q.side === "Below" ? "Below" : q.side === "Above" ? "Above" : null;
     const j = Number(q.j);
-    if (side === null || !Number.isInteger(j) || j < 0 || j >= NSTRIKE || !/^\d+$/.test(q.stake ?? "") || !/^\d+$/.test(q.expiry ?? "")) {
+    const stake = u64(q.stake);
+    const expiryTs = expiryArg(q.expiry);
+    const tol = q.tol_ppm === undefined ? 10_000n : u64(q.tol_ppm);
+    if (side === null || !Number.isInteger(j) || j < 0 || j >= NSTRIKE || stake === null || expiryTs === null) {
       return reply({ error: "side, j, stake and expiry are required" }, 400);
     }
+    if (tol === null) return reply({ error: "tol_ppm is an unsigned integer" }, 400);
     const conn = rpc(c.env);
     const program = programFor(conn);
-    const expiryKey = pda.expiry(pda.market(), BigInt(q.expiry));
+    const expiryKey = pda.expiry(pda.market(), expiryTs);
     const core = await loadCore(conn, [expiryKey]);
     if (core.extra[0] === null) return reply({ error: "no such expiry" }, 404);
     const now = BigInt(nowSec());
     const ctx: Ctx = { config: core.config, pool: core.pool, expiry: decodeExpiry(program, core.extra[0]), market: core.market, spot: core.spot, now };
-    const stake = BigInt(q.stake);
     const ev = evaluate(ctx, side, j, stake);
-    const tol = BigInt(q.tol_ppm ?? "10000");
     return reply({
       listed: ev.listed,
       reason: ev.reason,
@@ -375,7 +384,11 @@ market.get("/api/market", (c) =>
     const program = programFor(conn);
     const want = c.req.query("expiry");
     let lazy: PostOutcome | null = null;
-    if (want !== undefined && /^\d+$/.test(want)) lazy = await lazyPost(c.env, conn, pda.expiry(pda.market(), BigInt(want)));
+    if (want !== undefined) {
+      const ts = expiryArg(want);
+      if (ts === null) return reply({ error: "expiry is a unix time in seconds" }, 400);
+      lazy = await lazyPost(c.env, conn, pda.expiry(pda.market(), ts));
+    }
     // A post that did not land is the cause of a stale chance on screen: keep its reason in the Worker's log.
     if (lazy !== null && "skipped" in lazy && lazy.skipped !== "curve fresh" && lazy.skipped !== "posted by another isolate") console.warn("lazy post", want, lazy.skipped);
     const [core, all] = await Promise.all([loadCore(conn), listAccounts(conn, program, "expiry", decodeExpiry)]);

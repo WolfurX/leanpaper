@@ -8,6 +8,7 @@ import { Keypair } from "@solana/web3.js";
 import type { Env } from "../src/lib/program.ts";
 import { u64 } from "../src/lib/input.ts";
 import { build } from "../src/routes/build.ts";
+import { market } from "../src/routes/market.ts";
 import { memoryKv } from "./kv.ts";
 
 const house = Keypair.generate();
@@ -80,4 +81,39 @@ test("a strike_idx of 0 and 63 as a JSON number (the app, send-checks) or a stri
     assert.equal((await res.json<{ detail: string }>()).detail, "no such expiry", `strike_idx ${JSON.stringify(strike_idx)}`);
     assert.deepEqual(rpcCalls, ["getAccountInfo"]);
   }
+});
+
+const get = (path: string) => market.request(path, {}, env());
+const quote = (over: Record<string, string>) =>
+  get(`/api/quote?${new URLSearchParams({ expiry: "1792396800", side: "Above", j: "5", stake: "10000000", tol_ppm: "10000", ...over })}`);
+
+test("/api/quote refuses a tol_ppm that is not a number, a stake over u64 and an expiry over 2^63 with a 400 and no RPC call", async () => {
+  for (const over of [{ tol_ppm: "abc" }, { tol_ppm: "-1" }, { stake: "1".repeat(21) }, { stake: "18446744073709551616" }, { expiry: "9".repeat(26) }, { expiry: "9223372036854775808" }]) {
+    const res = await quote(over);
+    assert.equal(res.status, 400, JSON.stringify(over));
+    assert.ok(typeof (await res.json<{ error: string }>()).error === "string");
+  }
+  assert.deepEqual(rpcCalls, []);
+});
+
+test("/api/quote reads the chain for the largest stake and expiry that fit and for a missing tol_ppm", async () => {
+  for (const over of [{ stake: "18446744073709551615" }, { expiry: "9223372036854775807" }, { tol_ppm: "0" }]) {
+    rpcCalls = [];
+    await quote(over);
+    assert.ok(rpcCalls.length > 0, JSON.stringify(over));
+  }
+  rpcCalls = [];
+  await get("/api/quote?expiry=1792396800&side=Above&j=5&stake=10000000");
+  assert.ok(rpcCalls.length > 0);
+});
+
+test("/api/market refuses an expiry that is not a decimal under 2^63 and asks the chain for one that is", async () => {
+  for (const expiry of ["9".repeat(26), "abc", "-5", "9223372036854775808"]) {
+    const res = await get(`/api/market?expiry=${expiry}`);
+    assert.equal(res.status, 400, expiry);
+    assert.ok(typeof (await res.json<{ error: string }>()).error === "string");
+  }
+  assert.deepEqual(rpcCalls, []);
+  await get("/api/market?expiry=1792396800");
+  assert.ok(rpcCalls.length > 0);
 });
