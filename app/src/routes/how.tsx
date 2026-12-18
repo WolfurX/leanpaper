@@ -4,7 +4,8 @@
 // age of the read, the caps and the rest flat on the desk below.
 import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
-import { age, atBothSec, dateShort, lean, monthDay, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
+import type { ExpiryRow } from "../lib/api.ts";
+import { age, atBothSec, dateShort, lean, monthDay, num, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
 import { PayoutBook, busiest } from "../components/book.tsx";
 import { Glass } from "../components/hardware.tsx";
@@ -66,7 +67,10 @@ export function How() {
   const H = h.data;
   const m = mk.data;
   const e = m === null ? null : (m.expiries.find((x) => Number(x.ts) - now / 1000 >= 5 * 86_400) ?? m.expiries[0] ?? null);
-  const bookExp = m === null ? null : busiest(m.expiries, e);
+  // With no stake on any date the book is drawn for the latest date the options market has a curve for, the date the
+  // landing's sentence names; a date days out has none until the keeper can price it.
+  const priced = m === null ? null : m.expiries.reduce<ExpiryRow | null>((a, x) => (x.curve_age_s !== null && (a === null || BigInt(x.ts) > BigInt(a.ts)) ? x : a), null);
+  const bookExp = m === null ? null : busiest(m.expiries, priced ?? e);
   const ph = (v: string | null | undefined, f: (x: string) => string, holder: string) => (v === null || v === undefined ? <span className="ph">{holder}</span> : f(v));
   const window = m === null ? null : Number(m.params.settle_window_s) / 60;
   return (
@@ -91,7 +95,7 @@ export function How() {
             <h2 className="sentence-sm">What is lean paper?</h2>
             <p>
               lean paper is a prediction on the price of BTC, on Solana: will BTC be above or below one price at{" "}
-              {e === null ? "3:00 pm" : timeLocal(e.ts)} (08:00 UTC) on one date. Every position is against the house, one pool run by this program,
+              {e === null ? "3:00\u00a0pm" : timeLocal(e.ts)} (08:00&nbsp;UTC) on one date. Every position is against the house, one pool run by this program,
               not against other people.
             </p>
             <ul>
@@ -111,7 +115,7 @@ export function How() {
               <li>Get test USDC from the wallet tray.</li>
               <li>Open the app and pick a date, above or below, a price and an amount. The slip shows the chance and what it pays.</li>
               <li>Sign in your wallet. The receipt that prints is your position.</li>
-              <li>The date settles at {e === null ? "3:00 pm" : timeLocal(e.ts)} (08:00 UTC). If you won, the payout comes to your wallet minutes later.</li>
+              <li>The date settles at {e === null ? "3:00\u00a0pm" : timeLocal(e.ts)} (08:00&nbsp;UTC). If you won, the payout comes to your wallet minutes later.</li>
             </ol>
           </section>
 
@@ -144,14 +148,14 @@ export function How() {
           <section id="settlement">
             <h2 className="sentence-sm">Settlement</h2>
             <p>
-              Devnet: the earliest Pyth BTC/USD price recorded on chain at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00 UTC), within{" "}
+              Devnet: the earliest Pyth BTC/USD price recorded on chain at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00&nbsp;UTC), within{" "}
               {window ?? ""} minutes. Pyth no longer publishes BTC on Solana devnet, so each minute we copy the price Pyth signs and publishes on Fogo
               to the devnet price account, where Pyth's program checks the signatures, and record it. A price we do not copy is skipped, and if none
               is recorded in the window every position on the date is refunded. Anyone with Pyth access could post an earlier price, which is why
               this mode is devnet only.
             </p>
             <p>
-              Mainnet: the unique Pyth update with the first publish time at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00 UTC), valid
+              Mainnet: the unique Pyth update with the first publish time at or after {e === null ? "" : `${timeLocal(e.ts)} `}(08:00:00&nbsp;UTC), valid
               for 7 days from the expiry; after that every position on the date is refunded. We hold the only key that can fetch the mainnet print.
             </p>
           </section>
@@ -276,7 +280,7 @@ export function How() {
               <Line k="Supply">{lean(H.token.supply)}</Line>
               <Line k="Staked">{lean(H.token.staked)}</Line>
               <Line k="Cap">{lean(H.token.cap)}</Line>
-              <Line k="h, basis minted on">{usd(H.token.h)}</Line>
+              <Line k="Mint basis, fees kept">{usd(H.token.h)}</Line>
             </section>
             <section className="rows">
               <h2 className="label muted">For the curious</h2>
@@ -298,7 +302,7 @@ export function How() {
                 </div>
               ))}
               <Line k="Transactions it still pays for today">
-                {H.send_budget_today.sends_left}, up to {sol(H.send_budget_today.lamports_left)}
+                {num(Number(H.send_budget_today.sends_left))}, up to {sol(H.send_budget_today.lamports_left)}
               </Line>
             </section>
           </>

@@ -153,8 +153,8 @@ export function Landing() {
   const H: House | null = hs.data;
   const tp = useTape();
   const farExp = m === null || latest === null ? null : (m.expiries.find((e) => e.ts === latest) ?? null);
-  const bookExp = m === null ? null : busiest(m.expiries, farExp);
   const sel = m === null ? null : pick(m);
+  const bookExp = m === null ? null : busiest(m.expiries, sel?.exp ?? farExp);
   const k1 = sel === null ? null : `${sel.exp.ts}|${sel.j}`;
   const ask = (k: string) => () => {
     const [expiry, j] = k.split("|");
@@ -244,8 +244,10 @@ export function Landing() {
           <figure className="papers" aria-label="The app: the sentence you sign">
             <Machine to={to} spot={spotS} readAt={spotAt} line={none} light={light} label={status === "closed" ? null : "Make this prediction"}>
               <p className={`lp-sentence sentence${v === null || loading ? " lp-sentence--pending" : ""}`}>
-                I think BTC will be <Field to={to} r={fields[0]} v={words.side} /> <Field to={to} r={fields[1]} v={words.strike} ph={loading} /> on{" "}
-                <Field to={to} r={fields[2]} v={words.date} ph={loading} />. If I put <Field to={to} r={fields[3]} v={words.amount} /> I&nbsp;get{" "}
+                I think BTC will be <Field to={to} r={fields[0]} v={words.side} name="Side" />{" "}
+                <Field to={to} r={fields[1]} v={words.strike} ph={loading} name={v === null ? undefined : "Strike"} /> on{" "}
+                <Field to={to} r={fields[2]} v={words.date} ph={loading} name={v === null ? undefined : "Date"} />. If I put{" "}
+                <Field to={to} r={fields[3]} v={words.amount} name="Amount" /> I&nbsp;get{" "}
                 <span className={`lp-mark${loading ? " ph" : ""}`}>{v === null ? "a payout" : v.a.get}</span>.
               </p>
               {v !== null && (
@@ -286,7 +288,7 @@ export function Landing() {
             </div>
             <div className="item">
               <h3 className="sentence-sm">One print settles it</h3>
-              <p>One Pyth BTC/USD print at {farExp === null ? "08:00 UTC" : atBoth(farExp.ts)} decides every position on the date.</p>
+              <p>One Pyth BTC/USD print at {farExp === null ? "08:00\u00a0UTC" : atBoth(farExp.ts)} decides every position on the date.</p>
             </div>
             <div className="item">
               <h3 className="sentence-sm">The chance has a source</h3>
@@ -306,7 +308,7 @@ export function Landing() {
               <>
                 <table className="board text">
                   <caption className="label">
-                    {F(v.date)}, settles {sel === null ? "08:00 UTC" : atBoth(sel.exp.ts)}. The options market's chance at each price.
+                    {F(v.date)}, settles {sel === null ? "08:00\u00a0UTC" : atBoth(sel.exp.ts)}. The options market's chance at each price.
                   </caption>
                   <thead>
                     <tr>
@@ -431,6 +433,9 @@ export function Landing() {
         )}
         <nav aria-label="More">
           <Link href="/how">How it works</Link>
+          <a href="https://github.com/WolfurX/leanpaper" target="_blank" rel="noreferrer">
+            Source
+          </a>
         </nav>
       </footer>
     </div>
@@ -456,10 +461,14 @@ function CurveLine({ curveAge, readAt, loading }: { curveAge: string | null; rea
   return <SourceLine source="Options market" age={old(Number(curveAge) + Math.max(0, now - readAt) / 1000)} />;
 }
 
-/** A value the app lets you change, on the shade of a field; its own box rolls inside it. It goes to the app. */
-function Field({ v, r, ph, to }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean; to: string }) {
+/**
+ * A value the app lets you change, on the shade of a field; its own box rolls inside it. It goes to the app. Its name is
+ * the Bet screen's for the same field, the role word and then the value ("Strike $47,000"); a value still loading is
+ * not read, and with no date open the words on the paper ("a price", "a date") are the name.
+ */
+function Field({ v, r, ph, to, name }: { v: string; r: RefObject<HTMLSpanElement | null>; ph?: boolean; to: string; name?: string }) {
   return (
-    <Link href={to} className="lp-blank hw-field">
+    <Link href={to} className="lp-blank hw-field" ariaLabel={name === undefined ? undefined : ph ? name : `${name} ${v}`}>
       <span className={`lp-blank__v${ph ? " ph" : ""}`} ref={r}>
         {v}
       </span>
@@ -489,6 +498,7 @@ const TICKS = Array.from({ length: 11 }, (_, i) => i);
 /**
  * One level against its whole, as an instrument: a label line, a gauge, a foot line. The gauge is a well in the desk
  * with glass over it; behind the glass the level is lit for the share, in percent of the scale, over ticks at tenths.
+ * At zero nothing is lit: the level is not drawn, so its light is not thrown on the glass either.
  */
 function Gauge({ head, value, share, left, right }: { head: string; value: string; share: number; left: string; right: string }) {
   return (
@@ -498,9 +508,7 @@ function Gauge({ head, value, share, left, right }: { head: string; value: strin
         <span>{value}</span>
       </p>
       <Glass wellClassName="gauge" className="gauge__glass" over ariaHidden>
-        <span className="gauge__scale">
-          <span className="gauge__level" style={{ width: `${share}%` }} />
-        </span>
+        <span className="gauge__scale">{share > 0 && <span className="gauge__level" style={{ width: `${share}%` }} />}</span>
         <span className="gauge__ticks">
           {TICKS.map((i) => (
             <i key={i} className={i % 5 === 0 ? "gauge__tick gauge__tick--major" : "gauge__tick"} style={{ left: `${i * 10}%` }} />

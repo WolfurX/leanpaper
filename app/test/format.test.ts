@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { age, countdown, hourUtc, lean, multiple, nextOpen, pct, price, signedPct, timeUtc, trunc, usd, usdFloor, usdWhole } from "../src/lib/format.ts";
+import { age, atBoth, atBothSec, clockUtc, countdown, dateTime, hourUtc, lean, multiple, nextOpen, pct, price, signedPct, timeLocal, timeUtc, trunc, usd, usdFloor, usdWhole } from "../src/lib/format.ts";
 
 // Expected strings are the SPEC 7.2 and 7.3 figures ([C 4], [C 19]), not re-runs of the code.
 test("amounts round to the cent where shown and floor where they bound", () => {
@@ -27,8 +27,20 @@ test("chances, prices, moves and multiples read as in the sentence", () => {
 test("ages, countdowns and UTC times", () => {
   assert.equal(age(172), "172 s ago");
   assert.equal(countdown(5 * 86400 + 22 * 3600 + 9), "5 d 22 h left");
-  assert.equal(timeUtc(2139897821), "08:03:41 UTC");
+  assert.equal(timeUtc(2139897821), "08:03:41\u00a0UTC");
   assert.equal(hourUtc(2139898500), "08:15");
+  assert.equal(clockUtc(2139898500), "08:15\u00a0UTC");
+});
+
+// A time never breaks before "am", "pm" or "UTC": each is joined to its digits by U+00A0, and the one space a line may
+// break at is the one before the bracket. The patterns hold in any zone the test runs in.
+test("a time holds its day period and its UTC on one line", () => {
+  const ts = 2139897821;
+  assert.match(timeLocal(ts), /^\d{1,2}:\d\d\u00a0(am|pm)$/);
+  assert.match(dateTime(ts), /, \d{1,2}:\d\d\u00a0(am|pm)$/);
+  assert.match(atBoth(ts), /\d\u00a0(am|pm) \(\d\d:\d\d\u00a0UTC\)$/);
+  assert.match(atBothSec(ts), /^\d{1,2}:\d\d:41\u00a0(am|pm) \(08:03:41\u00a0UTC\)$/);
+  for (const s of [timeLocal(ts), dateTime(ts), atBoth(ts), atBothSec(ts)]) assert.doesNotMatch(s, /[\u202f ](am|pm|UTC)/);
 });
 
 test("a hash splits into a head of three and a tail of two", () => {
