@@ -42,7 +42,8 @@ export type Group = { ts: number; days: number; rows: Rows };
 const HEADERS = { "User-Agent": "leanpaper-api (+https://leanpaper.pages.dev)", Accept: "application/json" };
 
 async function json(url: string): Promise<any> {
-  const r = await fetch(url, { headers: originKey === undefined ? HEADERS : { ...HEADERS, "x-relay-key": originKey } });
+  // A feed that never answers fails the read after 6 s instead of holding the request.
+  const r = await fetch(url, { headers: originKey === undefined ? HEADERS : { ...HEADERS, "x-relay-key": originKey }, signal: AbortSignal.timeout(6_000) });
   if (!r.ok) {
     const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").trim();
     // An edge block page opens with markup boilerplate; its title and error code are what say who refused.

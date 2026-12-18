@@ -163,8 +163,15 @@ async function lazyPostOnce(env: Env, conn: Connection, expiryKey: PublicKey): P
   if (expiry.curveTs > 0n && nowSec() - Number(expiry.curveTs) <= LAZY_THRESHOLD_S) return { skipped: "curve fresh" };
 
   const core = await loadCore(conn);
-  const snap = await snapshot();
-  const fit = fitExpiry(expiry, core.config, core.market, core.spot, snap);
+  // The options feed is a third party's: when Deribit refuses or times out, the post is skipped and the page keeps the
+  // curve on chain, which is what /api/market and /api/build already do with a skipped post.
+  let fit: FitResult;
+  try {
+    fit = fitExpiry(expiry, core.config, core.market, core.spot, await snapshot());
+  } catch (e) {
+    console.warn("lazy post feed", e);
+    return { skipped: "options feed unavailable" };
+  }
   if (!fit.postable) return { skipped: fit.reasons.join("; ") };
 
   // Another isolate may have landed a post since the read above: re-read curve_ts at processed.
