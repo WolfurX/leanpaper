@@ -79,6 +79,14 @@ test("ipHash is the sha256 hex of the address", async () => {
   assert.equal(await ipHash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 });
 
+test("ipHash keys an IPv4 address as it is and an IPv6 address by its /64", async () => {
+  assert.equal(await ipHash("203.0.113.9"), "d861b7e91033ebc1c1e8e7af3929010158b3241b54ca87ef73e79c32f26400ec");
+  assert.equal(await ipHash("2001:db8:1:2:a::1"), "1a0d8f34b278770b15d98234495a89df3b1161463d142f2fe594d65a81d2c0cc");
+  assert.equal(await ipHash("2001:db8:1:2:a::1"), await ipHash("2001:db8:1:2:b::9"));
+  assert.notEqual(await ipHash("2001:db8:1:2::1"), await ipHash("2001:db8:1:3::1"));
+  assert.equal(await ipHash("::ffff:203.0.113.9"), await ipHash("203.0.113.9"));
+});
+
 test("recordSend adds one send and the charge to the three counters with a 2 day TTL", async () => {
   const { kv, store, puts } = memoryKv({ "rl:w:o:2026-10-18": JSON.stringify({ n: 2, lamports: 100 }) });
   const keys = sendKeys("o", "h", "2026-10-18");

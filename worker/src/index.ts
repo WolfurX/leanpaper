@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { day, spentToday } from "./lib/limits.ts";
-import { admit } from "./lib/guard.ts";
+import { admit, clientKey } from "./lib/guard.ts";
 import { putFit, reply } from "./lib/log.ts";
 import { STATUS_OPEN, assertProgramId, decodeExpiry, keypair, listAccounts, programFor, rpc } from "./lib/program.ts";
 import type { Env } from "./lib/program.ts";
@@ -26,7 +26,7 @@ app.use("*", (c, next) => {
 });
 app.use("/api/*", (c, next) => cors({ origin: c.env.APP_ORIGIN })(c, next));
 app.use("/api/*", async (c, next) => {
-  const client = c.req.header("cf-connecting-ip") ?? "unknown";
+  const client = clientKey(c.req.header("cf-connecting-ip") ?? "unknown");
   if (!admit(client)) return reply({ error: "Too many requests. Try again in a minute." }, 429);
   await next();
 });
