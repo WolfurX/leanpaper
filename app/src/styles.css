@@ -5,7 +5,7 @@
 
 @font-face {
   font-family: "Martian Mono";
-  src: url("/fonts/MartianMono-Variable.ttf") format("truetype");
+  src: url("/fonts/MartianMono-latin.woff2") format("woff2");
   font-weight: 100 800;
   font-stretch: 75% 112.5%;
   font-style: normal;
@@ -170,6 +170,8 @@ button { font: inherit; font-variation-settings: inherit; }
 .nw { white-space: nowrap; }
 .id { overflow-wrap: anywhere; }
 .id, .link.id { user-select: text; -webkit-user-select: text; }
+/* Read out, not drawn: the name of a screen whose objects already show what it is. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---- shell: the top bar and the page on the desk ---- */
 #root {
@@ -219,8 +221,9 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
 /* ---- TopBar: the bar (hardware.css), with the wordmark debossed in it and test money engraved beside it, the page
         keys Predict, Positions, Stake and How as small latching keys (the page you are on stays down), and the wallet
         key. Under 480px of its own width it is two rows, wordmark, money and wallet then the page keys; a wallet too
-        long to sit beside the wordmark takes a row of its own. Under 380px Stake leaves the bar for the wallet sheet's
-        list (its LEAN row links to Stake) and test money is set in two short lines. ---- */
+        long to sit beside the wordmark takes a row of its own. Under 380px test money is set in two short lines. Under
+        375px Stake leaves the bar for the wallet sheet's list (its LEAN row links to Stake): from 375px the four page
+        keys fit the row with a two digit count of positions, and under it they run into the bar's side padding. ---- */
 .lp-topbar { container-type: inline-size; }
 .lp-topbar__in {
   display: flex;
@@ -251,8 +254,10 @@ main.bet > .lp-printer { position: relative; z-index: 1; max-width: none; --lp-p
   .lp-topbar__nav { order: 1; flex: 1 0 100%; }
 }
 @container (max-width: 379px) {
-  .lp-topbar__stake { display: none; }
   .lp-topbar__money { width: min-content; white-space: normal; }
+}
+@container (max-width: 374px) {
+  .lp-topbar__stake { display: none; }
 }
 
 /* ---- Slip: the paper surface. The one implementation of the serrated edge. ---- */

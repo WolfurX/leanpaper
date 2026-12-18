@@ -1,6 +1,6 @@
 // Entry and shell (SPEC 7.1): the fixture settles first, then the wallet provider (Standard Wallets and the guest key
 // of lib/guest.ts, no ConnectionProvider: the app never talks to an RPC), the wallet data and a router of six routes.
-import { useEffect, useState } from "react";
+import { Component, useEffect, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { WalletProvider } from "@solana/wallet-adapter-react";
@@ -112,13 +112,32 @@ function Header() {
   );
 }
 
+/** What the tab, the history and a screen reader call each page: the page's name, then the product's. */
+const NAMES: Record<string, string> = { "/app": "Predict", "/positions": "Positions", "/stake": "Stake", "/how": "How it works" };
+const POSITION = /^\/p\/([^/]+)$/;
+
+function title(path: string): string {
+  const name = POSITION.test(path) ? "Position" : NAMES[path];
+  return name === undefined ? "lean paper" : `${name}, lean paper`;
+}
+
+/** The id as the address spells it. An escape cut off mid way (a share link that lost its end) cannot be decoded: the
+ *  raw text goes on as the id, and the Position page says there is no such position. */
+function segment(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 function Route() {
   const path = usePath();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [path]);
-  const p = path.match(/^\/p\/([^/]+)$/);
-  if (p !== null) return <Position id={decodeURIComponent(p[1])} />;
+  const p = path.match(POSITION);
+  if (p !== null) return <Position id={segment(p[1])} />;
   if (path === "/positions") return <Positions />;
   if (path === "/stake") return <Stake />;
   if (path === "/how") return <How />;
@@ -126,13 +145,39 @@ function Route() {
   return <Landing />;
 }
 
+/** The screens whose drawn objects stand where a headline would: each carries its name as a heading that is read out, not drawn. */
+const UNSEEN = new Set(["/app", "/positions", "/stake"]);
+
+/**
+ * A page that throws while it draws gives its place to one line, so a fault in one page never empties the whole
+ * screen. The shell keys it by the path: leaving the page is what clears it, and the bar above it still works.
+ */
+class Guard extends Component<{ line: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  render(): ReactNode {
+    return this.state.failed ? <main>{this.props.line}</main> : this.props.children;
+  }
+}
+
 /** The landing has its own top bar; every other route sits under the app's wallet header. */
 function Shell() {
   const path = usePath();
+  // set here, above the guard, so a page that failed to draw still carries its own name and not the last page's
+  useEffect(() => {
+    document.title = title(path);
+  }, [path]);
+  const unseen = UNSEEN.has(path);
+  const Line = unseen ? "p" : "h1"; // a page has one heading: where the shell prints none, the line is it
   return (
     <>
       {/^\/(app|positions|stake|how|p\/[^/]+)$/.test(path) ? <Header /> : null}
-      <Route />
+      {unseen ? <h1 className="unseen">{NAMES[path]}</h1> : null}
+      <Guard key={path} line={<Line className="display-sm">This page could not be shown. Reload to try again.</Line>}>
+        <Route />
+      </Guard>
     </>
   );
 }

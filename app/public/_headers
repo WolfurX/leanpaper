@@ -1,0 +1,22 @@
+# Response headers for the app on Cloudflare Pages (Vite copies this file to dist/). A path takes every rule that
+# matches it, so a hashed asset gets its cache rule and the rules of /* together.
+
+# Vite names every file under /assets/ by a hash of its content, so a name never changes what it holds.
+# Pages answers a missing path with index.html (200, text/html), and that answer takes this rule too: a request for
+# an asset name that no longer exists is kept as that page for a year. Harmless while the build has one hashed entry
+# chunk that only the always revalidated index.html names. A build that loads chunks later has to look at this again.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The fonts keep their names across builds, so a week, not for ever. A changed font takes a new file name.
+/fonts/*
+  Cache-Control: public, max-age=604800
+
+# No page may frame the app, no base element may move its addresses, no plugin content, no form posts anywhere
+# (the app's one form never submits). Scripts, styles and connections are not restricted here: a wallet extension
+# injects its own.
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
+  X-Frame-Options: DENY
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
