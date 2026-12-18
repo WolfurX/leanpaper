@@ -1,6 +1,7 @@
 // The data boundary: every number on screen comes through here from the Worker's /api/* (never an RPC). In dev a
 // `data` query param swaps in a fixture from app/fixtures at this one place (SPEC 7.11 worst case).
 import { useEffect, useRef, useState } from "react";
+import { getJson } from "./http.ts";
 
 const API = import.meta.env.DEV ? "" : "https://leanpaper-api.leanpaper.workers.dev";
 
@@ -189,21 +190,17 @@ export const fixtureNow = (): Fixture | null => fx;
 const never = <T,>(): Promise<T> => new Promise<T>(() => {});
 const refused = <T,>(): Promise<T> => Promise.reject({ refusal: "Fixture" });
 
-/** With a fixture: the slice it holds, a promise that never settles while loading. */
+/** With a fixture: the slice it holds (what it lacks is refused as the Worker refuses what does not exist), a promise that never settles while loading. */
 function from<T>(pick: (f: Fixture) => T | undefined, real: () => Promise<T>): Promise<T> {
   if (fx === null) return real();
   if (fx.loading) return never();
   const v = pick(fx);
-  return v === undefined ? Promise.reject({ error: "not in the fixture" }) : Promise.resolve(v);
+  return v === undefined ? Promise.reject({ error: "not in the fixture", status: 404 }) : Promise.resolve(v);
 }
 
 // ---- requests ----
-async function get<T>(path: string): Promise<T> {
-  const r = await fetch(API + path);
-  const body = await r.json();
-  if (!r.ok) throw body;
-  return body as T;
-}
+/** A refused read throws its HTTP status beside the body's `error` (lib/http.ts). */
+const get = <T,>(path: string): Promise<T> => getJson<T>(API + path);
 
 /** POST bodies come back whole, refusals included: the caller reads `refusal` and `error`. */
 async function post<T>(path: string, body: unknown): Promise<T | Refusal> {
@@ -224,7 +221,7 @@ export const quote = (a: QuoteArgs) =>
 /** The landing's quote for its line: the same request the Bet screen makes. */
 export const lineQuote = quote;
 export const positions = (owner: string) => from((f) => f.positions, () => get<PositionsResponse>(`/api/positions/${owner}`));
-export const position = (id: string) => from((f) => f.position?.[id], () => get<PositionResponse>(`/api/position/${id}`));
+export const position = (id: string) => from((f) => f.position?.[id], () => get<PositionResponse>(`/api/position/${encodeURIComponent(id)}`));
 export const house = () => from((f) => f.house, () => get<House>("/api/house"));
 export const tape = () => from((f) => f.tape, () => get<Tape>("/api/tape"));
 export const history = () => from((f) => f.history, () => get<History>("/api/history"));
