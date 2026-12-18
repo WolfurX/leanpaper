@@ -333,12 +333,12 @@ for size in 320x780 390x844 1280x800; do
   if [ "$size" = 1280x800 ]; then gate "setup /app at 1280: monitor wider than the printer, px" "${3:-none}" ">= 200" "$(ge "${3:-0}" 200)"; fi
 done
 # The bar: its height (53 before the strip, 97 in two rows), the key that is down is the page's own and only that one,
-# nothing in it lit, and Stake in it only from 380 px of bar width.
+# nothing in it lit, and Stake in it only from 375 px of bar width.
 BAR='(async()=>{await new Promise(r=>setTimeout(r,500));const h=document.querySelector("header.lp-topbar");const c=[...h.querySelectorAll("[aria-current=page]")].map(e=>e.textContent.trim().split(" ")[0]);const d=[...h.querySelectorAll(".hw-key.is-down")].length;const st=h.querySelector(".lp-topbar__stake");const lit=h.querySelectorAll(".hw-key:not(.hw-key--plain)").length;return [Math.round(h.getBoundingClientRect().height),c.join("+")||"none",d,st!==null&&st.getClientRects().length>0?"stake":"nostake",lit].join(" ")})()'
 for size in 320x780 390x844 1280x800; do
   w=${size%x*}
   hh=56; [ "$w" -lt 480 ] && hh=100
-  stk=stake; [ "$w" -lt 380 ] && stk=nostake
+  stk=stake; [ "$w" -lt 375 ] && stk=nostake
   for pg in app positions stake how; do
     case $pg in app) want_c=Predict ;; positions) want_c=Positions ;; stake) want_c=Stake ;; *) want_c=How ;; esac
     r=$(ev "/$pg?$D=live" "$size" "$BAR" 2500)
@@ -514,11 +514,11 @@ else
   gate "contrast probe on the calendar" "${r:-none}" "10 colours" 0
 fi
 # Movement without the browser's own back: on every app page the wordmark goes to the landing and the bar holds a key to
-# every page (Stake from 380 px of bar width, else in the wallet sheet), and the Position page has its key to Positions.
+# every page (Stake from 375 px of bar width, else in the wallet sheet), and the Position page has its key to Positions.
 NAVJ='(async()=>{await new Promise(r=>setTimeout(r,600));const h=document.querySelector("header.lp-topbar");const v=e=>e.getClientRects().length>0;const keys=[...h.querySelectorAll(".lp-topbar__nav a[href]")].filter(v).map(e=>e.getAttribute("href")).join(",");const back=[...document.querySelectorAll("main a.hw-key[href=\"/positions\"]")].filter(v).length;return [h.querySelector("a.lp-brand").getAttribute("href"),keys,back].join(" ")})()'
 for size in 320x780 390x844 1280x800; do
   w=${size%x*}
-  ks=/app,/positions,/stake,/how; [ "$w" -lt 380 ] && ks=/app,/positions,/how
+  ks=/app,/positions,/stake,/how; [ "$w" -lt 375 ] && ks=/app,/positions,/how
   for p in /app /positions "/p/$first" /stake /how; do
     bk=0; case $p in /p/*) bk=1 ;; esac
     r=$(ev "$p?$D=live" "$size" "$NAVJ" 2500)
