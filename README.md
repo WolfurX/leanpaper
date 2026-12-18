@@ -93,9 +93,11 @@ The mainnet oracle modes are already in the program and tested on fixtures: spot
 - `vectors/` the Python reference that every expected number in a test comes from.
 - `worker/` the Cloudflare Worker: API, keeper, relay, settlement cron (Hono, TypeScript).
 - `app/` the site (Vite, React, plain CSS).
-- `scripts/` devnet scripts; `scripts/shot.sh` shoots every screen at three widths and runs 371 measured checks.
+- `scripts/` devnet scripts; `scripts/shot.sh` shoots every screen at three widths and runs 371 measured checks (it needs two headless-browser helper scripts that are not in this repo).
 - [`deployments/devnet.md`](deployments/devnet.md) the address ledger and the log of every deploy and on-chain action.
 - `design-system/` the design tokens and the briefs each screen was built from.
+- `spike/` the first week's probes (oracle, smile fit, Anchor, Lazer), kept as evidence and read-only.
+- `docs/` README images and the share-card source.
 
 ## Run it
 
