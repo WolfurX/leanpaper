@@ -42,13 +42,14 @@ The last commit before submissions closed (2026-12-08 21:00 UTC) is `e011609`. L
 ## How it works
 
 ```mermaid
-flowchart LR
-  D[Deribit BTC options] -->|smile per date| W[Worker: keeper, relay, cron]
-  F[Pyth update signed on Fogo] -->|replayed each minute| W
-  W -->|post_curve| P[Anchor program]
-  W -->|Pyth's signed bytes| R[Pyth receiver on devnet]
+flowchart TB
+  D[Deribit BTC options] --> W
+  F[Pyth update signed on Fogo] --> W
+  W[Worker: keeper, relay, cron]
+  W -->|post_curve| P[Anchor program on devnet]
+  W -->|Pyth's signed bytes| R[Pyth receiver]
   R -->|verified price| P
-  A[App] -->|build and send, house pays the fee| W
+  A[App] -->|build and send, the house pays the fee| W
   W -->|open_position, signed by the user| P
   P -->|positions, payout book, settlements| A
 ```
