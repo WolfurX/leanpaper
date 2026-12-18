@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { house, market, useNow, usePoll } from "../lib/api.ts";
 import type { ExpiryRow } from "../lib/api.ts";
-import { age, atBothSec, dateShort, lean, monthDay, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
+import { age, atBothSec, dateShort, lean, monthDay, num, pct, price, sol, timeLocal, usd, usdWhole } from "../lib/format.ts";
 import { explorerAccount, explorerTx } from "../lib/format.ts";
 import { PayoutBook, busiest } from "../components/book.tsx";
 import { Glass } from "../components/hardware.tsx";
@@ -280,7 +280,7 @@ export function How() {
               <Line k="Supply">{lean(H.token.supply)}</Line>
               <Line k="Staked">{lean(H.token.staked)}</Line>
               <Line k="Cap">{lean(H.token.cap)}</Line>
-              <Line k="h, basis minted on">{usd(H.token.h)}</Line>
+              <Line k="Mint basis, fees kept">{usd(H.token.h)}</Line>
             </section>
             <section className="rows">
               <h2 className="label muted">For the curious</h2>
@@ -302,7 +302,7 @@ export function How() {
                 </div>
               ))}
               <Line k="Transactions it still pays for today">
-                {H.send_budget_today.sends_left}, up to {sol(H.send_budget_today.lamports_left)}
+                {num(Number(H.send_budget_today.sends_left))}, up to {sol(H.send_budget_today.lamports_left)}
               </Line>
             </section>
           </>
