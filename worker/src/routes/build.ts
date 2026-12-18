@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { ComputeBudgetProgram, PublicKey } from "@solana/web3.js";
 import type { TransactionInstruction } from "@solana/web3.js";
 import { feeWinI } from "../lib/fees.ts";
+import { readJson, u64 } from "../lib/input.ts";
 import { reply } from "../lib/log.ts";
 import {
   PROGRAM_ID,
@@ -28,28 +29,23 @@ import {
   unstake,
 } from "../lib/program.ts";
 import type { Position } from "../lib/program.ts";
-import { lazyPost, LAZY_THRESHOLD_S } from "./market.ts";
+import { lazyPost, LAZY_THRESHOLD_S, NSTRIKE } from "./market.ts";
 import type { App } from "./market.ts";
 
 export const build = new Hono<App>();
 
 const bad = (detail: string) => reply({ refusal: "BadRequest", detail }, 400);
 
-/** An unsigned 64-bit argument, a JSON number or a decimal string; null for anything else. */
-const u64 = (v: string | number | undefined): bigint | null => {
-  if (!/^\d+$/.test(String(v ?? ""))) return null;
-  const n = BigInt(String(v));
-  return n < 1n << 64n ? n : null;
-};
-
 build.post("/api/build", async (c) => {
-  const body = await c.req.json<{
+  const read = await readJson(c);
+  if (read instanceof Response) return read;
+  const body = read as {
     kind: string;
     owner: string;
     feePayer: string;
     args?: Record<string, string | number>;
     turnstileToken?: string;
-  }>();
+  };
   let owner: PublicKey;
   try {
     owner = new PublicKey(body.owner);
@@ -73,6 +69,9 @@ build.post("/api/build", async (c) => {
       const amount = u64(args.stake);
       const minPayout = u64(args.min_payout ?? 0);
       if (ts === null || amount === null || minPayout === null) return bad("expiry, stake and min_payout are unsigned integers");
+      // the app and the scripts send a JSON number, a decimal string is as good; the program's strike index is a u8 under NSTRIKE
+      const strikeIdx = u64(args.strike_idx);
+      if (strikeIdx === null || strikeIdx >= BigInt(NSTRIKE)) return bad(`strike_idx is an integer from 0 to ${NSTRIKE - 1}`);
       const expiryKey = pda.expiry(pda.market(), ts);
       const info = await conn.getAccountInfo(expiryKey);
       if (info === null) return bad("no such expiry");
@@ -92,7 +91,7 @@ build.post("/api/build", async (c) => {
         expiry: expiryKey,
         seq,
         side: args.side === "Below" || args.side === 1 ? 1 : 0,
-        strikeIdx: Number(args.strike_idx),
+        strikeIdx: Number(strikeIdx),
         stake: stakeAmount,
         minPayout,
       });

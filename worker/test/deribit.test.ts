@@ -67,3 +67,19 @@ test("with no relay named, reads go to Deribit and carry no relay key", async ()
     f.restore();
   }
 });
+
+test("a read Deribit never answers fails within 6 seconds", { timeout: 8_000 }, async () => {
+  const real = globalThis.fetch;
+  // Like fetch, the stand-in answers only when the request is aborted: with no signal on the request it hangs for good.
+  globalThis.fetch = ((_url: string, init?: RequestInit) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+    })) as typeof fetch;
+  const t0 = Date.now();
+  try {
+    await assert.rejects(history1W(Date.parse("2026-12-18T14:00:00Z")));
+    assert.ok(Date.now() - t0 <= 6_500, `the read gave up after ${Date.now() - t0} ms`);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

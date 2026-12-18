@@ -272,3 +272,40 @@ test("a claim that landed answers with its signature even when its record cannot
   assert.equal(res.status, 200);
   assert.equal((await res.json<{ signature: string; confirmed: boolean }>()).signature, SIG);
 });
+
+// Input that is no transaction at all: refused before a key is read or an RPC call is made.
+const postRaw = (kv: KVNamespace, body: string, headers: Record<string, string> = {}) =>
+  send.request("/api/send", { method: "POST", body, headers: { "cf-connecting-ip": "203.0.113.9", ...headers } }, env(kv));
+
+test("a body that is not JSON, not an object, or has no tx string is a 400 BadRequest and nothing is called", async () => {
+  for (const raw of ["not json", "{}", '{"tx":123}', '{"tx":null}', "[]", "null", ""]) {
+    const res = await postRaw(memoryKv().kv, raw);
+    assert.equal(res.status, 400, `body ${JSON.stringify(raw)}`);
+    assert.equal((await res.json<{ refusal: string }>()).refusal, "BadRequest");
+  }
+  assert.deepEqual(calls, {}, "no RPC call and no siteverify");
+});
+
+test("a tx of 2,201 characters is a 400 and one of 2,200 is read as a transaction", async () => {
+  const long = await postRaw(memoryKv().kv, JSON.stringify({ tx: "A".repeat(2201) }));
+  assert.equal(long.status, 400);
+  assert.equal((await long.json<{ refusal: string }>()).refusal, "BadRequest");
+  assert.deepEqual(calls, {});
+  // 2,200 characters that decode to nothing: past the length check, refused by the allow-list as no transaction
+  const edge = await postRaw(memoryKv().kv, JSON.stringify({ tx: "!".repeat(2200) }));
+  assert.equal((await edge.json<{ refusal: string }>()).refusal, "BadMessage");
+});
+
+test("a body declared over 8,192 bytes is a 413, and so is one whose text is", async () => {
+  const declared = await postRaw(memoryKv().kv, "{}", { "content-length": "9000" });
+  assert.equal(declared.status, 413);
+  const long = await postRaw(memoryKv().kv, JSON.stringify({ tx: "A", turnstileToken: "t".repeat(9000) }));
+  assert.equal(long.status, 413);
+  assert.deepEqual(calls, {});
+});
+
+test("a body of 8,192 bytes is read", async () => {
+  const pad = "x".repeat(8192 - JSON.stringify({ tx: await faucetTx(), turnstileToken: "" }).length);
+  const res = await postRaw(memoryKv().kv, JSON.stringify({ tx: await faucetTx(), turnstileToken: pad }));
+  assert.equal(res.status, 200);
+});
