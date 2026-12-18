@@ -100,7 +100,7 @@ export function Position({ id }: { id: string }) {
       return (
         <main>
           {back}
-          <h1 className="display-sm">No position with this&nbsp;id.</h1>
+          <h1 className="display-sm">No position with this id.</h1>
           <Stage>
             <Plate keycap={{ label: "Make a prediction", lit: true, href: "/app" }} />
           </Stage>
@@ -118,7 +118,7 @@ export function Position({ id }: { id: string }) {
         </div>
         {polled.error !== null && (
           <p className="text" role="status">
-            Could not load this position. Trying&nbsp;again.
+            Could not load this position. Trying again.
           </p>
         )}
       </main>
