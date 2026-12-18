@@ -170,6 +170,8 @@ button { font: inherit; font-variation-settings: inherit; }
 .nw { white-space: nowrap; }
 .id { overflow-wrap: anywhere; }
 .id, .link.id { user-select: text; -webkit-user-select: text; }
+/* Read out, not drawn: the name of a screen whose objects already show what it is. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---- shell: the top bar and the page on the desk ---- */
 #root {

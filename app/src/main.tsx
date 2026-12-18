@@ -112,12 +112,22 @@ function Header() {
   );
 }
 
+/** What the tab, the history and a screen reader call each page: the page's name, then the product's. */
+const NAMES: Record<string, string> = { "/app": "Predict", "/positions": "Positions", "/stake": "Stake", "/how": "How it works" };
+const POSITION = /^\/p\/([^/]+)$/;
+
+function title(path: string): string {
+  const name = POSITION.test(path) ? "Position" : NAMES[path];
+  return name === undefined ? "lean paper" : `${name}, lean paper`;
+}
+
 function Route() {
   const path = usePath();
   useEffect(() => {
+    document.title = title(path);
     window.scrollTo(0, 0);
   }, [path]);
-  const p = path.match(/^\/p\/([^/]+)$/);
+  const p = path.match(POSITION);
   if (p !== null) return <Position id={decodeURIComponent(p[1])} />;
   if (path === "/positions") return <Positions />;
   if (path === "/stake") return <Stake />;
@@ -126,12 +136,16 @@ function Route() {
   return <Landing />;
 }
 
+/** The screens whose drawn objects stand where a headline would: each carries its name as a heading that is read out, not drawn. */
+const UNSEEN = new Set(["/app", "/positions", "/stake"]);
+
 /** The landing has its own top bar; every other route sits under the app's wallet header. */
 function Shell() {
   const path = usePath();
   return (
     <>
       {/^\/(app|positions|stake|how|p\/[^/]+)$/.test(path) ? <Header /> : null}
+      {UNSEEN.has(path) ? <h1 className="unseen">{NAMES[path]}</h1> : null}
       <Route />
     </>
   );
