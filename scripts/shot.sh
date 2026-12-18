@@ -21,7 +21,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 OUT=${OUT:-app/shots}
 mkdir -p "$OUT"
-B=/home/rizki/wiki/bin
+B=$HOME/wiki/bin
 PORT=${PORT:-5199}
 U=http://127.0.0.1:$PORT
 # The fixture param, assembled from two parts so this file passes its own grep.

@@ -1,6 +1,6 @@
 # Task: the landing with the receipt printer
 
-Repo `/home/rizki/projects/leanpaper`. Read `CLAUDE.md` first; its rules bind. You write under `app/src/` (the landing's files: `routes/landing.tsx`, `routes/story.tsx`, `landing.css`, and new small components beside them), `app/fixtures/` if a state needs one, and `scripts/shot.sh`. Do not change `app/src/components/printer.tsx` or `printer.css` beyond what the landing strictly needs (say what and why in your report), and not `bet.tsx`. No commit, no deploy, nothing sent to a chain, nothing under `worker/`, `program/`, `design-system/project/`, `app/sketches/`, and not `SPEC.md` or `CLAUDE.md`.
+Repo `~/projects/leanpaper`. Read `CLAUDE.md` first; its rules bind. You write under `app/src/` (the landing's files: `routes/landing.tsx`, `routes/story.tsx`, `landing.css`, and new small components beside them), `app/fixtures/` if a state needs one, and `scripts/shot.sh`. Do not change `app/src/components/printer.tsx` or `printer.css` beyond what the landing strictly needs (say what and why in your report), and not `bet.tsx`. No commit, no deploy, nothing sent to a chain, nothing under `worker/`, `program/`, `design-system/project/`, `app/sketches/`, and not `SPEC.md` or `CLAUDE.md`.
 
 ## What Rizki decided (2026-12-02)
 
@@ -26,11 +26,11 @@ States: ready (figures live), loading (layout reserved, light `off`, key unlit),
 
 ## Work in rounds
 
-Build, then at least two critique rounds: shoot the hero at 390 and 1280 in the live fixture, 3x crops of the machine, each gauge and the plate; look at them beside the app's Bet shots and the sketch's `final-ready-*` crops (`/home/rizki/.cache/rook-tmp/lp-skeuo/shots/`); fix what is flatter, blurrier or lit differently than the printer.
+Build, then at least two critique rounds: shoot the hero at 390 and 1280 in the live fixture, 3x crops of the machine, each gauge and the plate; look at them beside the app's Bet shots and the sketch's `final-ready-*` crops (`~/.cache/rook-tmp/lp-skeuo/shots/`); fix what is flatter, blurrier or lit differently than the printer.
 
 ## Checks before you report
 
-- `npm run typecheck` and `npm run build` in `app/` through `/home/rizki/wiki/bin/polite`.
+- `npm run typecheck` and `npm run build` in `app/` through `~/wiki/bin/polite`.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh`: every gate ok, with the landing's shots and gates updated for the new hero (the three fixtures at 320, 390, 1280; `scrollWidth <= innerWidth`; tap targets; the chart gates untouched) and new ones for the gauges and the plate (contrast of figures and of the key's label, with `design-system/tools/contrast.py`).
 - Once against the live API (dev server on a free port from 8795 up, stopped by its process tree): the hero with today's market, no console error.
 - Greps over the files you wrote or changed: zero em or en dashes, middle dots, arrows; zero `text-transform: uppercase`, `transition: all`, `infinite`; every `:hover` inside the hover query; the words bet, trade, odds, guaranteed, safe absent from copy; no instruction copy.

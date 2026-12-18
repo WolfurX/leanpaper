@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage: probe.sh <label> <url> [curl extra args...]; prints status + parsed times, never the token
 label="$1"; url="$2"; shift 2
-out=/home/rizki/projects/leanpaper/spike/hermes/out/$label.json
+out=$HOME/projects/leanpaper/spike/hermes/out/$label.json
 code=$(curl -s -m 30 -o "$out" -w '%{http_code}' "$@" "$url")
 python3 -I - "$label" "$code" "$out" <<'PY'
 import sys,json

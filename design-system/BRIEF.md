@@ -1,6 +1,6 @@
 # lean paper design system: build brief
 
-You build one claude.ai Design System artifact for lean paper. Title `Lean paper`, namespace `LeanPaper`, language English. Work only inside `/home/rizki/projects/leanpaper/design-system/` (`project/` for what is published, `tools/` for your scripts, `shots/` for screenshots). Touch nothing else in the repo, write nothing in `~/wiki`, commit nothing.
+You build one claude.ai Design System artifact for lean paper. Title `Lean paper`, namespace `LeanPaper`, language English. Work only inside `~/projects/leanpaper/design-system/` (`project/` for what is published, `tools/` for your scripts, `shots/` for screenshots). Touch nothing else in the repo, write nothing in `~/wiki`, commit nothing.
 
 ## What lean paper is
 
@@ -36,7 +36,7 @@ Plain terse sentences. Buttons start with a verb and name the outcome. One term 
 
 ## Sample content: real, never invented
 
-One scenario everywhere: BTC $59,707; above $62,000 on Fri, Dec 4; $10 gets $33.56; chance 27.5% options market, priced at 29.4%; pays 3.36x; fee 2% of the profit, $0.48. More rows: `/home/rizki/.cache/rook-tmp/lp-landing/ladder.md` (the ladder), `house.md` (positions and house payouts), `btc-hourly.json` (real Deribit hourly closes for the chart). Addresses and signatures: the devnet ledger `../deployments/devnet.md`. App states: `../app/fixtures/*.json`. A figure you cannot source (a LEAN amount, a balance) is left out or taken from a fixture, and listed as provisional in your report.
+One scenario everywhere: BTC $59,707; above $62,000 on Fri, Dec 4; $10 gets $33.56; chance 27.5% options market, priced at 29.4%; pays 3.36x; fee 2% of the profit, $0.48. More rows: `~/.cache/rook-tmp/lp-landing/ladder.md` (the ladder), `house.md` (positions and house payouts), `btc-hourly.json` (real Deribit hourly closes for the chart). Addresses and signatures: the devnet ledger `../deployments/devnet.md`. App states: `../app/fixtures/*.json`. A figure you cannot source (a LEAN amount, a balance) is left out or taken from a fixture, and listed as provisional in your report.
 
 ## Components (same names in `bundle.js`, `index.d.ts`, folders)
 
@@ -47,9 +47,9 @@ README (the brand book): the idea in five lines, the receipt's anatomy, colour, 
 ## Process
 
 1. Create your artifact: Artifact tool, `type_url` `https://claude.ai/artifact/5M7UeXXcx16TP3vzVFNDzd`, title `Lean paper`, no files. Read `format.md`, `craft.md` and `cover.md` on it before writing anything.
-2. Read `/home/rizki/.claude/skills/design-system-artifacts/SKILL.md` (Pitfalls and Verification bind you) and, in `/home/rizki/Documents/pantau-brand/ds/network/NOTES-for-sisters.md`, sections 4, 5, 6 and the two sections added after the live-page check: they record what the page does with the files. That folder's `project/` and `tools/` (`lint.py`, `contrast.py`, `make-harness.py`, `set-heights.py`) are a finished example; copy and adapt the tools, not its design.
+2. Read `~/.claude/skills/design-system-artifacts/SKILL.md` (Pitfalls and Verification bind you) and, in the notes for sister systems kept with an earlier design system (private, not in this repo), sections 4, 5, 6 and the two sections added after the live-page check: they record what the page does with the files. That folder's `project/` and `tools/` (`lint.py`, `contrast.py`, `make-harness.py`, `set-heights.py`) are a finished example; copy and adapt the tools, not its design.
 3. Write under `project/`. Pin every preview with `width=N` and its measured height. Check each preview at the page's real cell width and wide.
-4. Screenshots: `/home/rizki/wiki/bin/brave-shot` and `brave-eval`, one at a time under `flock ~/.cache/rook-tmp/brave.lock`, device scale 2 at most. Look at every image you take. This machine has 7.5 GB of RAM and hangs when it runs out.
+4. Screenshots: `~/wiki/bin/brave-shot` and `brave-eval`, one at a time under `flock ~/.cache/rook-tmp/brave.lock`, device scale 2 at most. Look at every image you take. This machine has 7.5 GB of RAM and hangs when it runs out.
 5. Upload assets one file per call from inside `project/assets/`, publish once with `root` and `files`, index last, then read the artifact back and compare with local.
 6. If an upload or publish is refused, stop and report the exact call. Do not work around it.
 

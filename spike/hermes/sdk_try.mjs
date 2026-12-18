@@ -1,6 +1,6 @@
 import { HermesClient } from "@pythnetwork/hermes-client";
 import { readFileSync } from "node:fs";
-const tok = readFileSync("/home/rizki/.config/pyth/api_key","utf8").trim();
+const tok = readFileSync(process.env.HOME + "/.config/pyth/api_key","utf8").trim();
 const ID = "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43";
 for (const [name, opts] of [["noheader", {}], ["bearer", {headers:{Authorization:`Bearer ${tok}`}}]]) {
   const h = new HermesClient("https://hermes.pyth.network", opts);

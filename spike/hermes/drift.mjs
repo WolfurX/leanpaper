@@ -1,6 +1,6 @@
 import { Connection } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
-const key = readFileSync("/home/rizki/.config/helius/api_key","utf8").trim();
+const key = readFileSync(process.env.HOME + "/.config/helius/api_key","utf8").trim();
 const url = `https://devnet.helius-rpc.com/?api-key=${key}`;
 const c = new Connection(url, "confirmed");
 const rows = [];

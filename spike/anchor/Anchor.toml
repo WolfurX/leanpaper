@@ -11,7 +11,7 @@ lean_spike = "7j7qt71tQBz6ATK2sNHT2dJaTdEfqgaAneVMyZf22fYc"
 
 [provider]
 cluster = "devnet"
-wallet = "/home/rizki/projects/leanpaper/spike/keys/anchor.json"
+wallet = "~/projects/leanpaper/spike/keys/anchor.json"
 
 [scripts]
 test = "cargo test"

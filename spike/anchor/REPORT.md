@@ -1,6 +1,6 @@
 # Lane ANCHOR TOOLCHAIN: report (2026-10-17, ~05:30-06:10 UTC)
 
-Workspace: `/home/rizki/projects/leanpaper/spike/anchor/` (program `lean_spike`, id `7j7qt71tQBz6ATK2sNHT2dJaTdEfqgaAneVMyZf22fYc`, spike key pubkey `4dtZY3w8dZtymqrRtSc1WbVC8jmiVxDdUutwr5mmzwEs`, key file `/home/rizki/projects/leanpaper/spike/keys/anchor.json`).
+Workspace: `~/projects/leanpaper/spike/anchor/` (program `lean_spike`, id `7j7qt71tQBz6ATK2sNHT2dJaTdEfqgaAneVMyZf22fYc`, spike key pubkey `4dtZY3w8dZtymqrRtSc1WbVC8jmiVxDdUutwr5mmzwEs`, key file `~/projects/leanpaper/spike/keys/anchor.json`).
 
 ## Verdict
 
@@ -60,9 +60,9 @@ Split of `sum_liab` from the checkpoints (each checkpoint costs 100 CU plus the 
 
 - `solana airdrop 2/1/0.5/0.2/0.1/0.01 -u devnet -k anchor.json`: all `Error: airdrop request failed`. Raw JSON-RPC `requestAirdrop` on `https://api.devnet.solana.com`: `{"code": 429, "message": "You've either reached your airdrop limit today or the airdrop faucet has run dry. Please visit https://faucet.solana.com ..."}` on every attempt (33 attempts across 8.5 minutes in a retry loop, amounts 2/1/0.5 SOL, 11 rounds 45 s apart). Helius devnet `requestAirdrop`: `Internal server error` on every attempt (33 of 33). `devnet-pow` could not help: it needs a fee payer with SOL, and its reward is 0.0000001 SOL per solve against a 0.000005 SOL fee. The other lanes' keypairs (worker, hermes, lazer, push) all hold 0 SOL as well. The key I generated has 0 SOL on devnet; no devnet transaction was sent by this lane.
 - What is ready for a one-line retry when SOL is available (needs about 2.1 SOL at peak: buffer + program data):
-  1. `export PATH=/home/rizki/.local/share/solana/install/active_release/bin:$PATH`
-  2. `cd /home/rizki/projects/leanpaper/spike/anchor && anchor build --arch v0`
-  3. `anchor deploy --provider.cluster devnet --provider.wallet /home/rizki/projects/leanpaper/spike/keys/anchor.json --no-idl` (drop `--no-idl` to also upload the IDL as Program Metadata; untested, costs more SOL)
+  1. `export PATH=~/.local/share/solana/install/active_release/bin:$PATH`
+  2. `cd ~/projects/leanpaper/spike/anchor && anchor build --arch v0`
+  3. `anchor deploy --provider.cluster devnet --provider.wallet ~/projects/leanpaper/spike/keys/anchor.json --no-idl` (drop `--no-idl` to also upload the IDL as Program Metadata; untested, costs more SOL)
   4. `cd app && node run.mjs init && node run.mjs sum && node run.mjs core` (reads the Helius key from `~/.config/helius/api_key`, redacts it from output; `RPC_URL=` overrides for local).
   The local run of exactly these steps against `solana-test-validator` (Agave 3.1.10, port 18899, push account cloned from devnet) passed: init, two `sum_liab` sends, `liab` cells read back = python values, `read_core` against the real cloned account.
 

@@ -16,7 +16,7 @@ Writes <design-system-dir>/tools/harness/:
   index.html         every preview in a frame at its pinned width and marker height
 
 React 18.3.1 is read from tools/harness/lib/. The blob map comes from project/design-system.json.
-Adapted from the Pantau family's tools/make-harness.py.
+Adapted from an earlier design system's tools/make-harness.py.
 """
 import json
 import os

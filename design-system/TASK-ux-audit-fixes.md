@@ -1,8 +1,8 @@
 # Task: fixes from the UX audit (2026-12-03), second pass
 
-Repo `/home/rizki/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` and `SPEC.md` 7 first; their rules bind (copy terms, no em or en dashes, every figure with its source and age, the shared hardware parts, one lamp). Runs after `TASK-ux-fixes.md` (focus rings, calendar date tray, ways back, print not over the graph): build on that state, do not undo it. You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say what they must say).
+Repo `~/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` and `SPEC.md` 7 first; their rules bind (copy terms, no em or en dashes, every figure with its source and age, the shared hardware parts, one lamp). Runs after `TASK-ux-fixes.md` (focus rings, calendar date tray, ways back, print not over the graph): build on that state, do not undo it. You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say what they must say).
 
-An independent audit walked every journey as a first-time user; its shots are in `/home/rizki/.cache/rook-tmp/lp-audit/` (file names below). Each item: what a person meets today, then what to build. Words in quotes are the copy to use unless a house rule forbids it.
+An independent audit walked every journey as a first-time user; its shots are in `~/.cache/rook-tmp/lp-audit/` (file names below). Each item: what a person meets today, then what to build. Words in quotes are the copy to use unless a house rule forbids it.
 
 ## Blocking
 
@@ -42,7 +42,7 @@ An independent audit walked every journey as a first-time user; its shots are in
 
 ## Checks before you report
 
-- `npm run typecheck`, `npm run build` in `app/` through `/home/rizki/wiki/bin/polite`.
+- `npm run typecheck`, `npm run build` in `app/` through `~/wiki/bin/polite`.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh` (over 10 minutes: background, wait): every gate ok; add shots for each changed state and gates where a rule can be measured (the key's label per state, no "You think" on a non-owner fixture, no Fee row on lost and refunded, a zone on every settle time).
 - Once against the live API on a dev server (free port from 8797 up; leave 8795): a cold `/app` reaches a lit key without ever saying "paused"; no console error.
 - Greps as in the other briefs.

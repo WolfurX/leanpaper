@@ -7,7 +7,7 @@ Checks the files under <design-system-dir>/project against BRIEF.md and the Desi
 format: token file shape, colour literals in the bundle, variables that no token declares,
 component folders, preview markers and pinned widths, blob ids, banned characters and words,
 and every contrast ratio quoted in a text file against tools/contrast.py. Exit 1 on any miss.
-Adapted from the Pantau family's tools/lint.py. Standard library only.
+Adapted from an earlier design system's tools/lint.py. Standard library only.
 """
 import json
 import os

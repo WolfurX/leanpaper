@@ -8,7 +8,7 @@ pairs.json: [{"fg": "<token or #hex>", "bg": "<token or #hex>", "min": 4.5, "not
 "forbid": true marks a pair the system forbids: the row documents the miss and fails only if
 the pair passes. "min": 0 marks a decorative pair with no floor (a divider), printed for the record.
 Ratios are judged and printed rounded down to two decimals, so a quoted ratio never claims
-more than was measured. Adapted from the Pantau family's tools/contrast.py. Standard library only.
+more than was measured. Adapted from an earlier design system's tools/contrast.py. Standard library only.
 """
 import json
 import sys

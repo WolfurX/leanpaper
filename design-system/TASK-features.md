@@ -1,6 +1,6 @@
 # Task: three new features (receipt spike, the house's payout book, share a receipt)
 
-Repo `/home/rizki/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` first; its rules bind, above all: the chain prices and reserves, the Worker reads and posts, the app shows; every number on screen carries its source and age; integers in the API (strings of micro-USDC and Pyth units); no instruction copy. Runs after `TASK-skeuo-site.md`; use its shared hardware parts. You write under `worker/src/` and `worker/test/` (read-only routes only), `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say in your report what they must say).
+Repo `~/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` first; its rules bind, above all: the chain prices and reserves, the Worker reads and posts, the app shows; every number on screen carries its source and age; integers in the API (strings of micro-USDC and Pyth units); no instruction copy. Runs after `TASK-skeuo-site.md`; use its shared hardware parts. You write under `worker/src/` and `worker/test/` (read-only routes only), `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say in your report what they must say).
 
 ## What Rizki picked (2026-12-03)
 
@@ -22,7 +22,7 @@ On the Position page, a key "Save receipt" that makes a PNG of the receipt exact
 
 ## Checks before you report
 
-- Worker: `npm run typecheck` and `npm test` (through `/home/rizki/wiki/bin/polite`), new tests green; app: `npm run typecheck`, `npm run build`.
+- Worker: `npm run typecheck` and `npm test` (through `~/wiki/bin/polite`), new tests green; app: `npm run typecheck`, `npm run build`.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh`: every gate ok, with shots of each feature in the fixtures at 320, 390, 1280 and the payout book with a picked interval; a saved PNG of a fixture receipt, viewed.
 - Against the live API through a dev server (port from 8797 up; leave 8795 alone): the spike shows today's real positions (there is at least one open, on 2026-12-04 or later), the payout book shows the date's real liabilities, no console error. Do not deploy the Worker: run it locally (`wrangler dev` on a free port with the remote bindings it needs, or the route's function under node against devnet) and say how.
 - Greps as in the other briefs.

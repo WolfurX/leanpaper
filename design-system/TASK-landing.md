@@ -1,12 +1,12 @@
 # Task: the story landing in the Night desk look
 
-One file: `app/sketches/landing5-night.html`, in artifact form (no `<!doctype>`, `<html>`, `<head>`, `<body>`; a `<title>`, the font link, one `<style>`, the markup, one `<script>`), rendered for checking through `/home/rizki/wiki/bin/artifact-wrap app/sketches/landing5-night.html`, which writes `app/sketches/preview/landing5-night.html`. Those two files and your shots are all you write. No commits, nothing under `~/wiki`, nothing deployed, no other file in the repo touched.
+One file: `app/sketches/landing5-night.html`, in artifact form (no `<!doctype>`, `<html>`, `<head>`, `<body>`; a `<title>`, the font link, one `<style>`, the markup, one `<script>`), rendered for checking through `~/wiki/bin/artifact-wrap app/sketches/landing5-night.html`, which writes `app/sketches/preview/landing5-night.html`. Those two files and your shots are all you write. No commits, nothing under `~/wiki`, nothing deployed, no other file in the repo touched.
 
 ## What it is
 
-The landing page Rizki picked on 2026-11-28 is `app/sketches/landing4-story.html` (render: `/home/rizki/.cache/rook-tmp/lp-landing/shots/v4-story-reduced-1280.png` and `-390.png`). It was light: Archivo, cream ground, brown accent. On 2026-12-01 he chose a new look for all of lean paper, the Night desk design system: https://claude.ai/artifact/5UzE3pnwMu7a7giwj4xkKT, files in `design-system/project/` (`README.md`, `tokens.json`, `components/bundle.css`, each component's `README.md` and `preview.html`), renders in `design-system/shots/`, the idea and his words in `design-system/BRIEF.md`. His sentence: "night desk. i like the receipt concept. just like you're buying the option and directly receive the receipt".
+The landing page Rizki picked on 2026-11-28 is `app/sketches/landing4-story.html` (render: `~/.cache/rook-tmp/lp-landing/shots/v4-story-reduced-1280.png` and `-390.png`). It was light: Archivo, cream ground, brown accent. On 2026-12-01 he chose a new look for all of lean paper, the Night desk design system: https://claude.ai/artifact/5UzE3pnwMu7a7giwj4xkKT, files in `design-system/project/` (`README.md`, `tokens.json`, `components/bundle.css`, each component's `README.md` and `preview.html`), renders in `design-system/shots/`, the idea and his words in `design-system/BRIEF.md`. His sentence: "night desk. i like the receipt concept. just like you're buying the option and directly receive the receipt".
 
-You rebuild the landing on that system. Same sections in the same order, same copy and numbers (every figure in landing4 is sourced; `/home/rizki/.cache/rook-tmp/lp-landing/brief.md` to `brief4.md`, `ladder.md`, `house.md`, `btc-hourly.json` are the sources and still bind), new look, and the receipt as the page's concept. Read the design system README and look at `shots/Receipt.png`, `Sentence.png`, `Ladder.png`, `PriceChart.png`, `Stamp.png`, `Button.png`, `Cover.png` before writing.
+You rebuild the landing on that system. Same sections in the same order, same copy and numbers (every figure in landing4 is sourced; `~/.cache/rook-tmp/lp-landing/brief.md` to `brief4.md`, `ladder.md`, `house.md`, `btc-hourly.json` are the sources and still bind), new look, and the receipt as the page's concept. Read the design system README and look at `shots/Receipt.png`, `Sentence.png`, `Ladder.png`, `PriceChart.png`, `Stamp.png`, `Button.png`, `Cover.png` before writing.
 
 ## The look
 
@@ -26,7 +26,7 @@ You rebuild the landing on that system. Same sections in the same order, same co
 7. **Questions**: native `<details>`, same questions and answers.
 8. **Closing**: "Say where BTC will be on Friday." and the button; footer as landing4.
 
-## Motion (the gate of landing4's brief4.md binds; read ui-craft's motion rules in `/home/rizki/wiki/skills/ui-craft/SKILL.md` step 4 first)
+## Motion (the gate of landing4's brief4.md binds; read ui-craft's motion rules in `~/wiki/skills/ui-craft/SKILL.md` step 4 first)
 
 - Hero entrance once, as brief4 section 1 (headline, sub, CTA row, the papers as one group).
 - The hero demonstrates the idea once, inside 5 s, then rests: the price word changes to $64,000 with its figures ($74.04, 12.0% options market, priced at 13.3%, 7.40x, fee $1.31) and back to $62,000 by 150 ms crossfades; the button takes its pressed state; the receipt feeds out with the system's one motion (transform only, 420 ms, the system's curve). Base rules hold the rest state (both papers visible), so without script or with `prefers-reduced-motion: reduce` there is no demo and nothing is hidden. Any pointer or key input cancels the demo and snaps to rest. Timers only schedule the steps; nothing waits on an animation's end. Expose `window.demoStep(n)` for shooting.
@@ -35,7 +35,7 @@ You rebuild the landing on that system. Same sections in the same order, same co
 
 ## Checks
 
-- Shots through `/home/rizki/wiki/bin/brave-shot` of the preview file, one at a time, each under `flock ~/.cache/rook-tmp/brave.lock`, written to `/home/rizki/.cache/rook-tmp/lp-landing/shots/` as `v5-night-*`: hero at rest 1280x800; the two demo steps; the timeline at three scroll positions at 1280; full page at 1280, 390 and 320 with reduced motion (finished state), right and wrong outcome. Look at every one and fix what is cut, overlapping, unreadable or shows a photo's edge. 7.5 GB of RAM: no second browser, no build beside it.
+- Shots through `~/wiki/bin/brave-shot` of the preview file, one at a time, each under `flock ~/.cache/rook-tmp/brave.lock`, written to `~/.cache/rook-tmp/lp-landing/shots/` as `v5-night-*`: hero at rest 1280x800; the two demo steps; the timeline at three scroll positions at 1280; full page at 1280, 390 and 320 with reduced motion (finished state), right and wrong outcome. Look at every one and fix what is cut, overlapping, unreadable or shows a photo's edge. 7.5 GB of RAM: no second browser, no build beside it.
 - `scrollWidth <= innerWidth` at 390 and 320 (`bin/brave-eval`). Contrast of every text and mark pair you introduce that the system's `tools/pairs.json` does not already cover, measured with `design-system/tools/contrast.py`.
 - Greps on the file: zero em or en dashes, middle dots, arrows; zero colour literals outside the token block; zero `text-transform: uppercase`; zero `transition: all`; zero `infinite`; no `opacity: 0` outside keyframes; every `:hover` inside the hover query; the terms `bet`, `trade`, `odds`, "guaranteed", "safe" absent from copy.
 - Template check: with the name swapped for another product's, the page must stop fitting.

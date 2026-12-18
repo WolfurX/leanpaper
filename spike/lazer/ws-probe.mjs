@@ -1,5 +1,5 @@
 import WebSocket from "ws";
-const token = (await import("node:fs")).readFileSync("/home/rizki/.config/pyth/api_key","utf8").trim();
+const token = (await import("node:fs")).readFileSync(process.env.HOME + "/.config/pyth/api_key","utf8").trim();
 const host = process.argv[2] ?? "pyth-lazer-0";
 const channel = process.argv[3] ?? "fixed_rate@200ms";
 const id = Number(process.argv[4] ?? 1);

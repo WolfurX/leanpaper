@@ -4,4 +4,4 @@
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 python3 -I "$here/tools/make-harness.py" "$here" >&2
-flock "$HOME/.cache/rook-tmp/brave.lock" /home/rizki/wiki/bin/brave-eval "$here/tools/harness/index.html" 1200x900 "document.getElementById('measure').textContent" 4500
+flock "$HOME/.cache/rook-tmp/brave.lock" $HOME/wiki/bin/brave-eval "$here/tools/harness/index.html" 1200x900 "document.getElementById('measure').textContent" 4500

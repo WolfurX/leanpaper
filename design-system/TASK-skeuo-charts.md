@@ -1,6 +1,6 @@
 # Task: the price chart as an instrument, the header as hardware, the landing's $10 section
 
-Repo `/home/rizki/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` and `SPEC.md` 7 first; their rules bind (one lamp, the shared parts in `app/src/components/hardware.tsx` and `hardware.css`, no instruction copy, every figure with its source and age, no em or en dashes). You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say in your report what they must say).
+Repo `~/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` and `SPEC.md` 7 first; their rules bind (one lamp, the shared parts in `app/src/components/hardware.tsx` and `hardware.css`, no instruction copy, every figure with its source and age, no em or en dashes). You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say in your report what they must say).
 
 ## What Rizki asked (2026-12-03, from his screenshots of the live site)
 
@@ -28,7 +28,7 @@ Same lamp, same materials, same 1 px edges as the printer; reuse the shared part
 
 ## Checks before you report
 
-- `npm run typecheck`, `npm run build` in `app/` through `/home/rizki/wiki/bin/polite`; no fixture in the bundle.
+- `npm run typecheck`, `npm run build` in `app/` through `~/wiki/bin/polite`; no fixture in the bundle.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh`: every gate ok, with new shots of the three pieces at 320, 390, 1280 and gates for them (fit, tap targets, contrast of every new text pair with `design-system/tools/contrast.py`). The run takes over 10 minutes: run it in the background and wait for it.
 - Once against the live API on a dev server (free port from 8797 up; 8795 is long-running, leave it), no console error.
 - Greps as in the other briefs.

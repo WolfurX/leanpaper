@@ -15,5 +15,5 @@ for n in "${names[@]}"; do
   # a viewport under about 200px high stalls the capture on this machine (seen 2026-12-01 at 132 and 129px),
   # so short previews are shot in a 320px viewport: the extra rows show the desk ground only
   [ "$h" -ge 320 ] || h=320
-  flock "$HOME/.cache/rook-tmp/brave.lock" timeout 90 /home/rizki/wiki/bin/brave-shot "tools/harness/$n.html" "shots/$n.png" "${w}x${h}" 1500 || echo "FAILED $n"
+  flock "$HOME/.cache/rook-tmp/brave.lock" timeout 90 $HOME/wiki/bin/brave-shot "tools/harness/$n.html" "shots/$n.png" "${w}x${h}" 1500 || echo "FAILED $n"
 done

@@ -1,6 +1,6 @@
 # M0 decision: lean paper devnet spike (judge, 2026-10-17, 06:20 UTC)
 
-Inputs: the six lane reports under `/home/rizki/projects/leanpaper/spike/*/REPORT.md` (anchor, hermes, lazer, push, smile, worker), memo sections 1.3, 1.4, 1.6, 1.7 and the build plan (`/home/rizki/wiki/artifacts/solana-options-2026-10-17/memo.md`), and the judge re-runs listed in section 9. Labels: **[V lane]** measured by that lane, **[V judge]** re-measured by me today, **[I]** inferred, **[C]** computed (`python3 -I`).
+Inputs: the six lane reports under `~/projects/leanpaper/spike/*/REPORT.md` (anchor, hermes, lazer, push, smile, worker), memo sections 1.3, 1.4, 1.6, 1.7 and the build plan (`~/wiki/artifacts/solana-options-2026-10-17/memo.md`), and the judge re-runs listed in section 9. Labels: **[V lane]** measured by that lane, **[V judge]** re-measured by me today, **[I]** inferred, **[C]** computed (`python3 -I`).
 
 Rizki's decisions carried in: full stack on Cloudflare (Pages + one Worker with cron, no box, no Vercel); the user signs every bet with their own wallet, the house co-signs as fee payer (no session keys, no allowance, no deposit balance); Papertrade's fee schedule and tokenomics copied with three adjustments.
 
@@ -61,7 +61,7 @@ Mainnet consequence stated plainly: with `HermesUnique` the house holds the only
 
 ## 3. Toolchain pins for M1 and M2
 
-Rust and Solana (all from `/home/rizki/projects/leanpaper/spike/anchor/Cargo.lock`, verified by `cargo test` 6/6 and `readelf -h target/deploy/lean_spike.so` Flags `0x0` [V judge]):
+Rust and Solana (all from `~/projects/leanpaper/spike/anchor/Cargo.lock`, verified by `cargo test` 6/6 and `readelf -h target/deploy/lean_spike.so` Flags `0x0` [V judge]):
 
 | Item | Pin | Why |
 |---|---|---|
@@ -78,7 +78,7 @@ Rust and Solana (all from `/home/rizki/projects/leanpaper/spike/anchor/Cargo.loc
 | test hygiene | `svm.expire_blockhash()` between identical sends | litesvm dedups identical signed txs (`AlreadyProcessed`) [V anchor error 5] |
 | program size | 196,288 B at the default release profile; `opt-level = "z"` saves 3% of bytes for +11% CU, not worth it | [V anchor] |
 
-TypeScript (from `/home/rizki/projects/leanpaper/spike/worker/package.json` and the Node lanes):
+TypeScript (from `~/projects/leanpaper/spike/worker/package.json` and the Node lanes):
 
 | Item | Pin | Why |
 |---|---|---|
@@ -172,7 +172,7 @@ M2 (program core)
 - New `record_settle_print` (permissionless, first lower `publish_time >= T` within `[T, T+900]` wins) for `PushEarliest`; `settle_expiry` reads it. For `HermesUnique` the settle account is a fresh `PriceUpdateV2` with `prev_publish_time < T <= publish_time`.
 - Build: `anchor build --arch v0`; `bytemuck` with `min_const_generics`; no `pyth-solana-receiver-sdk/idl-build`; `expire_blockhash()` in repeated sends; size assertion on every zero_copy struct (Expiry is 1,072 B of payload, a multiple of 8, no implicit padding).
 - CU check: `open_position` budget 60k (the memo's "fail if > 200k" is far too loose: sum_liab + sanity band is 12.4k, the push read 14.7k, an SPL CPI a few k).
-- Lazer path: coded, tested in litesvm by dumping the Lazer program (`solana program dump pytd2y... -u devnet`) and installing a storage PDA whose trusted signer is a test key (`svm.set_account`); untestable on devnet until a key exists. Account order and offsets are in `/home/rizki/projects/leanpaper/spike/lazer/build-verify-tx.mjs`.
+- Lazer path: coded, tested in litesvm by dumping the Lazer program (`solana program dump pytd2y... -u devnet`) and installing a storage PDA whose trusted signer is a test key (`svm.set_account`); untestable on devnet until a key exists. Account order and offsets are in `~/projects/leanpaper/spike/lazer/build-verify-tx.mjs`.
 - `create_expiry` and `post_curve` attest `base` and `s_ref` against the push account (within 0.5%, age cap) instead of a Lazer price.
 
 M3 (sessions, allowance, faucet, points) shrinks to faucet + points: 1 session, not 1 to 2. Turnstile only on `faucet`.

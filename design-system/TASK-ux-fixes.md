@@ -1,8 +1,8 @@
 # Task: UX fixes from Rizki's test of the live site (2026-12-03)
 
-Repo `/home/rizki/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` and `SPEC.md` 7 first; their rules bind (one lamp, the shared parts in `app/src/components/hardware.tsx`, no instruction copy, every figure with its source and age, no em or en dashes). You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say in your report what they must say). An audit agent is walking the app at the same time, read-only; it shares the browser lock, so wait for the lock and never kill another process.
+Repo `~/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` and `SPEC.md` 7 first; their rules bind (one lamp, the shared parts in `app/src/components/hardware.tsx`, no instruction copy, every figure with its source and age, no em or en dashes). You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (say in your report what they must say). An audit agent is walking the app at the same time, read-only; it shares the browser lock, so wait for the lock and never kill another process.
 
-His screenshots are in `/home/rizki/Pictures/Screenshots/` (`2026-12-03_09-52-52.png`, `_09-53-36.png`, `_09-54-18.png`); look at them.
+His screenshots are in `~/Pictures/Screenshots/` (`2026-12-03_09-52-52.png`, `_09-53-36.png`, `_09-54-18.png`); look at them.
 
 ## 1. The focus ring is cut off (bug)
 
@@ -34,7 +34,7 @@ Everything new comes from the shared parts and the one lamp. Two critique rounds
 
 ## Checks before you report
 
-- `npm run typecheck`, `npm run build` in `app/` through `/home/rizki/wiki/bin/polite`.
+- `npm run typecheck`, `npm run build` in `app/` through `~/wiki/bin/polite`.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh` (over 10 minutes: run it in the background and wait): every gate ok, with the new gates and shots.
 - Once against the live API on a dev server (free port from 8797 up; 8795 is long-running, leave it): the date tray pricing the unpriced dates for real, no console error.
 - Greps as in the other briefs; no instruction copy.

@@ -10,7 +10,7 @@ Since 2026-08-26 16:00 UTC `hermes.pyth.network` (and `benchmarks.pyth.network`,
 No update was fetched, so no publish_time / prev_publish_time exist to verify, nothing was posted, and history depth is unknown.
 
 ## Part 1: HTTP probes (VERIFIED, all run today)
-Helper: `/home/rizki/projects/leanpaper/spike/hermes/probe.sh <label> <url> [curl args]`; raw bodies in `out/`.
+Helper: `~/projects/leanpaper/spike/hermes/probe.sh <label> <url> [curl args]`; raw bodies in `out/`.
 T values (python3 -I): 2026-10-16T08:00Z = 1792137600; 2026-10-17T00:00Z = 1792195200; 2026-10-10T08:00Z = 1791619200.
 Feed id e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43 (BTC/USD), `encoding=base64&parsed=true`.
 
@@ -64,4 +64,4 @@ What I did verify of the receiver path:
 6. The live push-oracle account is overwritten every second; never treat it as history.
 
 ## Files
-`/home/rizki/projects/leanpaper/spike/hermes/`: probe.sh, drift.mjs, sdk_try.mjs, push_read.mjs, POSTED.json (BLOCKED), out/ (raw responses, drift.txt, push_read.txt, sdk_try.txt). Keypair: `/home/rizki/projects/leanpaper/spike/keys/hermes.json` (unfunded).
+`~/projects/leanpaper/spike/hermes/`: probe.sh, drift.mjs, sdk_try.mjs, push_read.mjs, POSTED.json (BLOCKED), out/ (raw responses, drift.txt, push_read.txt, sdk_try.txt). Keypair: `~/projects/leanpaper/spike/keys/hermes.json` (unfunded).

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Exports the forward log as JSONL (SPEC 6.6), one {key, metadata, value} per KV key, through the Cloudflare KV REST API.
-// usage: /home/rizki/wiki/bin/cf personal node scripts/forward-log.mjs [prefix ...]   (default: fit: post: print: day:)
+// usage: ~/wiki/bin/cf personal node scripts/forward-log.mjs [prefix ...]   (default: fit: post: print: day:)
 // cf injects CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; neither is ever printed.
 import { readFileSync } from "node:fs";
 
 const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
 if (!account || !token) {
-  console.error("run this through /home/rizki/wiki/bin/cf personal node scripts/forward-log.mjs");
+  console.error("run this through ~/wiki/bin/cf personal node scripts/forward-log.mjs");
   process.exit(1);
 }
 const namespace = /^id = "(\w+)"/m.exec(readFileSync(new URL("../worker/wrangler.toml", import.meta.url), "utf8"))[1];

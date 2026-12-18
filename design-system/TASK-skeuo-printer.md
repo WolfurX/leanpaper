@@ -1,6 +1,6 @@
 # Task: the receipt printer (a skeuomorphic Bet screen, one polished sketch)
 
-One file: `app/sketches/skeuo-printer.html`, in artifact form (no `<!doctype>`, `<html>`, `<head>`, `<body>`; a `<title>`, the font link, one `<style>`, the markup, one `<script>`). Render it for checking with `/home/rizki/wiki/bin/artifact-wrap app/sketches/skeuo-printer.html`, which writes `app/sketches/preview/skeuo-printer.html` inside the real publish skeleton. That skeleton's `body` sets a system font, a white ground and black text, so set font, ground and colour on `body` yourself. Those two files and your shots (`/home/rizki/.cache/rook-tmp/lp-skeuo/shots/`) are all you write. No commit. Nothing under `app/src`, `worker/`, `program/`, `design-system/project/`.
+One file: `app/sketches/skeuo-printer.html`, in artifact form (no `<!doctype>`, `<html>`, `<head>`, `<body>`; a `<title>`, the font link, one `<style>`, the markup, one `<script>`). Render it for checking with `~/wiki/bin/artifact-wrap app/sketches/skeuo-printer.html`, which writes `app/sketches/preview/skeuo-printer.html` inside the real publish skeleton. That skeleton's `body` sets a system font, a white ground and black text, so set font, ground and colour on `body` yourself. Those two files and your shots (`~/.cache/rook-tmp/lp-skeuo/shots/`) are all you write. No commit. Nothing under `app/src`, `worker/`, `program/`, `design-system/project/`.
 
 ## What Rizki asked for (2026-12-02, his words)
 
@@ -73,7 +73,7 @@ Scenario (sourced figures of the landing sketch; do not invent others):
 
 Date "Fri, Dec 4"; a second date may be offered only greyed as "no chance yet". Amounts $10 only with figures; other amounts may scale the payout linearly from the row ($20 gets $67.12 at $62,000) and the fee with it. Receipt copy as in `landing5-night.html` (`.lp-receipt`: "I think BTC will be above $62,000 on Fri, Dec 4. I put $10.", "$33.56 if right", Put in, Pays, Fee, Reserved, Settles).
 
-## Motion (read `/home/rizki/wiki/skills/ui-craft/SKILL.md` step 4 first; its gate binds)
+## Motion (read `~/wiki/skills/ui-craft/SKILL.md` step 4 first; its gate binds)
 
 One sequence, started by pressing the key, about 2.2 s, then rest:
 
@@ -87,9 +87,9 @@ Pressing "Make another" feeds a fresh slip with the sentence (the same stepped f
 
 Round 1: build it. Round 2 and 3: shoot, look, fix. At least two full critique rounds before you report; more if a round still finds a lighting or contact fault.
 
-- Shots through `/home/rizki/wiki/bin/brave-shot` of the preview file, one at a time, each under `flock ~/.cache/rook-tmp/brave.lock`: each state at 390x844 and 1280x800, `ready` at 320x700, and tight crops of the machine (shoot at 1280 and crop with `magick`, or shoot a zoomed copy) for the slot and paper foot, the display, the key, the body's edges and its contact with the desk. Under `BRAVE_FLAGS=--force-prefers-reduced-motion` for the rest states, and two still frames of the feed (expose them through `setState('printing')`).
+- Shots through `~/wiki/bin/brave-shot` of the preview file, one at a time, each under `flock ~/.cache/rook-tmp/brave.lock`: each state at 390x844 and 1280x800, `ready` at 320x700, and tight crops of the machine (shoot at 1280 and crop with `magick`, or shoot a zoomed copy) for the slot and paper foot, the display, the key, the body's edges and its contact with the desk. Under `BRAVE_FLAGS=--force-prefers-reduced-motion` for the rest states, and two still frames of the feed (expose them through `setState('printing')`).
 - Look at every crop and ask, part by part: where is the light, and does this edge agree with it? Does this part sit in, or on, the part beneath it? Would a product photographer accept it? Write down each fault you see and what you changed.
-- Measures (`/home/rizki/wiki/bin/brave-eval`): `scrollWidth <= innerWidth` at 390 and 320; the whole `ready` screen within 844 px at 390; every text at 11 px or more; contrast of the display text on its glass, the key legend on the key, the debossed mark (it may be low, it is a mark, but say the number), and the paused states, with `design-system/tools/contrast.py`; computed text colour of a heading is not black (the skeleton check).
+- Measures (`~/wiki/bin/brave-eval`): `scrollWidth <= innerWidth` at 390 and 320; the whole `ready` screen within 844 px at 390; every text at 11 px or more; contrast of the display text on its glass, the key legend on the key, the debossed mark (it may be low, it is a mark, but say the number), and the paused states, with `design-system/tools/contrast.py`; computed text colour of a heading is not black (the skeleton check).
 - Greps on the file: zero em or en dashes, middle dots, arrows; zero colour literals outside the token block; zero `text-transform: uppercase`, `transition: all`, `infinite`; every `:hover` inside the hover query; the words bet, trade, odds, guaranteed, safe absent from copy.
 
 ## Report (plain text, final message)

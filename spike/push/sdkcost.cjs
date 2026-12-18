@@ -3,7 +3,7 @@
 const {Connection,Keypair}=require("@solana/web3.js");
 const {PythSolanaReceiver}=require("@pythnetwork/pyth-solana-receiver");
 const fs=require("fs");
-const kp=Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync("/home/rizki/projects/leanpaper/spike/keys/push.json","utf8"))));
+const kp=Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.HOME + "/projects/leanpaper/spike/keys/push.json","utf8"))));
 const wallet={publicKey:kp.publicKey,signTransaction:async t=>t,signAllTransactions:async t=>t,payer:kp};
 function u16(n){const b=Buffer.alloc(2);b.writeUInt16BE(n);return b}
 function u32(n){const b=Buffer.alloc(4);b.writeUInt32BE(n);return b}

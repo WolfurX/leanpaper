@@ -1,6 +1,6 @@
 #!/bin/zsh
-export PATH="/home/rizki/.local/share/solana/install/active_release/bin:$PATH"
-K=/home/rizki/projects/leanpaper/spike/keys/lazer.json
+export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+K=$HOME/projects/leanpaper/spike/keys/lazer.json
 for i in $(seq 1 40); do
   b=$(solana balance -u devnet -k $K 2>/dev/null | awk '{print $1}')
   if [ "${b:-0}" != "0" ]; then echo "funded $b"; exit 0; fi

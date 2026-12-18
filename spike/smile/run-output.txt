@@ -631,4 +631,4 @@ Our binary on the same two lines (Deribit-fitted 6NOV26 smile; Deribit lists onl
   SVI + 6vp bump at k=+3% (non-smooth fit)       model=svi+bump max|dp|   7.52pt  clamped  5  monotone-fixed  6  p outside [0,1]  0  monotone after: True
   all weights equal (spread-blind)               model=svi   max|dp|   0.03pt  clamped  0  monotone-fixed  0  p outside [0,1]  0  monotone after: True
 
-wrote /home/rizki/projects/leanpaper/spike/smile/curves-2026-10-17.json and /home/rizki/projects/leanpaper/spike/smile/snapshot-2026-10-17.json
+wrote ~/projects/leanpaper/spike/smile/curves-2026-10-17.json and ~/projects/leanpaper/spike/smile/snapshot-2026-10-17.json

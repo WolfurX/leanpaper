@@ -1,6 +1,6 @@
 # Task: the receipt printer in the app (the Bet screen at `/app`)
 
-Repo `/home/rizki/projects/leanpaper`. Read `CLAUDE.md` first; its rules bind (copy terms, no em or en dashes, every figure with its source and the source's own age, the app never computes a price). You write under `app/src/`, `app/fixtures/` if a state needs one, and `scripts/shot.sh`. No commit, no deploy, nothing sent to a chain, nothing under `worker/`, `program/`, `design-system/project/`, `app/sketches/`, and not `SPEC.md` or `CLAUDE.md` (list in your report what they must say afterwards).
+Repo `~/projects/leanpaper`. Read `CLAUDE.md` first; its rules bind (copy terms, no em or en dashes, every figure with its source and the source's own age, the app never computes a price). You write under `app/src/`, `app/fixtures/` if a state needs one, and `scripts/shot.sh`. No commit, no deploy, nothing sent to a chain, nothing under `worker/`, `program/`, `design-system/project/`, `app/sketches/`, and not `SPEC.md` or `CLAUDE.md` (list in your report what they must say afterwards).
 
 ## What Rizki decided (2026-12-02)
 
@@ -11,7 +11,7 @@ He wants skeuomorphism in lean paper, "polished just like apple did in its glory
 
 ## The source of truth for the look
 
-`app/sketches/skeuo-printer.html` (live at https://claude.ai/artifact/1DJtK6HZYvSrmqijNVnMY3; brief `design-system/TASK-skeuo-printer.md`; final shots `/home/rizki/.cache/rook-tmp/lp-skeuo/shots/final-*`). Port its materials exactly: the token block's material names and values, the body, top face and chamfer, the slot and the brushed tear bar on the paper's 8 px tooth pitch, the paper's fibre and foot shade, the display well and glass, the key well and cap with its travel, the light, the debossed mark, the desk's light pool and contact shadow, the shaded field (`--field`) under each changeable value, the value roll, the stepped feed and the tear. Do not redraw or "improve" them; where the real screen needs something the sketch does not have, draw it with the same lamp (one light, above and slightly in front), the same materials and the same 1 px edges.
+`app/sketches/skeuo-printer.html` (live at https://claude.ai/artifact/1DJtK6HZYvSrmqijNVnMY3; brief `design-system/TASK-skeuo-printer.md`; final shots `~/.cache/rook-tmp/lp-skeuo/shots/final-*`). Port its materials exactly: the token block's material names and values, the body, top face and chamfer, the slot and the brushed tear bar on the paper's 8 px tooth pitch, the paper's fibre and foot shade, the display well and glass, the key well and cap with its travel, the light, the debossed mark, the desk's light pool and contact shadow, the shaded field (`--field`) under each changeable value, the value roll, the stepped feed and the tear. Do not redraw or "improve" them; where the real screen needs something the sketch does not have, draw it with the same lamp (one light, above and slightly in front), the same materials and the same 1 px edges.
 
 ## What to build
 
@@ -31,7 +31,7 @@ The machine must look as good in the app as in the sketch's shots. After buildin
 
 ## Checks before you report
 
-- `npm run typecheck` and `npm run build` in `app/` (builds and test runs through `/home/rizki/wiki/bin/polite`); the bundle holds no fixture.
+- `npm run typecheck` and `npm run build` in `app/` (builds and test runs through `~/wiki/bin/polite`); the bundle holds no fixture.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh`: every gate ok; say the counts. One headless browser at a time, always under that lock; a dev server takes a free port from 8795 up and is stopped by its process tree.
 - Once against the live API (dev server, no fixture parameter): the ready state with today's market, no console error, the spot age ticking on the glass.
 - Greps over the files you wrote or changed: zero em or en dashes, middle dots, arrows; zero `text-transform: uppercase`, `transition: all`, `infinite`; every `:hover` inside the hover query; the words bet, trade, odds, guaranteed, safe absent from copy; no instruction copy for the fields.

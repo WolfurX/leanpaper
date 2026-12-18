@@ -3,11 +3,11 @@ import fs from "node:fs";
 import * as anchor from "@anchor-lang/core";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 
-const ROOT = "/home/rizki/projects/leanpaper/spike/anchor";
-const hk = fs.readFileSync("/home/rizki/.config/helius/api_key", "utf8").trim();
+const ROOT = process.env.HOME + "/projects/leanpaper/spike/anchor";
+const hk = fs.readFileSync(process.env.HOME + "/.config/helius/api_key", "utf8").trim();
 const RPC = process.env.RPC_URL ?? `https://devnet.helius-rpc.com/?api-key=${hk}`;
 const redact = (s) => String(s).split(hk).join("[REDACTED]");
-const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync("/home/rizki/projects/leanpaper/spike/keys/anchor.json", "utf8"))));
+const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.HOME + "/projects/leanpaper/spike/keys/anchor.json", "utf8"))));
 const conn = new Connection(RPC, "confirmed");
 const wallet = new anchor.Wallet(kp);
 const provider = new anchor.AnchorProvider(conn, wallet, { commitment: "confirmed" });

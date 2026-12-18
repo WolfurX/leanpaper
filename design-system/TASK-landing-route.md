@@ -1,10 +1,10 @@
 # Task: the landing as a route of the app, on live data
 
-Repo `/home/rizki/projects/leanpaper`. Read `CLAUDE.md` first (its rules bind: copy terms, no em or en dashes, the Night desk look, every number with its source and the source's age, the app never computes a price). You write under `app/` and `scripts/shot.sh` only. No commit, no deploy, nothing sent to any chain, no change under `worker/`, `program/`, `design-system/project/`.
+Repo `~/projects/leanpaper`. Read `CLAUDE.md` first (its rules bind: copy terms, no em or en dashes, the Night desk look, every number with its source and the source's age, the app never computes a price). You write under `app/` and `scripts/shot.sh` only. No commit, no deploy, nothing sent to any chain, no change under `worker/`, `program/`, `design-system/project/`.
 
 ## What exists
 
-- The landing Rizki picked, already in the Night desk look, as one static file: `app/sketches/landing5-night.html` (artifact form; rendered copy `app/sketches/preview/landing5-night.html`; its brief `design-system/TASK-landing.md`; shots `/home/rizki/.cache/rook-tmp/lp-landing/shots/v5-night-*`). Its sections, copy, motion and look are settled. Its numbers are one fixed scenario (BTC $59,707, a Friday date, an invented house).
+- The landing Rizki picked, already in the Night desk look, as one static file: `app/sketches/landing5-night.html` (artifact form; rendered copy `app/sketches/preview/landing5-night.html`; its brief `design-system/TASK-landing.md`; shots `~/.cache/rook-tmp/lp-landing/shots/v5-night-*`). Its sections, copy, motion and look are settled. Its numbers are one fixed scenario (BTC $59,707, a Friday date, an invented house).
 - The app: Vite, React 19, plain CSS (`app/src/styles.css` on the design system's tokens, Martian Mono self-hosted under `app/public/fonts/`), a hand-rolled router in `app/src/main.tsx` (`/` is the Bet screen today, `/positions`, `/p/:id`, `/stake`, `/how`), the API client and fixtures in `app/src/lib/api.ts` and `app/fixtures/*.json` (`?fixture=live` and friends), the screenshot and gate script `scripts/shot.sh`.
 - The live API is up: `https://leanpaper-api.leanpaper.workers.dev/api/market`, `/api/house`, `/api/spot`, `/api/history`, `/api/quote`. Right now `/api/market` lists no expiry (the first are created at 08:15 UTC today), so the live page is in its empty state and the fixtures carry the full one.
 

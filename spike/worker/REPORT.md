@@ -1,20 +1,20 @@
 # M0 spike: Cloudflare Worker lane (2026-10-17)
 
 Deployed and LEFT DEPLOYED: https://leanpaper-spike.heruyosi.workers.dev (worker `leanpaper-spike`, account "anon", id 7fd8bfdc0171da29c9f8d494fd73e090, KV namespace `LOG` id 376918f8029042eaa3f6351080f81576, cron `*/5 * * * *`). Version at time of writing: 9b4f149d (code), later versions only added secrets. Secrets set: HELIUS_API_KEY, PYTH_API_KEY, WORKER_KEY (values never printed or stored in files).
-Worker keypair: /home/rizki/projects/leanpaper/spike/keys/worker.json, pubkey 8ZMSHEMzdHZEWjDfohLKWSQgYTqqjPj11vDxyjbeguKX. It holds 0 SOL (see "Not done").
+Worker keypair: ~/projects/leanpaper/spike/keys/worker.json, pubkey 8ZMSHEMzdHZEWjDfohLKWSQgYTqqjPj11vDxyjbeguKX. It holds 0 SOL (see "Not done").
 
 ## Stack as built
 wrangler 4.151.1, hono 4.13.13, @solana/web3.js 1.98.4, @pythnetwork/pyth-solana-receiver 0.16.0, @pythnetwork/hermes-client 3.1.0, TypeScript. `compatibility_date = 2026-10-01`, `compatibility_flags = ["nodejs_compat"]`. Files: src/index.ts (routes, cron), src/smile.ts (fit + digitals), wrangler.toml, variants/ (bundle-size variants).
 
 ## Commands run (essentials)
 - `solana-keygen new --no-bip39-passphrase -o .../keys/worker.json`
-- `/home/rizki/wiki/bin/cf anon sh -c 'echo $CLOUDFLARE_ACCOUNT_ID'` -> 7fd8bfdc0171da29c9f8d494fd73e090
-- `/home/rizki/wiki/bin/cf anon npx wrangler@4 kv namespace create LOG`
+- `~/wiki/bin/cf anon sh -c 'echo $CLOUDFLARE_ACCOUNT_ID'` -> 7fd8bfdc0171da29c9f8d494fd73e090
+- `~/wiki/bin/cf anon npx wrangler@4 kv namespace create LOG`
 - `npm i hono @solana/web3.js@1.98.4 @pythnetwork/pyth-solana-receiver@0.16.0 @pythnetwork/hermes-client@3.1.0` and dev deps `typescript wrangler@4 @cloudflare/workers-types`
-- `/home/rizki/wiki/bin/cf anon npx wrangler@4 deploy --dry-run --outdir dist` (and `deploy variants/<x>.ts --dry-run --outdir dist-<x>` for the size variants)
-- `/home/rizki/wiki/bin/cf anon npx wrangler@4 deploy`
-- `command cat <file> | /home/rizki/wiki/bin/cf anon npx wrangler@4 secret put <NAME>` for the three secrets
-- `/home/rizki/wiki/bin/cf anon npx wrangler@4 tail leanpaper-spike --format json` (background, for CPU time)
+- `~/wiki/bin/cf anon npx wrangler@4 deploy --dry-run --outdir dist` (and `deploy variants/<x>.ts --dry-run --outdir dist-<x>` for the size variants)
+- `~/wiki/bin/cf anon npx wrangler@4 deploy`
+- `command cat <file> | ~/wiki/bin/cf anon npx wrangler@4 secret put <NAME>` for the three secrets
+- `~/wiki/bin/cf anon npx wrangler@4 tail leanpaper-spike --format json` (background, for CPU time)
 - Poll: `for i in 1..11; do curl .../cron-log; sleep 60; done`
 
 ## Results

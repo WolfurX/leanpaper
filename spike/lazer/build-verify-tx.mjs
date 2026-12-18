@@ -7,7 +7,7 @@ import web3 from "@solana/web3.js";
 const { Connection, PublicKey, Keypair, Transaction, TransactionInstruction, SystemProgram, ComputeBudgetProgram, Ed25519Program, VersionedTransaction, TransactionMessage, SYSVAR_INSTRUCTIONS_PUBKEY } = web3;
 import nacl from "tweetnacl";
 
-const RPC = `https://devnet.helius-rpc.com/?api-key=${fs.readFileSync("/home/rizki/.config/helius/api_key","utf8").trim()}`;
+const RPC = `https://devnet.helius-rpc.com/?api-key=${fs.readFileSync(process.env.HOME + "/.config/helius/api_key","utf8").trim()}`;
 const redact = s => String(s).replace(/api-key=[^"&\s]*/g, "api-key=[REDACTED]");
 const LAZER = new PublicKey("pytd2yyk641x7ak7mkaasSJVXh6YYZnC7wTmtgAyxPt");
 const STORAGE = new PublicKey("3rdJbqfnagQ4yx9HXJViD4zc4xpiSqmFsKpPuSCQVyQL");
@@ -57,7 +57,7 @@ if (process.argv[1].endsWith("build-verify-tx.mjs")) {
   const mode = process.argv[2] ?? "simulate";
   const msg = process.env.LAZER_MSG_B64 ? Buffer.from(process.env.LAZER_MSG_B64,"base64") : syntheticMessage();
   console.log("message bytes", msg.length, process.env.LAZER_MSG_B64 ? "(real)" : "(SYNTHETIC)");
-  const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync("/home/rizki/projects/leanpaper/spike/keys/lazer.json","utf8"))));
+  const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.HOME + "/projects/leanpaper/spike/keys/lazer.json","utf8"))));
   const payerPk = mode==="simulate-other" ? new PublicKey(process.argv[3]) : kp.publicKey;
   const bh = await conn.getLatestBlockhash();
   const ixs = [ComputeBudgetProgram.setComputeUnitLimit({units:200000}), ...buildIxs(payerPk, msg, { ed25519Index: 1 })];

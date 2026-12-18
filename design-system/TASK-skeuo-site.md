@@ -1,6 +1,6 @@
 # Task: the rest of the app in the printer's world, and surface what exists
 
-Repo `/home/rizki/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` first; its rules bind, including `SPEC.md` 7.11's exception for drawn objects and the rule of no instruction copy. You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (list in your report what they must say afterwards).
+Repo `~/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit, no deploy, nothing sent to a chain). Read `CLAUDE.md` first; its rules bind, including `SPEC.md` 7.11's exception for drawn objects and the rule of no instruction copy. You write under `app/src/`, `app/fixtures/` and `scripts/shot.sh`. Not `worker/`, `program/`, `design-system/project/`, `app/sketches/`, `SPEC.md`, `CLAUDE.md` (list in your report what they must say afterwards).
 
 ## What Rizki decided (2026-12-03)
 
@@ -8,7 +8,7 @@ Repo `/home/rizki/projects/leanpaper`, branch `skeuo-app` (stay on it; no commit
 
 ## What exists (read before changing)
 
-The Bet screen at `/app` and the landing at `/` are done in the printer's world: `app/src/components/printer.tsx`, `app/src/printer.css`, material tokens and radii on `:root` in `app/src/styles.css`, the landing's gauges and key plate in `app/src/landing.css` (the plate borrows `lp-printer__*` classes). Shots `app/shots/bet-*`, `landing-*`; the sketch's crops `/home/rizki/.cache/rook-tmp/lp-skeuo/shots/final-*`. The flat pages as they are today: `/home/rizki/.cache/rook-tmp/lp-skeuo/before/` (Positions, Stake, How).
+The Bet screen at `/app` and the landing at `/` are done in the printer's world: `app/src/components/printer.tsx`, `app/src/printer.css`, material tokens and radii on `:root` in `app/src/styles.css`, the landing's gauges and key plate in `app/src/landing.css` (the plate borrows `lp-printer__*` classes). Shots `app/shots/bet-*`, `landing-*`; the sketch's crops `~/.cache/rook-tmp/lp-skeuo/shots/final-*`. The flat pages as they are today: `~/.cache/rook-tmp/lp-skeuo/before/` (Positions, Stake, How).
 
 ## Step 1: shared parts first
 
@@ -37,7 +37,7 @@ Everything drawn uses the shared parts and the one lamp; nothing new is lit diff
 
 ## Checks before you report
 
-- `npm run typecheck` and `npm run build` in `app/` through `/home/rizki/wiki/bin/polite`; the bundle holds no fixture.
+- `npm run typecheck` and `npm run build` in `app/` through `~/wiki/bin/polite`; the bundle holds no fixture.
 - `flock ~/.cache/rook-tmp/brave.lock bash scripts/shot.sh`: every gate ok, with shots and gates for each changed screen (scrollWidth at 320, 390, 1280; tap targets; contrast of every key label lit and unlit and every glass text, with `design-system/tools/contrast.py`).
 - Once against the live API on a dev server (a free port from 8797 up; 8795 is a long-running server, leave it), no console error.
 - Greps over every file you wrote or changed: zero em or en dashes, middle dots, arrows; zero `text-transform: uppercase`, `transition: all`, `infinite`; every `:hover` inside the hover query; bet, trade, odds, guaranteed, safe absent from copy; no instruction copy.

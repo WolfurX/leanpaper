@@ -104,7 +104,7 @@ const signedB64 = async (payer, ixs, signers) => {
 
 const kvGet = (key) => {
   try {
-    const out = execFileSync("/home/rizki/wiki/bin/cf", ["personal", "npx", "wrangler@4", "kv", "key", "get", key, "--binding", "LOG", "--remote"], { cwd: worker, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const out = execFileSync(process.env.HOME + "/wiki/bin/cf", ["personal", "npx", "wrangler@4", "kv", "key", "get", key, "--binding", "LOG", "--remote"], { cwd: worker, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     return JSON.parse(out.split("\n").filter((l) => l.startsWith("{")).pop());
   } catch {
     return null;

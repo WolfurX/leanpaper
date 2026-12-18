@@ -8,7 +8,7 @@ N px wide and scales it down to its cell), else 576px.
 Reads the MEASURE lines the harness index prints (tools/make-harness.py) and rewrites the
 height in line 1 of project/components/<Comp>/preview.html. The cover is left alone: its
 height is fixed by its layout. Prints what changed; run make-harness.py again afterwards and
-measure once more. Adapted from the Pantau family's tools/set-heights.py.
+measure once more. Adapted from an earlier design system's tools/set-heights.py.
 """
 import json
 import os
