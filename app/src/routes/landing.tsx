@@ -433,6 +433,9 @@ export function Landing() {
         )}
         <nav aria-label="More">
           <Link href="/how">How it works</Link>
+          <a href="https://github.com/WolfurX/leanpaper" target="_blank" rel="noreferrer">
+            Source
+          </a>
         </nav>
       </footer>
     </div>
