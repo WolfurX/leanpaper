@@ -1,17 +1,17 @@
 # lean paper
 
-A prediction market for one question: where will BTC be on a date?
+A BTC prediction market on Solana, against one house pool. Say where BTC will be on a date, sign one sentence, and a receipt prints. Devnet, test money. A submission to Solana's Perps and Prediction Markets hackathon.
 
-> I think BTC will be above $61,000 on Sun, Dec 6. If I put $10 I get $32.99.
+> I think BTC will be below $53,000 on Sat, Dec 5. If I put $20 I get $52.01.
 
-You pick a side, a price, a date and an amount, sign once, and a receipt prints. The receipt is your position. On the date, one Pyth price at 08:00 UTC decides it, and the house pays you without being asked.
+That is a real position on devnet, and it was right: the one Pyth price at 08:00 UTC that day was $44,761.91. [Its receipt](https://leanpaper.pages.dev/p/HeJoyEmXQ9N3Jn6ezBER7VWbVmojSBweKurhMKHnDngQ) links the settlement transaction.
 
-![The Bet screen: the price chart on a monitor, the sentence on a receipt in the printer, one key](docs/app.png)
+![The Bet screen on 2026-12-19, with an open date](docs/app.png)
 
 - Live demo: https://leanpaper.pages.dev (Solana devnet, test money). No wallet needed: press Connect a wallet, then Use a guest key, and take test USDC from the wallet menu.
-- Pitch video (2:23): https://youtu.be/56cEWHUbyIc (the file itself: https://leanpaper-video.leanpaper.workers.dev/pitch)
-- Technical video (3:19): https://youtu.be/_KaWJVzvSrs (the file itself: https://leanpaper-video.leanpaper.workers.dev/technical)
-- Program on devnet: `FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn`
+- Pitch video (2:23): https://youtu.be/56cEWHUbyIc (the file itself: https://leanpaper-video.leanpaper.workers.dev/pitch.mp4)
+- Technical video (3:19): https://youtu.be/_KaWJVzvSrs (the file itself: https://leanpaper-video.leanpaper.workers.dev/technical.mp4)
+- Program on devnet: [`FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn`](https://explorer.solana.com/address/FTcSzguz6RgGBZ5MsVwCL66h7zjLqJDQiULbudojQUMn?cluster=devnet)
 
 ## Why it is different
 
@@ -32,7 +32,7 @@ Built inside the window (`git log 872526f..HEAD`):
 - **The whole site redrawn as one desk of objects.** A receipt printer that prints the position you signed, a monitor behind it for the price chart, a desk calendar for the date, a graphite bar of keys. One lamp, shared parts, no instruction copy: what you can change shows by its material and a small roll. `app/src/components/{printer,hardware}.tsx`.
 - **Three features on live data.** The receipt spike (everyone's latest positions, from the chain), the house's payout book (what the pool owes at every price, per date), and Save receipt (the receipt as an image).
 - **A full UX pass from an outside audit.** No dead end without a wallet (install links, open-in-wallet links on phones), keys that say what they do in each state, receipts that are truthful for the owner and for a stranger, one rule for time (local first, UTC in brackets), feedback after every action.
-- **A money-path review and its fixes**, one regression test per finding, plus spend guards on the API (request limits, caches, a CPU ceiling). `deployments/review-m7.md`.
+- **A money-path review and its fixes**, one regression test per finding, plus spend guards on the API (request limits, caches, a CPU ceiling). [`deployments/review-m7.md`](deployments/review-m7.md).
 - **A faucet people can use**: 1,000 test USDC per wallet per hour, with the wait shown.
 - **A guest key.** A visitor with no wallet gets a key made and kept in the browser and signs with it like any wallet, so the whole flow runs in a minute with nothing installed. The house already pays the network fees.
 - **A production fault found and fixed.** One page load cut mid-request left a date answering 500: the Worker kept promises in memory that the runtime never settles once their request has ended. The send path had the same shape. Fixed with a regression test for each (`worker/src/lib/turn.ts`).
@@ -56,7 +56,7 @@ flowchart LR
 3. At 08:00 UTC a cron records the first Pyth print for the date, then settles it. Winners are paid and losers get LEAN by a claim pass the house pays for; anyone can also claim for themselves.
 4. If no valid print arrives inside the grace period, the date is voided and every stake is refunded.
 
-`SPEC.md` is the full specification: every formula, account, instruction, limit and screen.
+[`SPEC.md`](SPEC.md) is the full specification: every formula, account, instruction, limit and screen.
 
 ## Path to mainnet
 
@@ -69,7 +69,7 @@ The mainnet oracle modes are already in the program and tested on fixtures: spot
 - `worker/` the Cloudflare Worker: API, keeper, relay, settlement cron (Hono, TypeScript).
 - `app/` the site (Vite, React, plain CSS).
 - `scripts/` devnet scripts; `scripts/shot.sh` shoots every screen at three widths and runs 371 measured checks.
-- `deployments/devnet.md` the address ledger and the log of every deploy and on-chain action.
+- [`deployments/devnet.md`](deployments/devnet.md) the address ledger and the log of every deploy and on-chain action.
 - `design-system/` the design tokens and the briefs each screen was built from.
 
 ## Run it
