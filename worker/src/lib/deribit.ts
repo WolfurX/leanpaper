@@ -31,8 +31,12 @@ const HEADERS = { "User-Agent": "leanpaper-api (+https://leanpaper.pages.dev)", 
 async function json(url: string): Promise<any> {
   const r = await fetch(url, { headers: HEADERS });
   if (!r.ok) {
-    const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 160);
-    throw new Error([`Deribit ${r.status}`, r.headers.get("cf-mitigated"), body].filter(Boolean).join(" "));
+    const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").trim();
+    // An edge block page opens with markup boilerplate; its title and error code are what say who refused.
+    const title = /<title>([^<]*)/i.exec(body)?.[1]?.trim();
+    const code = /cf-error-code[^>]*>\s*(\d+)/i.exec(body)?.[1] ?? /Error code:?\s*(\d{3,4})/i.exec(body)?.[1];
+    const said = title === undefined ? body.slice(0, 160) : [title, code && `code ${code}`].filter(Boolean).join(", ");
+    throw new Error([`Deribit ${r.status}`, r.headers.get("cf-mitigated"), said].filter(Boolean).join(" "));
   }
   return (await r.json<{ result: unknown }>()).result;
 }

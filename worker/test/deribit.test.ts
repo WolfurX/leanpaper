@@ -16,12 +16,15 @@ function stubFetch(status: number, body: string, headers: Record<string, string>
 }
 
 test("a refused read names the status, the mitigation header and the start of the body", async () => {
-  const f = stubFetch(403, "<html>\n  <title>Attention Required</title>", { "cf-mitigated": "challenge" });
+  const f = stubFetch(403, '<!DOCTYPE html>\n<html><head>\n  <title>Attention Required</title></head><body><span class="cf-error-code">1020</span>', {
+    "cf-mitigated": "challenge",
+  });
   try {
     await assert.rejects(history1W(Date.parse("2026-12-18T14:00:00Z")), (e: Error) => {
       assert.match(e.message, /^Deribit 403 /);
       assert.match(e.message, /challenge/);
-      assert.match(e.message, /Attention Required/);
+      assert.match(e.message, /Attention Required, code 1020$/);
+      assert.doesNotMatch(e.message, /DOCTYPE/);
       return true;
     });
   } finally {
