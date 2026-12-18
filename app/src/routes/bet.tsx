@@ -275,6 +275,8 @@ export function Bet() {
     },
     5_000,
   );
+  // The last quote that came, kept while the next is on its way (the paper shows it faded). A line with no key (a date
+  // that lists no price) has no quote of its own: the paper and the chart are given none, never another date's.
   const q = polled.data;
   const fresh = q !== null && polled.key === qKey;
 
@@ -511,7 +513,7 @@ export function Bet() {
           strike={K}
           endTs={dateTs}
           side={side}
-          pays={q?.net === undefined ? null : `Pays ${usd(q.net)}`}
+          pays={qKey === null || q?.net === undefined ? null : `Pays ${usd(q.net)}`}
           lose={`Lose ${usdWhole(stake)}`}
           housed
           ref={monitor}
@@ -535,7 +537,7 @@ export function Bet() {
             strike={K}
             dateTs={dateTs}
             stake={stake}
-            quote={q}
+            quote={qKey === null ? null : q}
             loading={!fresh}
             fWinPpm={exp?.f_win_ppm ?? null}
             flash={flash}
