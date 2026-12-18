@@ -216,8 +216,9 @@ html.on-landing #root { display: block; height: auto; }
 }
 @media (min-width: 1200px) {
   .landing { --pad: var(--space-12); }
-  /* two columns: the pitch, and the printer standing on the rule */
-  .landing .hero { grid-template-columns: minmax(0, 1fr) 528px; column-gap: var(--space-12); align-items: end; padding-top: calc(2 * var(--space-12)); }
+  /* two columns: the pitch, and the printer standing on the rule; the top padding leaves the printer's key whole on an
+     800 px tall screen */
+  .landing .hero { grid-template-columns: minmax(0, 1fr) 528px; column-gap: var(--space-12); align-items: end; padding-top: var(--space-12); }
   .landing .hero { grid-template-rows: auto auto; }
   .landing .pitch { grid-column: 1; grid-row: 1; align-self: end; }
   .landing .papers { grid-column: 2; grid-row: 1 / span 2; margin: 0 0 calc(-1 * var(--space-12)); }
