@@ -1,4 +1,5 @@
 // Send budgets and crank counters (SPEC 6.2, 6.3). Pure except the KV calls; every TTL here is at least 60 s.
+import { clientKey } from "./guard.ts";
 import type { Env } from "./program.ts";
 import { inTurn } from "./turn.ts";
 
@@ -20,8 +21,9 @@ export function day(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+/** The sha256 hex of the client's key (guard.ts clientKey): the address for IPv4, the /64 for IPv6. */
 export async function ipHash(ip: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey(ip)));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
