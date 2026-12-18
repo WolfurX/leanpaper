@@ -45,7 +45,7 @@ import { mintI } from "../lib/supply.ts";
 
 export const LAZY_THRESHOLD_S = 45;
 const SNAPSHOT_MAX_AGE_MS = 60_000;
-const NSTRIKE = 64;
+export const NSTRIKE = 64;
 
 export type App = { Bindings: Env };
 export const market = new Hono<App>();

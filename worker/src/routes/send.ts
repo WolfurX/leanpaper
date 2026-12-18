@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { checkMessage, cuLimitOk } from "../lib/allowlist.ts";
+import { readJson } from "../lib/input.ts";
 import { charge, day, ipHash, releaseSend, reserveSend, sendKeys } from "../lib/limits.ts";
 import { claimRecord, putClaim, reply } from "../lib/log.ts";
 import { PROGRAM_ID, claimedEvents, confirm, decodeExpiry, decodePosition, errorName, keypair, programFor, rpc } from "../lib/program.ts";
@@ -10,12 +11,17 @@ import type { App } from "./market.ts";
 
 export const send = new Hono<App>();
 
+const TX_CHARS_MAX = 2200;
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 const refuse = (refusal: string, detail: unknown, status = 400, error?: string | null) => reply({ refusal, detail, error }, status);
 
 send.post("/api/send", async (c) => {
-  const body = await c.req.json<{ tx: string; turnstileToken?: string }>();
+  const read = await readJson(c);
+  if (read instanceof Response) return read;
+  // the largest transaction the network carries is 1,232 bytes, 1,644 characters of base64; 2,200 leaves room
+  if (typeof read.tx !== "string" || read.tx.length > TX_CHARS_MAX) return refuse("BadRequest", "tx is a base64 transaction");
+  const body = read as { tx: string; turnstileToken?: string };
   const house = keypair(c.env.FEE_PAYER_KEY);
   const bytes = Buffer.from(body.tx, "base64");
   const checked = checkMessage(bytes, house.publicKey, Number(c.env.CU_LIMIT_MAX));
