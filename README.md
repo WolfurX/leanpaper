@@ -6,7 +6,7 @@ A BTC prediction market on Solana, against one house pool. Say where BTC will be
 
 That is a real position on devnet, and it was right: the one Pyth price at 08:00 UTC that day was $44,761.91. [Its receipt](https://leanpaper.pages.dev/p/HeJoyEmXQ9N3Jn6ezBER7VWbVmojSBweKurhMKHnDngQ) links the settlement transaction.
 
-![The Bet screen on 2026-12-19, with an open date](docs/app.png)
+![The Predict screen on 2026-12-19, with an open date](docs/app.png)
 
 - Live demo: https://leanpaper.pages.dev (Solana devnet, test money). No wallet needed: press Connect a wallet, then Use a guest key, and take test USDC from the wallet menu.
 - Pitch video (2:23): https://youtu.be/56cEWHUbyIc (the file itself: https://leanpaper-video.leanpaper.workers.dev/pitch.mp4)
