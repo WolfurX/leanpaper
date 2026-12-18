@@ -140,18 +140,33 @@ export function Bet() {
   // The first read lists the dates and never fits (it works without Workers Paid). Once the date is known it is asked
   // for at once (/api/market?expiry=, the request that has the keeper fit and post its curve), and every 30 s after.
   // Until that first answer for a date is back the chance is on its way, not paused.
+  // A list read that fails while no list is held is kept (the state table says so) and asked again every 5 s until
+  // one answers. Only that bare read is retried: a read for a date can have the keeper post a curve, so it keeps to
+  // its own times.
   const [answered, setAnswered] = useState<Record<string, true>>({});
   const heard = (ts: string) => setAnswered((a) => (a[ts] ? a : { ...a, [ts]: true }));
+  const [listFailed, setListFailed] = useState(false);
+  const held = useRef(false);
+  held.current = mkt !== null;
   useEffect(() => {
     let live = true;
+    let retry = 0;
     const run = (expiry?: string) =>
       getMarket(expiry).then(
         (m) => {
           if (!live) return;
           setMkt({ m, at: Date.now() });
+          setListFailed(false);
           if (expiry !== undefined) heard(expiry);
         },
-        () => live && expiry !== undefined && heard(expiry),
+        () => {
+          if (!live) return;
+          if (expiry !== undefined) return heard(expiry);
+          if (held.current) return;
+          setListFailed(true);
+          clearTimeout(retry);
+          retry = window.setTimeout(() => !held.current && run(), 5_000);
+        },
       );
     run();
     const id = setInterval(() => run(dateRef.current ?? undefined), 30_000);
@@ -159,6 +174,7 @@ export function Bet() {
     return () => {
       live = false;
       clearInterval(id);
+      clearTimeout(retry);
     };
   }, []);
   useEffect(() => {
@@ -408,8 +424,11 @@ export function Bet() {
   const overMax = (maxStake !== null && stake > maxStake) || q?.reason === "TicketCap";
   const overWallet = usdc !== null && usdc > 0n && stake > usdc && (maxStake === null || usdc < maxStake || !overMax);
   const cap = ((maxStake ?? 0n) / 10_000n) * 10_000n;
+  // A read that failed with nothing to show in its place: the list while none is held, or the quote while none has come.
+  const failed = (m === null && listFailed) || (j !== null && q === null && polled.error !== null);
   let v: View;
-  if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false, loading: true };
+  if (failed) v = { line: "Prices could not be loaded. Try again in a minute.", label: "Waiting for prices", disabled: true, dim: false };
+  else if (m === null || P === null || (j !== null && q === null)) v = { line: null, label: "Loading prices", disabled: true, dim: false, loading: true };
   else if (q?.reason === "Paused") v = { line: "Opening is paused. Open positions still settle.", label: putIn, disabled: true, dim: false };
   else if (spotAge !== null && P.spot_max_age_s !== null && spotAge > Number(P.spot_max_age_s)) {
     v = { line: `BTC price is ${old(spotAge)}. Waiting for a fresh one.`, label: "Waiting for a fresh price", disabled: true, dim: true };
