@@ -5,14 +5,34 @@
 <meta charset="utf-8">
 <style>
 @font-face { font-family: "Martian Mono"; src: url("../app/public/fonts/MartianMono-Variable.ttf") format("truetype"); font-weight: 100 800; font-stretch: 75% 112.5%; }
-:root { --desk: #15171C; --slip: #FAFAF7; --ink: #0E0F12; --canary: #FFE36E; --desk-muted: #9A9DA6; --field: #E9E9E4; }
+/* The slip is the app's paper (app/src/styles.css, lp-slip): square corners, no shadow, the top and bottom edge cut by
+   the same three masks, the tooth scaled with the type; a field is the form's shade with a dashed underline. */
+:root {
+  --desk: #15171C; --slip: #FAFAF7; --ink: #0E0F12; --canary: #FFE36E; --desk-muted: #9A9DA6; --clear: transparent;
+  --field: color-mix(in srgb, var(--ink) 7%, var(--clear));
+  --tooth: 16px;
+  --lp-depth: calc(var(--tooth) / 2);
+  --lp-mask-up: conic-gradient(from 134deg at 50% 0, var(--clear) 0deg, var(--ink) 2deg 90deg, var(--clear) 92deg);
+  --lp-mask-down: conic-gradient(from -46deg at 50% 100%, var(--clear) 0deg, var(--ink) 2deg 90deg, var(--clear) 92deg);
+  --lp-mask-body: linear-gradient(var(--ink), var(--ink));
+}
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 1200px; height: 630px; overflow: hidden; background: var(--desk); color: var(--slip); font-family: "Martian Mono", monospace; -webkit-font-smoothing: antialiased; }
 body { padding: 64px 72px; display: flex; flex-direction: column; justify-content: space-between; }
 .mark { font-size: 54px; font-weight: 640; letter-spacing: -0.03em; }
 .rule { width: 56px; height: 3px; background: var(--canary); margin-top: 18px; }
-.slip { background: var(--slip); color: var(--ink); border-radius: 4px; padding: 40px 44px; font-size: 38px; line-height: 1.62; font-weight: 420; letter-spacing: -0.02em; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
-.f { background: var(--field); padding: 2px 10px; border-radius: 4px; }
+.slip {
+  background: var(--slip); color: var(--ink); padding: calc(40px + var(--lp-depth)) 44px; font-size: 38px; line-height: 1.62; font-weight: 420; letter-spacing: -0.02em;
+  -webkit-mask-image: var(--lp-mask-up), var(--lp-mask-down), var(--lp-mask-body);
+  mask-image: var(--lp-mask-up), var(--lp-mask-down), var(--lp-mask-body);
+  -webkit-mask-size: var(--tooth) var(--lp-depth), var(--tooth) var(--lp-depth), 100% calc(100% - 2 * var(--lp-depth) + 1px);
+  mask-size: var(--tooth) var(--lp-depth), var(--tooth) var(--lp-depth), 100% calc(100% - 2 * var(--lp-depth) + 1px);
+  -webkit-mask-position: 50% 0, 50% 100%, 0 calc(var(--lp-depth) - .5px);
+  mask-position: 50% 0, 50% 100%, 0 calc(var(--lp-depth) - .5px);
+  -webkit-mask-repeat: repeat-x, repeat-x, no-repeat;
+  mask-repeat: repeat-x, repeat-x, no-repeat;
+}
+.f { background: var(--field); padding: 2px 10px; border-bottom: 2px dashed var(--ink); }
 .pay { font-weight: 680; }
 .foot { display: flex; justify-content: space-between; align-items: baseline; font-size: 21px; color: var(--desk-muted); }
 .foot b { color: var(--slip); font-weight: 520; }
