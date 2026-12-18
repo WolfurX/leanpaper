@@ -35,19 +35,21 @@ type Pick = { exp: ExpiryRow; j: number };
 const strikeOf = (e: ExpiryRow, j: number) => BigInt(e.base) + BigInt(j) * BigInt(e.step);
 const dist = (a: bigint, b: bigint) => (a > b ? a - b : b - a);
 
-/** The latest open date and its listed Above strike nearest 30%. */
+const latestFirst = (es: ExpiryRow[]) => [...es].sort((a, b) => (BigInt(a.ts) < BigInt(b.ts) ? 1 : -1));
+
+/** The latest open date that has a price, and its listed Above strike nearest 30%. A date the keeper cannot price yet
+ * (the weekly, days out) is passed over while an earlier date has one. */
 function pick(m: Market): Pick | null {
-  let exp: ExpiryRow | null = null;
-  for (const e of m.expiries) if (exp === null || BigInt(e.ts) > BigInt(exp.ts)) exp = e;
-  if (exp === null) return null;
-  let j: number | null = null;
-  for (const c of exp.listed.Above) {
-    const p = exp.p_mid[c];
-    if (p === null || p === undefined) continue;
-    if (j === null || dist(BigInt(p), TARGET_PPM) < dist(BigInt(exp.p_mid[j]!), TARGET_PPM)) j = c;
+  for (const exp of latestFirst(m.expiries)) {
+    let j: number | null = null;
+    for (const c of exp.listed.Above) {
+      const p = exp.p_mid[c];
+      if (p === null || p === undefined) continue;
+      if (j === null || dist(BigInt(p), TARGET_PPM) < dist(BigInt(exp.p_mid[j]!), TARGET_PPM)) j = c;
+    }
+    if (j !== null) return { exp, j };
   }
-  if (j === null) return null;
-  return { exp, j };
+  return null;
 }
 
 type Fig = { k: string; get: string; ch: string; at: string; x: string; fee: string };
@@ -136,9 +138,18 @@ export function Landing() {
   const hs = usePoll("house", () => getHouse(), 60_000);
   const m: Market | null = mk.data;
   const latest = m === null ? null : m.expiries.reduce<string | null>((a, e) => (a === null || BigInt(e.ts) > BigInt(a) ? e.ts : a), null);
+  // The date asked for is the latest one the keeper has not come back from without a price: the weekly, days out,
+  // is refused by the fit while the nearer dates are priced, and the page shows a nearer date instead of nothing.
+  const [unpriced, setUnpriced] = useState<string[]>([]);
+  const want = m === null ? null : (latestFirst(m.expiries).find((e) => !unpriced.includes(e.ts))?.ts ?? null);
   useEffect(() => {
-    if (latest !== null) setFar(latest);
-  }, [latest]);
+    if (want !== null) setFar(want);
+  }, [want]);
+  useEffect(() => {
+    if (far === null || m === null || mk.key !== `market:${far}` || unpriced.includes(far)) return;
+    const e = m.expiries.find((x) => x.ts === far);
+    if (e !== undefined && e.listed.Above.length === 0 && e.listed.Below.length === 0) setUnpriced((u) => [...u, far]);
+  }, [far, m, mk.key, unpriced]);
   const H: House | null = hs.data;
   const tp = useTape();
   const farExp = m === null || latest === null ? null : (m.expiries.find((e) => e.ts === latest) ?? null);
@@ -161,7 +172,7 @@ export function Landing() {
   const status: Status =
     m === null ? (mk.error !== null ? "error" : "loading")
     : m.expiries.length === 0 ? "closed"
-    : sel === null ? "unlisted"
+    : sel === null ? (want !== null ? "loading" : "unlisted")
     : q1 === null ? (p1.error !== null ? "unlisted" : "loading")
     : fig(sel.exp, sel.j, q1) === null ? "unlisted"
     : "ready";
