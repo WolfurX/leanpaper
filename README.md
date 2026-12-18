@@ -25,7 +25,7 @@ That is a real position on devnet, and it was right: the one Pyth price at 08:00
 
 Work before 2026-12-01 13:30 UTC is the baseline: the Anchor program, the pricing math and its Python reference vectors, the Worker (API, keeper, settlement cron) and a first flat version of the app. Commit `872526f` is the last one before the window.
 
-Built inside the window (`git log 872526f..HEAD`):
+Built inside the window (`git log 872526f..e011609`):
 
 - **A price relay, because the devnet oracle went away.** Pyth retired its sponsored BTC push on Solana in November, so nothing could open or settle. The Worker now replays, each minute, the BTC update Pyth itself signs and pushes on Fogo mainnet onto the Pyth push account on Solana devnet. Only Pyth's signed bytes cross over; the Pyth receiver program verifies them on chain as before. `worker/src/lib/relay.ts`.
 - **The landing page** at `/`, on live data: the sentence, the $10 story as a chart with both endings, the house's payout book, the last settlement with its transaction.
@@ -36,6 +36,8 @@ Built inside the window (`git log 872526f..HEAD`):
 - **A faucet people can use**: 1,000 test USDC per wallet per hour, with the wait shown.
 - **A guest key.** A visitor with no wallet gets a key made and kept in the browser and signs with it like any wallet, so the whole flow runs in a minute with nothing installed. The house already pays the network fees.
 - **A production fault found and fixed.** One page load cut mid-request left a date answering 500: the Worker kept promises in memory that the runtime never settles once their request has ended. The send path had the same shape. Fixed with a regression test for each (`worker/src/lib/turn.ts`).
+
+The last commit before submissions closed (2026-12-08 21:00 UTC) is `e011609`. Later commits are the daily ledger rows and fixes to what existed.
 
 ## How it works
 
